@@ -1,12 +1,29 @@
 # Viewer
 
-[Home](../index.md)
+[All spaces](../index.md)
 
-The **🖼 Viewer** tab displays stills, image sequences, video and audio. Anything that is only being looked at opens here; documents such as cuts or Paint canvases get their own tab in their space.
+Inspect a render without changing its pixels. Click **Spaces** and choose **Open Viewer…** in the lower bar.
 
 ![The Viewer with the History panel](../images/viewer.jpg)
 
-Click the ComfyUI logo in the lower bar to open a fresh Viewer tab. Use **File → Open recent…** to show a History snapshot and **Window** to choose panels.
+## Panels and tools
+
+| Control | What to do here |
+| --- | --- |
+| **History** | Select a render or compare several results from a group. |
+| **Files** | Open a still, sequence, video or audio file. |
+| **Image area** | Press **F** to fit the image. Drag to pan. |
+| **Top bar** | Check exposure, colour space and individual channels. |
+| **Transport** | Scrub a sequence or play a clip. |
+
+## Compare two renders
+
+1. Choose two nearby takes in **History**. If it’s empty, [send two images from ComfyUI](../../first-run.md).
+2. **Shift**-click the two thumbnails. Drag the divider across a detail such as an eye or a textured edge.
+3. Hold **E** and drag to inspect shadows. Right-click the exposure slider to reset it.
+4. Press **C** to cycle the comparison modes until you return to one image.
+
+Next, [draw a mask](#drawing-masks), [compare more takes](#comparing) or right-click a thumbnail and choose **Edit in Paint** for a [retouch](paint.md).
 
 ## Loading media
 

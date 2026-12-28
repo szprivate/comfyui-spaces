@@ -1,99 +1,34 @@
-# Worlds — Usage Guide
+# Worlds
 
-Updated 2026-09-28
+[All spaces](../../index.md)
 
-Ask agentY for a world from a picture; it builds it in ComfyUI and opens it in the ComfyUI Image Viewer, where you walk it, pin notes, and have the agent act on them.
+Turn a reference image into a scene you can walk through and review with the [Agent](../../../agent/using-agentY.md).
 
-## Setup
+## Panels and tools
 
-Worlds ships with ComfyUI Spaces. Disable the former ComfyUI-bEpicWorlds custom node before restarting ComfyUI to avoid duplicate node IDs and routes. Leave output/worlds in place. Existing scene versions, feedback, workflow node IDs and /bepic_worlds routes remain usable.
+| Control | What to do here |
+| --- | --- |
+| Agent chat | Attach the reference and describe the scene. The World Builder runs the workflows. |
+| World tab | Orbit the scene. Use **Reference** to compare it with the original photo. |
+| Outliner and Parameters | Select an object and inspect its placement. |
+| Walk and Note | Explore at eye level and attach feedback to a location. |
 
-agentY uses the World Builder specialist. External clients can use agentY-mcp. Remove any manually configured bepic_worlds MCP server.
+## Review a scene
 
-Check it is live: `http://127.0.0.1:8188/imageviewer/worlds/info` answers with JSON (a 404 means ComfyUI hasn't loaded the pack yet).
+1. Ask the Agent to open a saved world, or attach a clear street photo and ask “Build a walkable world from this picture. Check the required models with me first.”
+2. In the World tab, start at the **Reference** camera. Compare the horizon and the size of nearby objects with the photo.
+3. Press **Shift + J**, click to look around and use **W A S D** to move. Press **F** to pin a note such as “Move this bench back onto the pavement.” Press **Esc** to stop walking.
+4. Ask the Agent to review the pinned notes. Return to the same viewpoint and check the change.
 
-The default workflows need these models: Depth Anything V2 Large, SAM 3.1, Hunyuan3D 2.1, Z-Image Turbo, Chord + 4x-ClearRealityV1, RMBG-2.0, Wan 2.2 Fun Inpaint 14B with the lightx2v 4-step LoRAs. The World Builder uses the research/assembly model tier unless `pipeline.world_builder` is set in agentY's settings.
+## Refine the result
 
-## Making a world
+**Note** or **Shift + N** lets you place pins without walking. Each pin keeps a snapshot and viewpoint. Edits made directly in the Channel Box stay in the tab. Ask the Agent to apply changes you want saved with the world.
 
-Drop the reference picture into agentY's chat and say what you want; the orchestrator hands the job to the World Builder, which runs everything in ComfyUI and opens the result in the viewer.
+**Match** adjusts the look against the reference. Keep the tab visible while it runs. The depth projection looks best near the reference camera. If it stretches from another angle, ask for a separate 3D object there.
 
-Things to say:
+## Models and storage
 
-- "Make a walkable world from this photo, with the real cars in it."
-- "Give the floor a proper material and add a sky."
-- "Put three wooden benches along the path."
-- "Make the water move."
-- "Use Meshy for the cars this time." (paid API credits)
-- "Build it around a TRELLIS model of the whole picture." (or Pixal3D, Hunyuan, SHARP, MoGe, Meshy, Tripo — if you don't say, the agent lists the engines and asks)
-
-What the World Builder does, in order:
-
-```mermaid
-flowchart LR
-  A[Picture] --> B[world_create<br/>16-bit depth]
-  B --> Q{Which engine?<br/>you choose}
-  Q --> C[world_scene_model<br/>one model of the whole picture]
-  C --> E[world_environment<br/>web HDRI, else 8K sky]
-  E --> D[world_make_material<br/>the ground around it]
-  D --> F[world_calibrate<br/>match the look]
-```
-
-The world is built **around one 3D model of the whole picture** (item `scene`, in the World tab itself — there is no separate 3D tab). The engine is yours to choose; the agent lists them, including any other image-to-3D template in its library:
-
-| Engine | Gives | Placed by | Cost |
-| --- | --- | --- | --- |
-| TRELLIS.2 | textured PBR mesh | fitting to the picture | local, 3–6 min |
-| Pixal3D | TRELLIS.2 built pixel-aligned to the picture's camera | fitting | local, 3–6 min |
-| Hunyuan3D 2.1 | shape, painted with the picture from the camera | fitting | local, ~2 min |
-| SHARP | metric Gaussians in the camera's space, meshed with colours | the camera — exact | local, ~1 min |
-| MoGe-2 | metric mesh in the camera's space, textured with the picture | the camera — exact | local, ~20 s |
-| Meshy / Tripo / Rodin … | textured PBR mesh | fitting | API credits |
-
-*Fitting* sizes the model so its tallest parts are as tall as the picture's buildings (measured by its depth), grounds it where its rim meets the ground, and turns and moves it to match the picture's own 3D. Object engines re-imagine the scene (Meshy turned a street into an L-shaped block, which the fit laid into the street's V), so the fit is loose by nature; SHARP and MoGe match the picture exactly but only hold what it shows. Either way the terrain is flattened to the model's ground and the camera stands eye-high on it. If the size is wrong, say how tall things really are ("the houses are about 12 m").
-
-The **sky** comes from the web first: the agent reads the picture's light, searches Poly Haven's photographed HDRIs (CC0), looks at the best few against the picture and applies one — as the sky, the light and the reflections, turned so its sun stands where the world's does. Only when none fits does it generate an 8192×4096 sky.
-
-A run takes 5–15 minutes, mostly the scene model; `world_add_objects` (SAM3 + image-to-3D per object kind, 1–2 min each) is still there for things the scene model lacks.
-
-| Tool | Makes | Typical time |
-| --- | --- | --- |
-| `world_create` | The world: terrain, sky, light, the picture in 3D (hero view) | 20 s |
-| `world_scene_model` | One model of the whole picture, placed, sized, grounded; hides the hero view | 1–6 min |
-| `world_environment` | A matching Poly Haven HDRI (sky, light, reflections), or an 8K generated sky | 10–60 s |
-| `world_add_objects` | Copies of an object in the picture, where it shows them | 1–2 min |
-| `world_add_props` | Made-up objects from words, placed or scattered | 2 min |
-| `world_make_material` | Tileable PBR ground or ceiling, from the picture or from words | 2 min |
-| `world_make_sky` | A generated 360° sky (outdoors) | 15–90 s |
-| `world_add_motion` | A looping movement of part of the picture (water, leaves, a flag) | 3–4 min |
-| `world_calibrate` | Exposure, fill, sun, fog matched to the picture | 30 s, in the viewer |
-
-## Displaying a world
-
-Every new or edited version opens by itself in the ComfyUI Image Viewer as a **World: &lt;name&gt;** tab; the tab survives reloads. To bring one back, ask the agent to open it ("open the lake world", or version 3 of it), or POST `{"name": "lake"}` to `/bepic_worlds/open`.
-
-The tab is a previz scene: orbit it like any 3D scene, pick items in the outliner, and tweak them in the channel box. The toolbar has three world buttons:
-
-| Button | Hotkey | Does |
-| --- | --- | --- |
-| Walk | Shift+J | First person at eye height; click to look, W A S D to move, Shift to run, F to pin a note, Esc to stop |
-| Match | — | Matches the look to the picture by measurement and saves it as a new version |
-| Note | Shift+N | Pin a note on a spot (see Reviewing) |
-
-The world is judged best from the **Reference** camera (`refcam`): look through it and the picture lies over the view for comparison. The **hero view** is the picture itself pushed into 3D by its depth map; it looks right from near that camera and stretches as you walk away from it. Ambient motion plays on the hero view, and only while the browser tab is visible (Chrome loads no video in a hidden tab).
-
-## Reviewing
-
-Review by pinning notes where things are wrong, then asking the agent to work through them; each round is a new version, and nothing is ever lost.
-
-1. Walk or orbit the world and find what's off.
-2. Pin a note: press **F** while walking (at the spot you look at), or **Note** / Shift+N and click the spot. Type the note, e.g. "fewer trees here", "floor too shiny" or "a bench here". Each note keeps the spot, your view and a snapshot of what you saw, and shows as a numbered pin.
-3. Tell agentY: "Look at my notes on the lake world." The World Builder reads each note, looks at its snapshot, makes one edit for the round and replies on every note it dealt with.
-4. The tab refreshes to the new version; pins of resolved notes disappear, and open ones stay.
-
-Versions: every create, edit, rebuild, match and feedback round saves a new version with a note saying what changed. To go back, ask for it ("revert the lake world to version 3"); a revert is itself a new version, so it can be undone too. Worlds live in `output/worlds/<name>/`, with every version in `versions/`.
-
-Changes you make by hand in the channel box stay in that viewer tab only; say them to the agent (or pin them as notes) if they should reach the world.
+Worlds are stored in `output/worlds/<name>/`. The default workflows use Depth Anything V2 Large, SAM 3.1, Hunyuan3D 2.1, Z-Image Turbo, Chord, 4x-ClearRealityV1, RMBG-2.0 and Wan 2.2 Fun Inpaint 14B with lightx2v LoRAs. Check model availability and service charges before generating assets.
 
 ## Changing how steps are done
 

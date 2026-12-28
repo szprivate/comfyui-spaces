@@ -28,9 +28,9 @@ Select **Agent** to load the host’s configuration. Check the displayed host an
 | --- | --- |
 | Check a previous conversation, project memory or spend | **Viewers**. Save pending changes before opening a separate viewer. |
 | Add a provider | **Authentication**. Existing credentials appear masked. Keep keys out of workflow files and Git. |
-| Choose a model by role | **Application settings → Models**. Check image support before sending a picture. [Model selection](agent/using-agentY.md#choosing-models) |
+| Choose a model by role | **Application settings → Models**. Check image support before sending a picture. [Model selection](agent/workflows.md#choosing-models) |
 | Keep work local or use cloud execution | [Execution modes](agent/execution_modes.md). Partner API nodes still contact providers in local mode. |
-| Review generated outputs | [Quality checks](agent/using-agentY.md#checking-outputs-qa) |
+| Review generated outputs | [Quality checks](agent/workflows.md#checking-outputs-qa) |
 | Set model prices or connect external tools | **Costs & MCP servers**. [MCP directions](mcp.md) |
 | Update the bundled host | Use the [Spaces updater](install.md#update-or-recover). Standalone startup settings do not update this checkout. |
 
@@ -44,6 +44,4 @@ Save Agent settings and restart the host for model or MCP changes. If the host i
 | Folder permissions | `~/.comfyui_image_viewer/roots.txt`, `IMAGE_VIEWER_ROOTS_FILE` or `IMAGE_VIEWER_ROOTS` |
 | Canvas gestures | ComfyUI user settings under `sztoolset.CanvasTools.*` |
 | Agent defaults and overrides | `agentY/config/settings.default.toml` and `agentY/config/settings.local.json` |
-| Credentials, pricing and MCP | `agentY/.env`, `agentY/config/pricing.json` and `agentY/config/mcp.json` |
-
-For profile moves, follow the [migration checklist](migration.md).
+| Credentials, pricing and MCP | `agentY/.env`, `agentY/config/pricing.json` and `agentY/config/mcp.local.json` (defaults in `mcp.json`) |

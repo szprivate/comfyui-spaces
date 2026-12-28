@@ -1,15 +1,15 @@
 # Dataset
 
-[Home](../index.md)
+Open **ComfyUI → Dataset** in the lower bar to review training images.
 
-Reviews a LoRA training set prepared by an agent and then monitors the training run. It also holds **picture sets**: the photos or film frames a Gaussian splat is trained from in the 3D space. The panel reads and writes the dataset files directly, so agentY does not need to be running to open it.
+## Panels and tools
 
-## Opening
+- **Dataset** shows thumbnails, captions and crop boxes. Exclude unsuitable images before training.
+- **Training** shows the run after approval.
 
-- **ComfyUI ▸ Dataset** in the lower bar: the open dataset, otherwise a list of datasets.
-- Double-click a dataset's `manifest.json` in the file browser, or have agentY open it.
+## Inspect a training set
 
-Each dataset has two pages, **Dataset** and **Training**.
+Open a dataset’s `manifest.json` in Files. Check a thumbnail against its caption and correct inaccurate words. Drag a crop box to exclude borders. Review the rest of the set before choosing **Approve & train**. Choose **Ask the agent** to request changes instead.
 
 ## Review
 

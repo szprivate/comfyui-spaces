@@ -5,7 +5,7 @@ The mode is one setting, `execution.mode` in **Settings → Spaces → Agent**.
 
 | Mode | Open-weight models (SDXL, Flux, Wan, LTX, LoRAs ...) | Needs |
 |---|---|---|
-| `local` (default) | on this machine's ComfyUI, exactly as before. Comfy Cloud is never used. | a GPU |
+| `local` (default) | on this machine's ComfyUI. Comfy Cloud is never used. | a GPU |
 | `hybrid` | locally when every model is on disk **and** fits the GPU's free VRAM; otherwise on Comfy Cloud if it has every model and node; otherwise the run is refused with what is missing | `COMFYUI_API_KEY` |
 | `cloud` | on Comfy Cloud | `COMFYUI_API_KEY` and a Comfy Cloud subscription |
 
@@ -56,7 +56,7 @@ local one, and outputs are downloaded into `<output_dir>/comfy_cloud/` and then 
 nodes, viewer, Slack).
 
 **Every run says where it ran:** a line `📍 ran_on: local | comfy_cloud | deadline`, and for cloud runs the cost
-(`cost $0.12`), measured from the Comfy credit balance before and after. (Plain `local` mode stays as quiet as before.)
+(`cost $0.12`), measured from the Comfy credit balance before and after.
 
 ## Cost
 

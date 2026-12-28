@@ -1,24 +1,30 @@
 # Motion
 
-[Home](../index.md)
+[All spaces](../index.md)
 
-Edits motion graphics scenes (`*.mgscene.json`) written by an agent: text, shapes, images and video layers with keyframes. Preview and render use the same drawing code, so the preview matches the final video.
+Animate text, shapes and media. Choose **Motion** in the lower bar to open a scene, or double-click a `.mgscene.json` file.
 
-## Opening
+## Panels and tools
 
-- Click **Motion** in the lower bar for a fresh tab. Choose **File → Open recent…** to return to a scene.
-- Double-click a `*.mgscene.json` in the file browser, or have agentY open it.
-- A rendered video's poster `.png` contains its scene: right-click it in the file browser ▸ **Edit in Motion**.
+| Control | What to do here |
+| --- | --- |
+| **Preview** | Drag the handles to position, scale or rotate a layer. |
+| **Timeline** | Use **+** to add layers. Drag layer bars to trim them and keys to change timing. |
+| **Properties** | Edit the selected layer at the playhead. The stopwatch enables animation. |
+| **Transport** | Set the frame rate and duration, then play the scene. |
 
-## Editing
+## Animate a title
 
-- **Preview**: drag the handles to move, scale and rotate a layer or to move its anchor point.
-- **Timeline** panel: the layer list on the left (select, visibility, lock, rename by double-click, drag to reorder; **+** adds text, rectangle, ellipse or group) and the keyframes per row (click, <kbd>Shift</kbd> toggles, <kbd>Ctrl</kbd> removes, <kbd>Ctrl</kbd>+<kbd>Shift</kbd> adds; drag, copy, paste, delete). Each layer's bar runs from its first to its last frame: drag an end to trim it, <kbd>Alt</kbd>+drag the middle to slide the layer with its keys.
-- **Properties** panel: the selected layer's values at the playhead. Changing an animated value sets a key; the stopwatch toggles animation. The curve below shapes the selected key's easing.
-- The viewer transport plays the scene; the fps field and the last frame number set the scene's frame rate and length.
+1. In Timeline, use **+** to add a text layer. Enter a short title in Properties.
+2. Move to the first frame and place the title near the left edge. Enable the stopwatch for position.
+3. Move forward one second and drag the title to the centre. Look for a second key in the same row.
+4. Play the move. Drag the second key further right to slow it down.
+5. Choose **Save** for the editable scene. **Render** asks the [Agent](../../agent/using-agentY.md) to create a movie.
 
-## Saving and rendering
+## Refine timing
 
-**Save** writes the scene file. **Render** has agentY render the saved scene to a video with a poster `.png` next to it.
+Double-click a layer name to rename it. Drag a bar end to trim the layer or **Alt**-drag the middle to move it with its keys. Select a key and adjust the easing curve in Properties to soften the stop.
 
-File format and renderer: [dev/motion-graphics-design.md](dev/motion-graphics-design.md).
+## Reopen a render
+
+Right-click the movie’s poster PNG in Files and choose **Edit in Motion**. The poster contains the scene. See the [motion file format](dev/motion-graphics-design.md) for scripting details.

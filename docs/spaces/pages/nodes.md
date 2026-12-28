@@ -40,7 +40,7 @@ With a shot and `save_to_output` enabled, Send offers these controls.
 
 | Input | What it does |
 |---|---|
-| `save_in_context` | On (the default): save into the shot. Off: `filename_prefix` is used as before |
+| `save_in_context` | On (the default): save into the shot. Off: use `filename_prefix` |
 | `path_key` | `pathImages`, `pathVideo`, `pathMatte` or `pathRoot`. `auto`: videos for a film, images for everything else |
 | `version` | The `v###` in the folder and the file name |
 | `suffix` | Added to the file name |

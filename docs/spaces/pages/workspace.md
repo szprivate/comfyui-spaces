@@ -4,7 +4,7 @@
 
 ## The viewer window
 
-- **Toggle ComfyUI Spaces** in ComfyUI shows or hides the viewer.
+- Click **Spaces** in the ComfyUI action bar to show or hide the workspace.
 - **Floating**: drag the tab bar to move it, the edges to resize.
 - **Docked** (<kbd>Shift</kbd>+<kbd>D</kbd>): attached to the left, right or bottom of the ComfyUI page; the canvas shrinks to make room.
 - **Undocked**: opens in a separate browser window or tab, e.g. for a second monitor. All hotkeys work there.

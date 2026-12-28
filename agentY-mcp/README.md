@@ -1,6 +1,5 @@
 > **ComfyUI Spaces** · [Documentation](../docs/index.md) · [Unified setup](../docs/install.md)
->
-> This component is bundled. Skip any standalone installation steps below.
+
 
 # agentY
 
@@ -9,84 +8,6 @@ image and video workflows. You drive it from an MCP host — **Claude Desktop** 
 acts as the orchestrator: it loads the agentY Skills (the procedural know-how) and calls
 the agentY MCP tools (template selection, workflow assembly, validation, execution,
 HuggingFace model management, image handling, web search, memory).
-
-> **Migrated from a multi-agent pipeline.** agentY was previously a Strands-SDK
-> application with its own Researcher/Brain/Executor agents, per-stage LLM routing
-> (Claude **and** Ollama), a Chainlit web GUI, and Postgres/MinIO persistence. That
-> orchestration now collapses into the model itself: Claude is the single brain, the
-> tools are an MCP server, and the system prompts became Skills. **Ollama, Chainlit,
-> Postgres, and MinIO are gone.** See [What changed](#what-changed).
-
----
-
-## Architecture
-
-```
-Claude Desktop  (the orchestrator / "brain")
-   │  loads Skills  ── skills/   (procedural knowledge)
-   │  calls MCP tools
-   ▼
-agentY MCP server  (python -m src, FastMCP over stdio)  ──HTTP/WS──►  ComfyUI
-```
-
-- **MCP server** — `src/mcp_server.py` exposes ~43 tools (see `src/tools/`). The
-  ComfyUI client, workflow parser, and executor are reused unchanged minus Ollama.
-- **Skills** — `skills/`, a mirror of agentY's skills (kept by agentY's
-  `scripts/sync_plugin_skills.py`; never edit by hand). Clients that cannot load skills get
-  them through the `list_skills` / `read_skill` tools and as MCP prompts.
-- **Vision QA** — `execute_workflow` returns the generated image(s) (or sampled video
-  frames) as image content, so Claude inspects results with its own vision.
-
----
-
-## Claude Code plugin
-
-agentY-mcp is also a Claude Code plugin: the MCP tools, the agentY skills, two agents and
-five commands. Audit and history: `docs/plugin_audit.md`.
-
-**Install from GitHub** (anyone, no checkout needed; needs `uv` and `git` on PATH):
-
-    claude plugin marketplace add szprivate/agentY-mcp
-    claude plugin install agenty@agentY
-
-Until the first release moves `main`, add the `dev` branch instead:
-`claude plugin marketplace add https://github.com/szprivate/agentY-mcp.git#dev`.
-
-The first start is slow (a minute or more, once): uv builds the plugin's Python
-environment from `requirements-plugin.txt` into **uv's own cache** (so it survives plugin
-updates and is reused), and the server clones agentY-core at the tag in `core.pin` into the
-plugin's data folder (`~/.claude/plugins/data/agenty-agentY/`, ~40 MB, kept across updates).
-After that it starts in seconds. Update: `claude plugin marketplace update agentY`, then
-`claude plugin update agenty@agentY`, restart Claude Code.
-
-**Install from your checkout** (the agentY installer does this: "Set up agentY for Claude
-Code"): `claude plugin marketplace add <path to agentY-mcp>`, `claude plugin install agenty@agentY`.
-It is read in place, so a `git pull` of agentY-mcp is the update (restart or `/reload-plugins`).
-A sibling `../agentY-core` checkout is used instead of the pinned clone.
-
-**Keys** (HF_TOKEN, COMFYUI_API_KEY, DASHSCOPE_API_KEY, WORLDLABS_API_KEY ...) come from an
-agentY `.env`. The server reads, without overriding anything already set: this repo's `.env`;
-`AGENTY_ENV_FILE` (a file) or `AGENTY_HOME` (agentY's folder), else the sibling
-`../agentY/.env`; then `$CLAUDE_PLUGIN_DATA/.env` and `~/.agenty/.env`. On a machine without
-agentY, put the keys in `~/.agenty/.env`, or export them before starting Claude Code.
-
-What the plugin adds on top of the skills (all of it points at skills and tools, nothing
-re-implements them):
-
-| | |
-|---|---|
-| agent `agenty` (sonnet) | does a long image / video / 3D job with agentY's tools; checks `list_skills` first, price-checks paid runs |
-| agent `agenty-scout` (haiku) | cheap read-only look-ups: catalog, models, nodes, web references |
-| `/agenty-generate` | generate or edit an image / video (template or partner model) |
-| `/agenty-model-from-photo` | model a building / object in Blender, Maya or Houdini from a photo |
-| `/agenty-destroy` | Houdini destruction sim |
-| `/agenty-atlas` | Atlas 3D scene, camera moves, new views |
-| `/agenty-cost` | price a workflow before running it |
-
-Change the model tier of an agent with the `model:` line in `agents/*.md`.
-Tests check that every tool and skill the agents and commands name exists.
-
----
 
 ## Requirements
 
@@ -245,27 +166,6 @@ npx @modelcontextprotocol/inspector python -m src
 
 Custom templates live in `comfyui_workflow_templates_custom/templates/` and are indexed
 in `config/workflow_templates.json`.
-
----
-
-## What changed
-
-| Capability | Status after migration |
-|---|---|
-| NL → ComfyUI workflow, image/video generation & editing | ✅ Preserved (MCP tools + skills) |
-| Template select / assemble / patch / validate / batch / variations | ✅ Preserved |
-| Workflow execution + progress + output collection | ✅ Preserved (`execute_workflow`) |
-| HuggingFace model search/download | ✅ Preserved |
-| Web search + reference scouting | ✅ Preserved (`reference-scout`) |
-| Multi-step planning | ✅ Preserved (Claude plans natively; `planner` subagent in the Claude Code plugin) |
-| Per-stage LLM switch (was Claude + Ollama) | ✅ Reproduced (Claude Code plugin) — per-role subagent `model:` tiers, cheap→Haiku / brain→Sonnet |
-| Story / synopsis / scene / storyboard / cinematography (DoP) | ✅ Preserved (skills) |
-| Long-term memory tools | ✅ Preserved — local file store (keyword search; no vector recall) |
-| Vision QA of outputs | ⚠️ Now Claude's native vision (no Ollama QA model) |
-| Triage routing | ⚠️ Absorbed into the main session (the `/agenty` command in the Claude Code plugin) |
-| Chainlit GUI, Postgres threads, MinIO storage, cost tracking | ❌ Removed — Claude Desktop is the UI |
-| ComfyUI → agentY Flask bridge | ❌ Removed |
-| Ollama (all stages) | ❌ Removed — its per-role model switch is now Claude Code subagent model tiers (see [above](#claude-code-plugin-role-subagents--the-llm-switch)) |
 
 ---
 

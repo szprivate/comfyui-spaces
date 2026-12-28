@@ -1,14 +1,6 @@
-# Integration trial
+# Developer checks
 
-The import commit has six parents. The root file `SOURCES` lists the original
-commit IDs. The five agent components match the agentY 1.42.0 manifest.
-SZToolset was added at its local checkout revision. All component directories
-retain their original names for imports, relative links and editable installs.
-
-The root exports one node mapping. ComfyUI skips its V3 entry point for packages
-with legacy mappings, so the root initializes the connector's schemas directly.
-Three web roots preserve relative imports. The extra roots depend on ComfyUI's
-EXTENSION_WEB_DIRS interface. Recheck this when updating ComfyUI.
+`SOURCES` records the component commits. The root package registers the nodes, connector schemas and three web roots.
 
 ## Build the searchable documentation
 
@@ -47,14 +39,3 @@ PYTHONPATH=. python /path/to/comfyui-spaces/checks/load_spaces.py
 The test uses the real ComfyUI loader and an in-memory aiohttp app. It checks
 63 nodes, the three sets of frontend assets and routes, and default OCIO processing.
 The baseline host commit is f0c5e28. No web server or inference job is started.
-
-## Before release
-
-- Validate the full Agent dependency install and GPU setup on Linux, Windows
-  and macOS. Replace the legacy release automation.
-  Resolve the Comfy Registry identity before registry publication.
-- Test saved workflows, host startup, MCP clients, and existing installations.
-  Extend the duplicate check to renamed installs. Add backup, migration and rollback.
-- Validate inline settings with a live Agent and the full ComfyUI dialog,
-  including theme changes and persistence across restarts.
-- Refresh screenshots and tutorial recordings that show standalone branding.

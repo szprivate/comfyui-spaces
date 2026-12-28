@@ -1,24 +1,25 @@
 # ComfyUI Spaces
 
-Start with a workflow on the ComfyUI canvas. Inspect the result, compare versions and edit a shot in the same workspace. Add the Agent when you want to direct a workflow in chat or connect other applications.
+ComfyUI Spaces is an AI production studio inside ComfyUI. It combines a 3D application, a camera tracker, a non-linear video editor, a 2D retouching tool and a node-based compositor. The built-in ComfyUI Agent can use any OpenAI-compatible LLM endpoint.
 
-[Install Spaces](install.md) · [Move from standalone tools](migration.md) · [Try your first workflow](first-run.md)
+## Start here
 
-![Viewer with History and the file browser](spaces/images/viewer.jpg)
+1. [Install Spaces](install.md) and open **Spaces** in ComfyUI.
+2. [Compare two images](first-run.md) to learn how a node sends results to History.
+3. [Tour the spaces](spaces/index.md) to pick your next task. Each guide starts with a panel map and a short exercise.
 
-## Find a guide
+## Follow a shot
 
-| I want to | Open |
+- **Live action** — [Track the camera](spaces/pages/matchmove.md), [place a 3D object](spaces/pages/3d.md), then [composite the render](spaces/pages/comp.md).
+- **Editorial** — [Cut two clips](spaces/pages/edit.md), [animate a title](spaces/pages/motion.md) and [review the export](spaces/pages/viewer.md).
+- **Still images** — [Retouch a frame](spaces/pages/paint.md) or [explore a world](spaces/pages/worlds/USAGE.md) built from a reference.
+
+## Set up the studio
+
+| Task | Guides |
 | --- | --- |
-| Compare renders or draw a mask | [Viewer](spaces/pages/viewer.md) · [History](spaces/pages/history.md) · [Viewer nodes](spaces/pages/nodes.md) |
-| Cut a sequence or add motion graphics | [Edit](spaces/pages/edit.md) · [Motion](spaces/pages/motion.md) |
-| Paint over a frame or composite layers | [Paint](spaces/pages/paint.md) · [Comp](spaces/pages/comp.md) |
-| Block a shot or explore a world | [3D](spaces/pages/3d.md) · [Virtual camera](spaces/pages/virtual-camera.md) · [Worlds](spaces/pages/worlds/USAGE.md) |
-| Manage graphs and files | [Canvas tools and nodes](tools.md) · [File browser](spaces/pages/workspace.md#file-browser) · [Dependencies](spaces/pages/dependencies.md) |
-| Ask the Agent to work on a selection | [Chat and hooks](agent/using-agentY.md) · [Viewer feedback](spaces/pages/agentY.md) · [Agent code](spaces/pages/agent-code.md) |
-| Prepare training images | [Dataset](spaces/pages/dataset.md) |
-| Connect a tool or choose a compute backend | [MCP](mcp.md) · [Execution modes](agent/execution_modes.md) · [Integrations](integrations.md) |
-| Change defaults or recover a missing panel | [Settings](settings.md) · [Workspace](spaces/pages/workspace.md) · [Hotkeys](spaces/pages/hotkeys.md) |
-| Diagnose an installation | [Troubleshooting](troubleshooting.md) · [Developer checks](integration.md) |
-
-Existing screenshots and [tutorial videos](agent/tutorials.md) may show Image Viewer, agentY or SZToolset. Workflow node names and configuration keys retain those identifiers for compatibility.
+| Arrange panels and manage files | [Workspace](spaces/pages/workspace.md) · [History](spaces/pages/history.md) · [Dependencies](spaces/pages/dependencies.md) |
+| Work with the Agent | [Chat and models](agent/using-agentY.md) · [Feedback](spaces/pages/agentY.md) · [MCP tools](mcp.md) |
+| Build a workflow | [Canvas tools](tools.md) · [Viewer nodes](spaces/pages/nodes.md) · [Dataset](spaces/pages/dataset.md) |
+| Choose where a job runs | [Execution modes](agent/execution_modes.md) · [Farm](agent/setup/farm.md) · [Integrations](integrations.md) |
+| Adjust controls or fix an issue | [Settings](settings.md) · [Hotkeys](spaces/pages/hotkeys.md) · [Troubleshooting](troubleshooting.md) |

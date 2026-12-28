@@ -8,7 +8,7 @@ The History panel (**ComfyUI ▸ History** in the lower bar) collects every rend
 
 ### Where the History is saved
 
-The History, its groups and their order (with the open tabs and the panel layout) are saved in two places: in the browser, and as a file in ComfyUI's user folder, `user/<user>/imageviewer/viewer_state.json` (`default` unless ComfyUI runs with several users). At start the viewer takes whichever copy is newer. The file is what brings the History back when ComfyUI comes up on another address or port, or in another browser; a launcher that gives each project its own user folder (`--user-directory`) gets a History per project. The file is written about once a second while you work, atomically, and the copy before it is kept as `viewer_state.prev.json`. A History saved only in the browser by an older version is copied into the file the first time the viewer starts.
+The History, its groups and their order (with the open tabs and the panel layout) are saved in two places: in the browser, and as a file in ComfyUI's user folder, `user/<user>/imageviewer/viewer_state.json` (`default` unless ComfyUI runs with several users). At start the viewer takes whichever copy is newer. The file is what brings the History back when ComfyUI comes up on another address or port, or in another browser; a launcher that gives each project its own user folder (`--user-directory`) gets a History per project. The file is written about once a second while you work, atomically, and the copy before it is kept as `viewer_state.prev.json`.
 
 ## Groups
 

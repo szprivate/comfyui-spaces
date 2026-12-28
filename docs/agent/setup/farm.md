@@ -1,13 +1,24 @@
-# Farm: rented GPUs for ComfyUI renders
+# Farm
 
-The viewer's Farm space renders a workflow on GPUs you rent from vast.ai or RunPod, or on any ComfyUI you can reach
-by address. ComfyUI runs the queue even when the agentY server is stopped. The agent uses the same queue
-through `/agentY/pool`. Click **Farm** in the lower bar to open it. All Farm tabs share machines, jobs and limits.
+Choose **Farm** in the lower bar to run a workflow on another ComfyUI machine or rent a GPU.
 
-On linked installations ComfyUI uses the existing agentY project folder for `.cache/gpu_pool.json`, `.env` and
-`config/farm_models.json`. Set `AGENTY_ROOT` to choose that folder explicitly. Standalone installations use
-`imageviewer` under the ComfyUI user directory. Restart both processes after updating from a host-managed Farm
-so that only ComfyUI runs the scheduler.
+## Panels and tools
+
+| Tab | What to do here |
+| --- | --- |
+| Setup | Configure the machine image, hourly limit, daily cap and idle stop. |
+| Machines | Inspect destinations and check whether each can run your workflow. |
+| Queue | Follow jobs and model downloads. |
+| Storage | Manage files kept between machines. |
+
+## Check a workflow before rendering
+
+1. Set a budget and idle stop in **Setup** before renting a GPU. Machines can keep billing when ComfyUI closes.
+2. Open **Machines** and use **Check workflow** on the machine card. Resolve missing nodes before sending work.
+3. Check the inputs that will leave your computer. Submit a small test and watch **Queue** for downloads and progress.
+4. Inspect the result before submitting the full job. Stop rented machines when finished.
+
+ComfyUI runs the scheduler. The Agent can use the same queue through `/agentY/pool`. Set `AGENTY_ROOT` to choose the Agent project directory explicitly.
 
 ## Setup
 

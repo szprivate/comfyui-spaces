@@ -5,9 +5,9 @@ Run checks from the Spaces root with ComfyUI’s Python. Start with `python inst
 | Symptom | First check |
 | --- | --- |
 | Missing node or sidebar | Check the first import error in the ComfyUI console. Confirm that the root `__init__.py` is directly inside `custom_nodes/comfyui-spaces`. Restart ComfyUI, then reload the browser. |
-| Duplicate routes or node IDs | Check all custom node search paths for old or renamed packs. Follow [Load one copy](migration.md#2-load-one-copy). |
+| Duplicate routes or node IDs | Check every custom node search path. Load each extension only once, then restart ComfyUI. |
 | Colour table unavailable | From the root of a trusted clone with Git LFS installed, rerun `python install.py install`. A pointer-only archive needs a complete checkout. Inspect modified tables before restoring them. |
-| No remote tracking branch | For a ZIP installation, use a fresh release archive. Do not point the updater at an individual component repository. |
+| No remote tracking branch | Run `git branch -vv` in the Spaces folder. Check that the branch tracks the intended remote before updating. |
 | Update stopped on local changes | Review `git status` and preserve local configuration privately. Resolve changes before retrying. [Recovery](install.md#update-or-recover) |
 | Agent offline | Start the host from the Spaces root. Check its reported URL and port against the one in Agent settings. Typical ports are 5000 and 5001 on macOS. Select **Retry**. |
 | Wrong Agent data | Check `AGENTY_ROOT`, the recorded host path and any browser backend override. Stop other hosts before editing settings. |

@@ -108,7 +108,7 @@ Channel mentions are supported, see [Channels](#channels-several-people-one-agen
 ## Channels: several people, one agent
 
 A team can ask agentY from a channel. This is separate from the DM bridge above and
-needs a few more things set up; the DM keeps working exactly as before.
+needs additional setup. The DM remains available.
 
 **What it does**
 

@@ -1,61 +1,38 @@
 # ComfyUI Spaces
 
-Compare renders, paint over a frame, cut a sequence or build a 3D scene inside ComfyUI. Spaces combines the creative workspace, SZ canvas tools and an optional Agent in one custom node package.
+ComfyUI Spaces is an AI production studio inside ComfyUI. It combines a 3D application, a camera tracker, a non-linear video editor, a 2D retouching tool and a node-based compositor. The built-in ComfyUI Agent can use any OpenAI-compatible LLM endpoint.
 
-[Documentation](docs/index.md) · [Install](docs/install.md) · [Migrate](docs/migration.md) · [Settings](docs/settings.md) · [Troubleshooting](docs/troubleshooting.md)
+[Install](docs/install.md) · [First workflow](docs/first-run.md) · [Tour the spaces](docs/spaces/index.md) · [Documentation](docs/index.md)
 
 ![Viewer with grouped render history and the file browser](docs/spaces/images/viewer.jpg)
 
 ## Install
 
-Stop ComfyUI. If you have standalone extensions, [back up your settings and move the old copies](docs/migration.md) first.
-
-Open a terminal in **ComfyUI/custom_nodes** with Git and Git LFS installed.
-
-### Windows
-
-```powershell
-git clone https://github.com/szprivate/comfyui-spaces.git
-.\comfyui-spaces\install.bat
-```
-
-You can also double-click **install.bat** in the cloned folder.
-
-### Linux and macOS
+Stop ComfyUI. With Git and Git LFS installed, open a terminal in `ComfyUI/custom_nodes`.
 
 ```sh
 git clone https://github.com/szprivate/comfyui-spaces.git
-./comfyui-spaces/install.sh
+cd comfyui-spaces
 ```
 
-### After setup
+Run `.\install.bat` on Windows or `./install.sh` on Linux and macOS. Press Enter to skip either the API key or MCP tools menu. See [installation options](docs/install.md) for a custom Python environment or an install without the local Agent.
 
-Both installers set up the Viewer, SZToolset, sidebar and local Agent. The Agent uses its own Python environment. Choose [API keys and MCP tools](docs/install.md#api-keys-and-mcp-tools) in the terminal, or press Enter to skip each menu. Restart ComfyUI, reload the browser and open **Settings → Spaces**.
+Restart ComfyUI, reload the browser and click **Spaces**. Start by [comparing two images](docs/first-run.md). You won’t need a model or API key.
 
-[Python environments and updates](docs/install.md) · [Release notes](RELEASE.md)
+## Choose a task
 
-### Python commands
-
-Run these from the Spaces directory with ComfyUI’s Python.
-
-| Goal | Command |
+| Goal | Guide |
 | --- | --- |
-| Install the workspace, nodes, canvas tools and sidebar | `python install.py install` |
-| Include the Agent host in a separate environment | `python install.py install --agent` |
-| Verify the base installation | `python install.py check` |
-| Verify the Agent too | `python install.py check --agent` |
-| Update from a configured Git upstream | `python install.py update` |
-
-Restart ComfyUI, reload the browser and open **Toggle ComfyUI Spaces**. Try [comparing two images](docs/first-run.md) without a model or API key. Open **Settings → Spaces** to change defaults.
-
-## Explore
-
-- **[Creative spaces](docs/spaces/index.md)** covers Viewer, Edit, Paint, Comp, 3D, Worlds and Motion.
-- **[Canvas tools](docs/tools.md)** covers gestures, the Groups panel and 26 SZ nodes. [Example workflows](ComfyUI-SZToolset/example_workflows) are included.
-- **[Agent](docs/agent/using-agentY.md)** covers chat, canvas hooks and reviews. Start the optional host with `bash agentY/run_agent.sh` or `.\agentY\run_agent.ps1`. Provider charges depend on your chosen backend.
-- **[Integrations](docs/integrations.md)** covers MCP, Slack, render farms and external services.
-
-For the searchable documentation site and test commands, see [Developer checks](docs/integration.md).
+| Review renders and mark up a frame | [Viewer](docs/spaces/pages/viewer.md) |
+| Retouch a still or generate a fill | [Paint](docs/spaces/pages/paint.md) |
+| Cut footage and mix sound | [Edit](docs/spaces/pages/edit.md) |
+| Animate titles and graphics | [Motion](docs/spaces/pages/motion.md) |
+| Build, light and render a scene | [3D](docs/spaces/pages/3d.md) |
+| Reconstruct a camera move from footage | [Matchmove](docs/spaces/pages/matchmove.md) |
+| Combine footage, masks and effects | [Comp](docs/spaces/pages/comp.md) |
+| Explore a scene and pin feedback | [Worlds](docs/spaces/pages/worlds/USAGE.md) |
+| Check GPU costs and render remotely | [Farm](docs/agent/setup/farm.md) |
+| Configure a model and work with the canvas | [Agent](docs/agent/using-agentY.md) |
 
 ## Licensing
 

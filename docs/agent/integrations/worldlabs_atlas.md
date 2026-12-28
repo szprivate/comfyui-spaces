@@ -79,7 +79,7 @@ History). One billed Atlas task.
 style_image, context, voxel_size, voxel_grid, seed, num_steps, enhance_prompt)` (`agenty_core/tools/atlas_chisel.py`)
 sends ONE target frame to `atlasChisel`. It follows the request shape World Labs changed in 2026-11: the target's
 camera and what is known there (picture, mask, depth) go in `targetFrames`; posed photos for materials and light go in
-`contextFrames` (formerly `sourceFrames`; the old per-target `contextFrames` + `targetCameras` are gone). `returnDepth`
+`contextFrames`. `returnDepth`
 needs 2 - 256 targets, so the tool never asks for it. Pictures and masks are cover-resized / centre-cropped to
 1280 x 720; masks are thresholded and, by default (`mask_white_is="change"`), inverted into Atlas's white = keep. A
 camera of another size is rescaled onto the grid. With `world`, the camera works like `atlas_render_view`'s, `frame`

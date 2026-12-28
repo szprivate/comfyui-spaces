@@ -30,7 +30,7 @@ and staged onto the graph as loader nodes.
 
 ## Releases
 
-Use the [Spaces updater](../install.md#update-or-recover). Bundled launchers skip standalone updates.
+Use the [Spaces updater](../install.md#update-or-recover).
 
 ## Ports
 

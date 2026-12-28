@@ -1,5 +1,5 @@
 site_name: ComfyUI Spaces
-site_description: Workspace, Agent and canvas tools for ComfyUI
+site_description: An AI production studio inside ComfyUI
 use_directory_urls: false
 theme:
   name: material
@@ -36,12 +36,11 @@ nav:
   - Home: index.md
   - Getting started:
       - Install and update: install.md
-      - Move from standalone extensions: migration.md
       - First workflow: first-run.md
       - Settings: settings.md
       - Troubleshooting: troubleshooting.md
   - Workspace:
-      - Creative spaces: spaces/index.md
+      - Tour the spaces: spaces/index.md
       - Panels and files: spaces/pages/workspace.md
       - History: spaces/pages/history.md
       - Viewer: spaces/pages/viewer.md
@@ -49,8 +48,10 @@ nav:
       - Paint: spaces/pages/paint.md
       - Comp: spaces/pages/comp.md
       - 3D: spaces/pages/3d.md
+      - Matchmove: spaces/pages/matchmove.md
       - Worlds: spaces/pages/worlds/USAGE.md
       - Motion: spaces/pages/motion.md
+      - Farm: agent/setup/farm.md
       - Virtual camera: spaces/pages/virtual-camera.md
       - Dependencies: spaces/pages/dependencies.md
       - Dataset: spaces/pages/dataset.md
@@ -70,13 +71,17 @@ nav:
       - Strata: agent/setup/strata.md
       - Slack: agent/setup/slack.md
       - Shared server: agent/setup/server.md
-      - Render farm: agent/setup/farm.md
       - Deadline: agent/setup/deadline.md
       - DashScope: agent/integrations/dashscope_generation.md
       - World Labs: agent/integrations/worldlabs_atlas.md
       - SpAItial: agent/integrations/spaitial_echo.md
       - Turn API: agent/integrations/turn-api.md
   - Reference:
+      - 3D controls: spaces/pages/3d-reference.md
+      - Comp nodes and tools: spaces/pages/comp-reference.md
+      - Edit controls: spaces/pages/edit-reference.md
+      - Paint tools: spaces/pages/paint-reference.md
+      - Agent workflows: agent/workflows.md
       - Viewer: spaces/pages/reference.md
       - Agent: agent/reference.md
       - Developer checks: integration.md

@@ -3,8 +3,7 @@
 agentY is a desktop tool first. This page is for the other way to run it: one host on a
 server or a machine in the company network, addressed mainly through
 [Slack](slack.md), running ComfyUI workflows without anybody sitting at a ComfyUI tab.
-Everything here is **off by default**; an install that sets none of it behaves exactly
-as before.
+These server options are **off by default**.
 
 | you want | turn on | section |
 |---|---|---|

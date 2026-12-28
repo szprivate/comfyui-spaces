@@ -1,13 +1,6 @@
-# Installing ComfyUI Spaces
+# Install ComfyUI Spaces
 
-## Prepare a checkout
-
-Keep existing installations and user data
-intact while testing. Use a separate ComfyUI installation or move the standalone
-Viewer, Worlds, SZToolset and Agent connector outside the active custom node
-directories. Setup checks the four original folder names in the same
-`custom_nodes` directory. Renamed copies and additional search paths need a
-manual check.
+Choose your operating system below. Both installers set up the creative tools and a local Agent. To skip the Agent, use the [Python commands](#choose-a-python-environment).
 
 ## Windows quick start
 
@@ -134,18 +127,15 @@ or `.\agentY\run_agent.ps1`. Configure models and credentials under
 Stop ComfyUI and the Agent. Back up your local files, including `agentY/.env`,
 `agentY/config`, memory and any workflows. Keep secrets out of Git.
 Run `python install.py update`. The current branch must have a trusted Git
-upstream. Release ZIPs have no Git upstream. Use a fresh release ZIP to upgrade those installations.
+upstream.
 
 The updater checks tracked changes, fetches the configured remote and allows
 only a fast-forward. It fetches LFS objects first and refuses to overwrite
 ignored files. It does not stash, reset, change branches or publish anything.
 If you have edited tracked configuration, preserve your changes and reconcile
-them before updating. The bundled launchers skip standalone repository updates.
+them before updating.
 
 The new checkout runs its own installer. An existing Agent environment is
 included automatically. Use `update --agent` to enable it for the first time.
 If package installation fails after Git advances, the code stays at the new
 revision. Fix the reported problem and rerun `install` with the same options.
-The updater prints the previous commit for recovery. For a rollback, use that
-revision in a separate checkout with its matching dependencies and restore
-your backed-up settings. Do not load both copies at once.
