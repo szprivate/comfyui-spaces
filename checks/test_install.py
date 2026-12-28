@@ -1,5 +1,7 @@
 """Offline installer tests. Run with python -m unittest discover -s checks."""
 import hashlib
+import os
+import sys
 import importlib.util
 from pathlib import Path
 import shutil
@@ -35,6 +37,33 @@ class SetupTest(unittest.TestCase):
         digest = hashlib.sha256(self.asset.read_bytes()).hexdigest()
         (self.root / "checks/luts.sha256").write_text(f"{digest}  sample.spi1d\n")
 
+    def test_windows_uv_bootstrap_is_local_and_reusable(self):
+        tools = self.root / ".spaces-tools"
+        def bootstrap(*args):
+            self.assertEqual(args[args.index("--target") + 1], tools)
+            (tools / "Scripts").mkdir(parents=True)
+            (tools / "Scripts" / "uv.exe").touch()
+        with patch.dict(os.environ), patch("shutil.which", return_value=None), \
+                patch.object(self.setup.util, "find_spec", return_value=True), \
+                patch.object(self.setup, "run", side_effect=bootstrap) as run:
+            self.setup.ensure_windows_uv()
+            self.assertEqual(os.environ["PATH"].split(os.pathsep)[0], str(tools / "Scripts"))
+            self.setup.ensure_windows_uv()
+            run.assert_called_once()
+
+    @unittest.skipUnless(os.name == "nt", "requires Windows cmd.exe")
+    def test_batch_runs_from_another_directory_and_returns_installer_status(self):
+        shutil.copyfile(INSTALL.with_name("install.bat"), self.root / "install.bat")
+        (self.root / "install.py").write_text(
+            "import sys, pathlib\n"
+            "assert pathlib.Path.cwd() == pathlib.Path(__file__).resolve().parent\n"
+            "assert sys.argv[1:] == ['install', '--agent']\n"
+            "sys.exit(23)\n")
+        env = dict(os.environ, COMFYUI_PYTHON=sys.executable, SPACES_NO_PAUSE="1")
+        result = subprocess.run(["cmd.exe", "/d", "/c", "Spaces trial" + os.sep + "install.bat"],
+                                cwd=self.root.parent, env=env)
+        self.assertEqual(result.returncode, 23)
+
     def test_manager_hook_does_not_repeat_pip_or_install_agent(self):
         with patch.object(self.setup, "run") as run, patch("runpy.run_path") as hook:
             self.setup.main([])
@@ -63,13 +92,13 @@ class SetupTest(unittest.TestCase):
         py.touch()
         (self.setup.VENV / "pyvenv.cfg").touch()
         self.setup.HOST.write_text('{"agent_server_port":5002}')
-        with patch.object(self.setup, "run") as run:
+        with patch.object(self.setup, "ensure_windows_uv"), patch.object(self.setup, "run") as run:
             self.setup.setup_agent(None)
             run.assert_called_once_with(py, "scripts/sync_deps.py", "--strict", cwd=self.setup.AGENT)
         self.assertEqual(self.setup.HOST.read_text(), '{"agent_server_port":5002}')
 
     def test_failed_install_does_not_register_host(self):
-        with patch.object(self.setup, "run", side_effect=subprocess.CalledProcessError(1, "venv")):
+        with patch.object(self.setup, "ensure_windows_uv"), patch.object(self.setup, "run", side_effect=subprocess.CalledProcessError(1, "venv")):
             with self.assertRaises(subprocess.CalledProcessError):
                 self.setup.setup_agent(None)
         self.assertFalse(self.setup.HOST.exists())

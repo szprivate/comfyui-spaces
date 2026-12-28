@@ -9,13 +9,41 @@ directories. Setup checks the four original folder names in the same
 `custom_nodes` directory. Renamed copies and additional search paths need a
 manual check.
 
-Extract the [release ZIP](https://media.githubusercontent.com/media/szprivate/comfyui-spaces/release-assets/comfyui-spaces-1.0.0.zip)
-into `ComfyUI/custom_nodes`. For Git updates, run these commands from that directory instead.
+## Windows quick start
 
-```sh
-git lfs install
+Stop ComfyUI. Open PowerShell or Command Prompt in `ComfyUI/custom_nodes`.
+Use Git for Windows with Git LFS enabled. Run
+
+```powershell
 git clone https://github.com/szprivate/comfyui-spaces.git
+.\comfyui-spaces\install.bat
 ```
+
+Or double-click **install.bat** in the clone. This installs the complete suite,
+including the local Agent and its machine learning dependencies. If uv is missing,
+setup uses pip to install it in `.spaces-tools` inside the clone. uv can download
+Python 3.12 for the Agent. Keep the console open until setup finishes.
+Restart ComfyUI, reload the browser and open **Settings → Spaces**.
+
+The batch file looks for ComfyUI’s `.venv`, `venv`, the Windows portable
+`python_embeded` folder, then an active virtual environment or Conda environment.
+For another layout, set the interpreter explicitly in PowerShell before running it.
+
+```powershell
+$env:COMFYUI_PYTHON = 'D:\My ComfyUI\env\Scripts\python.exe'
+.\comfyui-spaces\install.bat
+```
+
+To update, stop ComfyUI and the Agent and run `git pull --ff-only` from the
+clone followed by `.\install.bat`. Rerunning the batch file reuses the Agent
+environment. For a smaller install without a local Agent, use the Python commands below.
+
+## Linux and macOS
+
+Clone with the same Git command in `ComfyUI/custom_nodes`, enter the clone,
+activate ComfyUI’s Python environment and run `python install.py install --agent`.
+
+## Colour tables
 
 Use Git with Git LFS for a clone. A source archive works for installation only
 if it contains the actual colour tables. Setup checks all 92 tables against
@@ -50,7 +78,7 @@ requirements. That hook verifies assets and retains automatic Quest USB setup.
 Run `python install.py install --agent` at any time. The Agent has substantial
 additional dependencies, including machine learning libraries. Setup uses
 `agentY/.venv` and the bundled core package. With uv it requests Python 3.12
-for a new environment. Without uv it uses the invoking interpreter’s venv
+for a new environment. On Linux and macOS without uv it uses the invoking interpreter’s venv
 module. For portable Python or a different interpreter, supply a full Python
 installation with `--agent-python /path/to/python3.12`. An existing Agent
 environment is reused. The installer honours the Agent lock file and the

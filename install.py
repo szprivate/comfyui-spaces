@@ -103,7 +103,26 @@ def check_base():
         raise RuntimeError("Run install with ComfyUI's Python. Missing or outdated: " + ", ".join(missing))
 
 
+def ensure_windows_uv():
+    """Portable Python lacks venv. Keep a private uv for the Agent and its sync script."""
+    if shutil.which("uv"):
+        return
+    tools = ROOT / ".spaces-tools"
+    candidates = [tools / folder / "uv.exe" for folder in ("Scripts", "bin")]
+    if not any(path.is_file() for path in candidates):
+        if not util.find_spec("pip"):
+            raise RuntimeError("Install uv or enable pip in ComfyUI's Python, then retry.")
+        print("Installing uv locally for the isolated Agent environment.", flush=True)
+        run(sys.executable, "-m", "pip", "install", "--target", tools, "--upgrade", "uv")
+    exe = next((path for path in candidates if path.is_file()), None)
+    if not exe:
+        raise RuntimeError("Could not locate uv.exe. Install uv on PATH and retry.")
+    os.environ["PATH"] = str(exe.parent) + os.pathsep + os.environ.get("PATH", "")
+
+
 def setup_agent(python, check=False):
+    if os.name == "nt" and not check and not python:
+        ensure_windows_uv()
     if not AGENT_PY.is_file():
         if check or VENV.exists():
             raise RuntimeError(f"Missing {AGENT_PY}. Check the Agent environment before continuing.")
