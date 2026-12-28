@@ -8,7 +8,7 @@ Compare renders, paint over a frame, cut a sequence or build a 3D scene inside C
 
 ## Start here
 
-[**Download v1.0.0 with colour tables**](https://github.com/szprivate/comfyui-spaces/releases/download/v1.0.0/comfyui-spaces-1.0.0.zip) · [Release notes](RELEASE.md). If you already use Image Viewer, Worlds, SZToolset or agentY Connect, [back up your data and check for duplicate installations](docs/migration.md) first.
+[**Download v1.0.0 with colour tables**](https://media.githubusercontent.com/media/szprivate/comfyui-spaces/release-assets/comfyui-spaces-1.0.0.zip) · [Release notes](RELEASE.md). If you already use Image Viewer, Worlds, SZToolset or agentY Connect, [back up your data and check for duplicate installations](docs/migration.md) first.
 
 Place the whole checkout in `ComfyUI/custom_nodes/comfyui-spaces`. From the Spaces root, use ComfyUI’s Python to run one of these commands.
 

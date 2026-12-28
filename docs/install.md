@@ -9,7 +9,7 @@ directories. Setup checks the four original folder names in the same
 `custom_nodes` directory. Renamed copies and additional search paths need a
 manual check.
 
-Extract the [release ZIP](https://github.com/szprivate/comfyui-spaces/releases/download/v1.0.0/comfyui-spaces-1.0.0.zip)
+Extract the [release ZIP](https://media.githubusercontent.com/media/szprivate/comfyui-spaces/release-assets/comfyui-spaces-1.0.0.zip)
 into `ComfyUI/custom_nodes`. For Git updates, run these commands from that directory instead.
 
 ```sh
