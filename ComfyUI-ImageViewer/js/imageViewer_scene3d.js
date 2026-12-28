@@ -143,7 +143,7 @@ export const RENDER_DEFAULTS = {
     // "raster" (the viewport's look), "clay" (raster in the Clay look) or "pathtraced"
     // (imageViewer_view3dPathTrace.js),
     // with the samples per frame and bounces a traced frame takes.
-    renderer: "raster", samples: 256, bounces: 6,
+    renderer: "raster", samples: 256, bounces: 6, eeveeSamples: 64, previewSamples: 16, adaptive: true, noiseThreshold: 0.01,
 };
 
 // The render dialog's starting point for a shot that has never been rendered,
@@ -154,6 +154,63 @@ export function setRenderDefaults(patch = {}) {
     Object.assign(RENDER_DEFAULTS, _RENDER_FACTORY);     // a bad value falls back to the factory's
     const merged = renderSettings({ render: { ..._RENDER_FACTORY, ...patch } });
     for (const k of ["format", "quality", "scale", "aa", "background", "color"]) RENDER_DEFAULTS[k] = merged[k];
+}
+
+// Keep engine-specific values when changing renderer. The same label can have
+// different units or semantics in Cycles and three-gpu-pathtracer.
+export const ENGINE_CONTROLS = [
+    // renderer, section, property, label, default, min, max, step
+    ["optics", "Depth of Field", "depthOfField", "Enable depth of field", false],
+    ["optics", "Depth of Field", "focusDistance", "Focus distance", 5, 0.001, 1000000, 0.001],
+    ["optics", "Depth of Field", "fStop", "F-stop", 2.8, 0.1, 128, 0.1],
+    ["optics", "Depth of Field", "apertureBlades", "Blades (0 = round)", 0, 0, 16],
+    ["optics", "Depth of Field", "apertureRotation", "Rotation (°)", 0, -180, 180, 0.1],
+    ["optics", "Depth of Field", "apertureRatio", "Aperture ratio", 1, 0.01, 100, 0.01],
+    ["optics", "Motion Blur", "motionBlur", "Enable motion blur", false],
+    ["optics", "Motion Blur", "shutterAngle", "Shutter angle (°)", 180, 0, 360],
+    ["optics", "Motion Blur", "shutterPosition", "Shutter position", 0.5, 0, 1, 0.5],
+    ["optics", "Motion Blur", "temporalSamples", "Temporal samples", 4, 2, 32],
+    ["cycles", "Sampling", "adaptive_min_samples", "Minimum samples", 0, 0, 1024],
+    ["cycles", "Sampling", "seed", "Seed", 0, 0, 2147483647],
+    ["cycles", "Light Paths", "diffuse_bounces", "Diffuse", 4, 0, 32],
+    ["cycles", "Light Paths", "glossy_bounces", "Glossy", 4, 0, 32],
+    ["cycles", "Light Paths", "transmission_bounces", "Transmission", 12, 0, 32],
+    ["cycles", "Light Paths", "transparent_max_bounces", "Transparent", 8, 0, 32],
+    ["cycles", "Light Paths", "volume_bounces", "Volume", 0, 0, 32],
+    ["cycles", "Clamping", "sample_clamp_direct", "Direct light", 0, 0, 100000, 0.1],
+    ["cycles", "Clamping", "sample_clamp_indirect", "Indirect light", 10, 0, 100000, 0.1],
+    ["cycles", "Caustics", "blur_glossy", "Filter glossy", 1, 0, 10, 0.1],
+    ["cycles", "Caustics", "caustics_reflective", "Reflective", true],
+    ["cycles", "Caustics", "caustics_refractive", "Refractive", true],
+    ["cycles", "Film", "filter_width", "Filter width (px)", 1.5, 0.01, 10, 0.01],
+    ["cycles", "Film", "film_transparent_glass", "Transparent glass", false],
+    ["cycles", "Film", "film_transparent_roughness", "Roughness limit", 0.1, 0, 1, 0.01],
+    ["eevee", "Shadows", "use_shadows", "Shadows", true],
+    ["eevee", "Shadows", "shadow_ray_count", "Rays", 1, 1, 4],
+    ["eevee", "Shadows", "shadow_step_count", "Steps per ray", 6, 1, 16],
+    ["eevee", "Shadows", "shadow_resolution_scale", "Resolution scale", 1, 0.01, 1, 0.01],
+    ["eevee", "Ray Tracing", "use_raytracing", "Ray tracing (EEVEE Next)", false],
+    ["eevee", "Volumes", "volumetric_samples", "Steps", 64, 1, 256],
+    ["eevee", "Volumes", "use_volumetric_shadows", "Volumetric shadows", false],
+    ["blender", "Color Management", "exposure", "Exposure (stops)", 0, -32, 32, 0.1],
+    ["blender", "Color Management", "gamma", "Gamma", 1, 0.01, 5, 0.01],
+    ["pathtraced", "Sampling", "stableNoise", "Stable noise", false],
+    ["pathtraced", "Sampling", "multipleImportanceSampling", "Multiple importance sampling", true],
+    ["pathtraced", "Light Paths", "transmissiveBounces", "Transmission", 10, 0, 32],
+    ["pathtraced", "Light Paths", "filterGlossyFactor", "Filter glossy", 0.5, 0, 1, 0.01],
+];
+
+export function engineSettings(raw = {}) {
+    const out = {};
+    for (const [, , key, , fallback, min, max, step = 1] of ENGINE_CONTROLS) {
+        const value = raw?.[key];
+        if (typeof fallback === "boolean") out[key] = typeof value === "boolean" ? value : fallback;
+        else out[key] = Number.isFinite(value)
+            ? Math.min(max, Math.max(min, step === 1 ? Math.round(value) : value)) : fallback;
+    }
+    if (typeof raw?.depthOfField !== "boolean") out.depthOfField = null;
+    if (out.apertureBlades < 3) out.apertureBlades = 0;
+    return out;
 }
 
 /** The scene's render settings, every field present and sane. */
@@ -184,8 +241,13 @@ export function renderSettings(scene) {
         helpers: !!raw.helpers,
         addNode: raw.addNode !== false,
         renderer: pick(raw.renderer, RENDERERS, d.renderer),
+        engineSettings: engineSettings(raw.engineSettings),
         device: raw.device === "auto" ? "auto" : "cpu",
         denoise: !!raw.denoise,
+        eeveeSamples: int(raw.eeveeSamples ?? (raw.renderer === "eevee" ? raw.samples : undefined), 1, 1024, d.eeveeSamples),
+        previewSamples: int(raw.previewSamples, 1, 1024, d.previewSamples),
+        adaptive: raw.adaptive !== false,
+        noiseThreshold: Number.isFinite(raw.noiseThreshold) ? Math.min(1, Math.max(0, raw.noiseThreshold)) : d.noiseThreshold,
         samples: int(raw.samples, 1, 16384, d.samples),
         bounces: int(raw.bounces, 1, 32, d.bounces),
     };

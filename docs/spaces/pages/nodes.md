@@ -85,4 +85,4 @@ Holds a [previz scene](3d.md) and hands its render to the workflow.
 | Inputs | `render_name` (the render's folder under `output/previz`), `model` (optional, added to the scene) |
 | Outputs | `images`, `frame_count`, `fps` |
 
-**Open in Image Viewer** on the node opens its scene. Until you render (**Export ▸ Render…**), it outputs one black frame.
+**Open in Spaces** on the node opens its scene. Until you render (**Export ▸ Render…**), it outputs one black frame.

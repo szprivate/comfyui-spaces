@@ -73,6 +73,7 @@ export const PrevizRenderMixin = {
         const scene = this.previzScene();
         if (!scene) return;
         scene.render = S.renderSettings({ render: st });
+        this._modelView?.()?.requestRender?.();
         this.previzPersist();
         this.queuePersistViewerState && this.queuePersistViewerState();
     },
@@ -146,7 +147,7 @@ export const PrevizRenderMixin = {
             r.append(el("span", "rd-label", label), ...kids);
             return r;
         };
-        const section = (title) => el("div", "rd-section", title);
+
 
         const box = el("div", "rd-form");
 
@@ -199,9 +200,17 @@ export const PrevizRenderMixin = {
             ["cycles", "Blender Cycles"], ["eevee", "Blender EEVEE"]], st.renderer);
         checkBlender(renderer);
         const samples = number(st.samples, 1, 16384);
+        const eeveeSamples = number(st.eeveeSamples, 1, 1024);
+        const previewSamples = number(st.previewSamples, 1, 1024);
+        const eeveeRow = row("AA samples", eeveeSamples);
+        const previewRow = row("Preview samples", previewSamples);
+        previewSamples.title = "Sample limit for interactive render previews and Blender canvas previews";
+        const adaptive = check("Adaptive sampling", st.adaptive);
+        const noise = number(st.noiseThreshold, 0, 1, 0.001);
+        noise.title = "Lower noise thresholds take more samples. Zero lets Cycles choose.";
+        const adaptiveRow = row("", adaptive.wrap, el("span", "rd-sub", "Noise threshold"), noise);
         const bounces = number(st.bounces, 1, 32);
-        const ptWrap = el("span", "rd-inline");
-        ptWrap.append(el("span", "rd-sub", "Samples"), samples, el("span", "rd-sub", "Bounces"), bounces);
+
         const device = select([["cpu", "CPU"], ["auto", "GPU if available"]], st.device);
         const denoise = check("Denoise", st.denoise);
         const cyclesWrap = el("span", "rd-inline");
@@ -226,39 +235,85 @@ export const PrevizRenderMixin = {
         foot.append(go);
 
         const fpsRow = row("Frame rate", fps, el("span", "rd-sub", "fps"));
-        const ptRow = row("", ptWrap);
+        const ptRow = row("Samples", samples);
         const shadingRow = row("Shading", shading);
+        const includeRow = row("Include", includeWrap);
         const aaRow = row("Anti-aliasing", aa);
         const useCamRow = row("Resolution", useCam.wrap);
         const qualityRow = row("", codecWrap, qualityWrap);
-        // The camera and the look first: they are what the panel's own Render shows too.
+        const groups = new Map();
+        const section = (title, open, ...rows) => {
+            const group = el("details", "rd-group");
+            group.open = open;
+            group.append(el("summary", "rd-section", title), ...rows);
+            groups.set(title, group);
+            return group;
+        };
         box.append(
-            section("Camera"),
-            row("Camera", camera),
-            useCamRow,
-            row("", sizeWrap),
-            row("Scale", scale, outSize),
-            section("Look"),
             row("Renderer", renderer),
-            ptRow, cyclesRow,
-            shadingRow,
-            row("Background", bgWrap),
-            aaRow,
-            row("Include", includeWrap),
-            section("Shot"),
-            row("Name", name, where),
-            saveInRow(this.container, { group: "previz", kind: "video" }),
-            row("Format", format),
-            qualityRow,
-            row("Range", rangeWrap),
-            fpsRow,
-            row("", addNode.wrap),
+            section("Camera", true, row("Camera", camera), useCamRow, row("", sizeWrap), row("Scale", scale, outSize)),
+            section("Sampling", true, ptRow, eeveeRow, previewRow, cyclesRow, adaptiveRow, aaRow),
+            section("Depth of Field", false),
+            section("Motion Blur", false),
+            section("Light Paths", false, row("Total bounces", bounces)),
+            section("Clamping", false),
+            section("Caustics", false),
+            section("Shadows", false),
+            section("Ray Tracing", false),
+            section("Volumes", false),
+            section("Film", true, shadingRow, row("Background", bgWrap), includeRow),
+            section("Color Management", false),
+            section("Shot", true, row("Name", name, where),
+                saveInRow(this.container, { group: "previz", kind: "video" }),
+                row("Format", format), qualityRow, row("Range", rangeWrap), fpsRow, row("", addNode.wrap)),
             summary, message, foot,
         );
+        const pickFocus = el("button", "rd-btn", "Pick focus");
+        pickFocus.title = "Click a point in the 3D view. Esc cancels.";
+        const controls = S.ENGINE_CONTROLS.map(([engine, group, key, label, fallback, min, max, step]) => {
+            const toggle = typeof fallback === "boolean" ? check(label, st.engineSettings[key]) : null;
+            const input = key === "shutterPosition"
+                ? select([[0, "Start on frame"], [0.5, "Center on frame"], [1, "End on frame"]], st.engineSettings[key])
+                : toggle ? toggle.box : number(st.engineSettings[key], min, max, step);
+            if (key === "apertureBlades") input.title = "Zero for a circle, or 3–16 blades";
+            if (key === "temporalSamples") input.title = "Each time sample renders a full image.";
+            input.setAttribute("aria-label", label);
+            if (key === "transmissiveBounces") input.title = "Extra passes through transparent or transmissive surfaces";
+            if (key === "adaptive_min_samples") input.title = "Zero lets Cycles choose the minimum sample count.";
+            if (key.startsWith("sample_clamp_")) input.title = "Zero disables clamping.";
+            if (key.startsWith("film_transparent_")) input.title = "Choose PNG and a transparent background to use transparent glass.";
+            const line = toggle ? row("", toggle.wrap) : row(label, input);
+            if (key === "focusDistance") line.append(pickFocus);
+            groups.get(group).append(line);
+            return { engine, group, key, input, line };
+        });
+        const fields = Object.fromEntries(controls.map(c => [c.key, c.input]));
+        const cost = el("div", "rd-hint");
+        groups.get("Motion Blur").append(cost);
+        let inheritLens = st.engineSettings.depthOfField === null;
+        const loadLens = () => {
+            if (!inheritLens) return;
+            const lens = S.itemById(scene, camera.value);
+            fields.depthOfField.checked = !!lens?.fStop;
+            fields.fStop.value = lens?.fStop || 2.8;
+            fields.focusDistance.value = lens?.focusDistance || 5;
+        };
+        loadLens();
+        camera.addEventListener("change", loadLens);
+        for (const { group, input } of controls) {
+            if (group === "Depth of Field") input.addEventListener("input", () => { inheritLens = false; });
+        }
+        const readEngine = () => {
+            const values = Object.fromEntries(controls.map(({ key, input }) =>
+                [key, input.type === "checkbox" ? input.checked : input.tagName === "SELECT" ? Number(input.value) : input.valueAsNumber]));
+            if (inheritLens) values.depthOfField = null;
+            return S.engineSettings(values);
+        };
         host.append(box);
 
         let whereAsked = 0;
         const read = () => ({
+            engineSettings: readEngine(),
             name: (name.value || "").trim() || "shot",
             format: format.value, quality: quality.value,
             codec: format.value === "mov" ? codec.value : "",
@@ -271,7 +326,10 @@ export const PrevizRenderMixin = {
             aa: Number(aa.value) || 1, grid: grid.box.checked, helpers: helpers.box.checked,
             addNode: addNode.box.checked,
             device: device.value, denoise: denoise.box.checked,
-            renderer: renderer.value, samples: Number(samples.value) || 256, bounces: Number(bounces.value) || 6,
+            eeveeSamples: Math.min(1024, Math.max(1, Math.round(Number(eeveeSamples.value)))),
+            previewSamples: Math.min(1024, Math.max(1, Math.round(Number(previewSamples.value)))),
+            adaptive: adaptive.box.checked, noiseThreshold: Math.min(1, Math.max(0, Number(noise.value))),
+            renderer: renderer.value, samples: Math.min(renderer.value === "cycles" ? 1024 : 16384, Math.max(1, Math.round(Number(samples.value) || 256))), bounces: Number(bounces.value) || 6,
         });
 
         // Everything that depends on something else, in one place.
@@ -291,7 +349,30 @@ export const PrevizRenderMixin = {
             // A traced frame has its own look and needs no supersampling (each sample is jittered).
             const traced = s.renderer === "pathtraced" || blenderEngine(s.renderer);
             cyclesRow.style.display = s.renderer === "cycles" ? "" : "none";
-            ptRow.style.display = traced ? "" : "none";
+            adaptiveRow.style.display = cyclesRow.style.display;
+            noise.disabled = !adaptive.box.checked;
+            samples.max = s.renderer === "cycles" ? "1024" : "16384";
+            eeveeRow.style.display = s.renderer === "eevee" ? "" : "none";
+            previewRow.style.display = traced ? "" : "none";
+            ptRow.style.display = traced && s.renderer !== "eevee" ? "" : "none";
+            includeRow.style.display = blenderEngine(s.renderer) ? "none" : "";
+            const visible = new Set(["Camera", "Film", "Sampling", "Shot"]);
+            for (const { engine, group, key, input, line } of controls) {
+                const active = engine === "optics" ? traced : engine === "blender" ? blenderEngine(s.renderer) : engine === s.renderer;
+                line.style.display = active ? "" : "none";
+                input.disabled = !active || (key === "adaptive_min_samples" && !s.adaptive)
+                    || (group === "Depth of Field" && key !== "depthOfField" && !fields.depthOfField.checked)
+                    || (group === "Motion Blur" && key !== "motionBlur" && !fields.motionBlur.checked)
+                    || (key.startsWith("shadow_") && !s.engineSettings.use_shadows)
+                    || (key.startsWith("film_transparent_") && (isVideo || s.background !== "transparent"))
+                    || (key === "film_transparent_roughness" && !s.engineSettings.film_transparent_glass);
+                if (active) visible.add(group);
+            }
+            pickFocus.disabled = fields.focusDistance.disabled;
+            cost.textContent = fields.motionBlur.checked
+                ? `${s.engineSettings.shutterAngle ? s.engineSettings.temporalSamples : 1} renders per frame · Beauty pass only`
+                : "Samples camera and scene motion during the exposure.";
+            for (const [title, group] of groups) group.hidden = !visible.has(title);
             // Clay draws in the Clay look, so the Shading row has nothing to pick then.
             shadingRow.style.display = traced || s.renderer === "clay" ? "none" : "";
             aaRow.style.display = traced ? "none" : "";
@@ -322,7 +403,7 @@ export const PrevizRenderMixin = {
                 + ` · ${FORMATS.find(([v]) => v === s.format)[1]}`
                 + (s.format === "mov" ? ` (${MOV_CODECS.find(([v]) => v === s.codec)[1]})` : "")
                 + (isVideo ? ` · ${secs.toFixed(secs < 10 ? 2 : 1)} s at ${s.fps} fps` : "")
-                + (blenderEngine(s.renderer) ? ` · Blender ${s.renderer}, ${s.samples} samples` : s.renderer === "pathtraced" ? ` · path traced, ${s.samples} samples`
+                + (blenderEngine(s.renderer) ? ` · Blender ${s.renderer === "eevee" ? "EEVEE" : "Cycles"}, ${s.renderer === "eevee" ? s.eeveeSamples : s.samples} samples` : s.renderer === "pathtraced" ? ` · path traced, ${s.samples} samples`
                    : (s.renderer === "clay" ? " · clay" : "") + (s.aa > 1 ? ` · ${s.aa}× AA` : ""));
         };
         // Every change is kept on the scene at once (no undo step), so the panel's Render, the next
@@ -335,10 +416,35 @@ export const PrevizRenderMixin = {
         };
         for (const n of [name, format, quality, codec, camera, width, height, scale, start, end, fps,
                          shading, background, color, aa, useCam.box, grid.box, helpers.box, addNode.box,
-                         renderer, samples, bounces, device, denoise.box]) {
+                         renderer, samples, eeveeSamples, previewSamples, adaptive.box, noise, bounces, device, denoise.box,
+                         ...controls.map(c => c.input)]) {
             n.addEventListener("input", sync);
             n.addEventListener("change", () => { sync(); keep(); });
         }
+        pickFocus.onclick = () => {
+            const view = this._modelView();
+            const cam = camera.value ? view?._entries.get(camera.value)?.camera : view?.camera;
+            if (!cam || !view.pickPointBegin) return notice("warn", "Camera unavailable", "Open the 3D view first.");
+            const shade = box.closest(".rd-shade");
+            if (shade) shade.style.display = "none";
+            this.dockViewFront?.();
+            notice("info", "Pick focus", "Click the subject in the 3D view. Esc cancels.");
+            view.pickPointBegin({
+                onEnd: () => { if (shade) shade.style.display = ""; },
+                onPick: ({ p }) => {
+                    cam.updateWorldMatrix(true, false);
+                    const point = new view.libs.THREE.Vector3(...p);
+                    // The WebGL tracer measures along each ray. Blender uses axial depth.
+                    const distance = renderer.value === "pathtraced"
+                        ? point.distanceTo(cam.getWorldPosition(new view.libs.THREE.Vector3()))
+                        : -cam.worldToLocal(point).z;
+                    if (!(distance > 0)) return notice("warn", "Focus unchanged", "Pick a point in front of the render camera.");
+                    inheritLens = false;
+                    fields.focusDistance.value = Math.max(0.001, distance).toFixed(3);
+                    sync(); keep();
+                },
+            });
+        };
         // A preset is a picture size of its own: it takes the size over from the camera.
         preset.onchange = () => {
             const [w, h] = preset.value.split("x").map(Number);
@@ -388,6 +494,7 @@ export const PrevizRenderMixin = {
         const scene = this.previzScene();
         if (!scene || this._previzRendering) return null;
         const st = { ...S.renderSettings(scene), ...settings };
+        st.engineSettings = S.engineSettings(st.engineSettings);
         const view = this._modelView();
         const name = (st.name || this.previzRenderName() || "shot").trim() || "shot";
         const cameraId = this._renderCameraId(st, scene);
@@ -420,7 +527,7 @@ export const PrevizRenderMixin = {
                         if (this._previzRenderStop) break;
                         if (view.prepareVideoPlanes) { view.applyFrame(f+k); await view.prepareVideoPlanes(f+k); }
                         // blenderFrame captures the scene synchronously before its first await.
-                        pending.push(blenderFrame(view, f+k, w, h, st, k)
+                        pending.push(blenderFrame(view, f+k, w, h, { ...st, shouldStop: () => this._previzRenderStop }, k)
                             .catch(error => ({ error })));
                     }
                     batch = await Promise.all(pending);
@@ -429,9 +536,9 @@ export const PrevizRenderMixin = {
                     if (this._previzRenderStop) { result.stopped = true; break; }
                 }
                 if (!workerCount && view.prepareVideoPlanes) { view.applyFrame(f); await view.prepareVideoPlanes(f); }
-                const drawn = workerCount ? batch.shift() : blenderEngine(st.renderer) ? await blenderFrame(view, f, w, h, st) : traced
+                const drawn = workerCount ? batch.shift() : blenderEngine(st.renderer) ? await blenderFrame(view, f, w, h, { ...st, shouldStop: () => this._previzRenderStop }) : traced
                     ? await view.renderFramePathTraced(f, w, h, {
-                        samples: st.samples, bounces: st.bounces,
+                        engineSettings: st.engineSettings, samples: st.samples, bounces: st.bounces,
                         shouldStop: () => this._previzRenderStop,
                         onSample: (n, want) => { if (onProgress) onProgress(done, count, n, want); },
                     })

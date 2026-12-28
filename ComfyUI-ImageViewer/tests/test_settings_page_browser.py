@@ -24,7 +24,10 @@ OPEN = """async (adv) => {
     const box = document.createElement('div');
     box.className = '__ivs';
     box.style.cssText = 'position:fixed;inset:0;overflow:auto;z-index:99999;background:#15171c;padding:12px';
-    box.append(list.find(d => d.id === S.PREF.page).type());
+    const entry = list.find(d => d.id === S.PREF.page);
+    box.innerHTML = '<div style="display:flex"><div class="host-label"></div><div style="max-width:50%"><div class="host-control"></div></div></div>';
+    box.querySelector('.host-label').textContent = entry.name;
+    box.querySelector('.host-control').append(entry.type());
     document.body.append(box);
     return { shown: list.filter((d) => d.type !== 'hidden').map((d) => d.id),
              hidden: list.filter((d) => d.type === 'hidden').map((d) => d.id) };
@@ -87,7 +90,11 @@ class SettingsPageBrowserTests(_Base):
 
     def test_one_page_holds_every_setting_and_writes_the_store(self):
         pg = self.page()
+        self.assertEqual(pg.evaluate("window.__ext.actionBarButtons[0].label"), "Spaces")
         reg = pg.evaluate(OPEN, True)
+        self.assertFalse(pg.locator(".__ivs .host-label").is_visible())
+        self.assertGreater(pg.locator(".__ivs .spaces-settings").bounding_box()["width"],
+                           pg.locator(".__ivs").bounding_box()["width"] * .9)
         # ComfyUI shows ONE entry, the page; every setting is still registered, hidden.
         self.assertEqual(reg["shown"], ["ImageViewer.Settings.Page"])
         self.assertIn("ImageViewer.Playback.FPS", reg["hidden"])

@@ -25,13 +25,13 @@ class ControllerHUD(unittest.TestCase):
 
             def asset(route):
                 name = urlsplit(route.request.url).path[1:] or "index.html"
-                if name not in ("index.html", "controller.js", "three.module.js", "three.core.js"):
+                if name not in ("index.html", "controller.js", "monitor.js", "three.module.js", "three.core.js"):
                     return route.abort()
                 folder = "vendor/three" if name.startswith("three") else "vcam"
                 route.fulfill(path=ROOT / folder / name)
 
             page.route("**/*", asset)
-            page.add_init_script("window.WebSocket = class {}")
+            page.add_init_script("if (!location.search) window.WebSocket = class {}")
             page.goto("https://controller.test/#test")
             page.wait_for_selector("#rotate")
             for width, height in [(568, 320), (667, 300), (844, 390)]:
@@ -71,4 +71,45 @@ class ControllerHUD(unittest.TestCase):
             page.wait_for_selector("#install[open]")
             page.click("#install button")
             self.assertFalse(page.is_visible("#install"))
+            page.add_init_script("""
+                Object.defineProperty(navigator, "xr", {value: {isSessionSupported: async()=>true}});
+                window.sent = [];
+                window.WebSocket = class {
+                    constructor(){ window.socket=this; }
+                    send(data){ sent.push(JSON.parse(data)); }
+                };
+                window.receive = msg=>socket.onmessage({data:JSON.stringify(msg)});
+            """)
+            page.goto("https://controller.test/?vr#test")
+            page.wait_for_function("!!window.socket")
+            # Pair before geometry arrives. Repeated lens updates must not request another copy.
+            page.evaluate("""() => {
+                const settings={type:"settings", mm:35, focus:2, aperture:0, scale:1};
+                receive(settings);
+                receive(settings);
+            }""")
+            page.wait_for_function("sent.length>0")
+            self.assertEqual(page.evaluate("sent"), [{"action": "scene"}])
+            self.assertTrue(page.is_disabled("#vr"))
+            page.evaluate("receive({type:'scene', meshes:[{id:-1,color:255,v:[0,0,-1,1,0,-1,0,1,-1]}]})")
+            self.assertTrue(page.is_enabled("#vr"))
+            self.assertIn("Scene ready", page.inner_text("#status"))
+            result = page.evaluate("""async () => {
+                const T = await import("/three.module.js");
+                const {createLensHud} = await import("/monitor.js");
+                const monitor = new T.Group(), changes = [];
+                monitor.scale.set(.2,.4,1);
+                const hud = createLensHud(T,monitor,msg=>changes.push(msg));
+                const settings = {mm:35,focus:5,aperture:0};
+                hud.update([0,0,0,-1],10,settings);
+                const strip = monitor.children[0];
+                const ctx = strip.material.map.image.getContext("2d");
+                const active = ctx.getImageData(30,15,1,1).data;
+                const below = strip.position.y + strip.scale.y/2 < -.5;
+                monitor.visible = false;
+                hud.update([0,0,0,-1],500,settings);
+                hud.dispose();
+                return {changes,below,highlight:active[1]>active[0] && active[3]===255};
+            }""")
+            self.assertEqual(result, {"changes": [{"mm": 36}], "below": True, "highlight": True})
             browser.close()

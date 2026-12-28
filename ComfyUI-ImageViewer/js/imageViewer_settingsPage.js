@@ -101,10 +101,6 @@ select.ivs-input { cursor:pointer; }
 @media (max-width:620px) {
   .ivs-row { flex-wrap:wrap; } .ivs-label { flex:1 1 100%; } .ivs-field .ivs-help { margin-left:0; }
 }
-/* ComfyUI puts a custom setting in a row beside its (empty) label: the page takes the whole row. */
-div:has(> div > div > .ivs-page) > div:first-child { display:none; }
-div:has(> div > .ivs-page) { flex:1 1 auto; justify-content:stretch !important; width:100%; }
-div:has(> .ivs-page) { width:100%; }
 `;
 
 function storeGet(key, fallback) {

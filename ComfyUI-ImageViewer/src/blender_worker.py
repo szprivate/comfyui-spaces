@@ -395,18 +395,23 @@ def material(part, index):
     return mat
 
 
-def animate(obj, samples, camera=False):
-    if not samples:
-        return
-    if len(samples) > 120:
+def keyframes(samples):
+    if len(samples) > 18000:
         raise ValueError("animation limit")
-    scene.frame_start = 1
-    scene.frame_end = len(samples)
-    scene.render.fps = min(120, max(1, int(job.get("fps", 24))))
-    obj.rotation_mode = "QUATERNION"
-    if not camera and any("v" in sample for sample in samples):
-        obj.shape_key_add(name="Basis")
-    for frame, sample in enumerate(samples, 1):
+    for number, sample in enumerate(samples, 1):
+        frame = sample.get("frame", number)
+        yield frame, sample
+        if sample.get("end", frame) > frame:
+            yield sample["end"], sample
+
+
+def animate(obj, samples, camera=False, shapes=None):
+    samples = samples or []
+    if samples:
+        if "frameCount" not in job:
+            set_timeline(len(samples))
+        obj.rotation_mode = "QUATERNION"
+    for frame, sample in keyframes(samples):
         m = sample["matrix"]
         obj.matrix_world = axis @ Matrix([m[i:i+4] for i in range(0, 16, 4)]).transposed()
         for prop in ("location", "rotation_quaternion", "scale"):
@@ -423,22 +428,60 @@ def animate(obj, samples, camera=False):
             data.shift_y = sample["sy"]*scene.render.resolution_y/(2*scene.render.resolution_x)
             for prop in ("shift_x", "shift_y"):
                 data.keyframe_insert(data_path=prop, frame=frame)
-        elif "v" in sample:
-            key = obj.shape_key_add(name=f"Pose {frame}", from_mix=False)
-            pose = buffer(sample["v"], 3) if binary.exists() else sample["v"]
-            if len(pose) != len(key.data):
-                raise ValueError("changing topology")
-            if binary.exists():
-                key.data.foreach_set("co", pose.ravel())
-            else:
-                for point, co in zip(key.data, pose):
-                    point.co = co
-            for offset, weight in ((-1, 0), (0, 1), (1, 0)):
-                key.value = weight
-                key.keyframe_insert(data_path="value", frame=frame+offset)
+    # Dense exports from older viewers embed vertex samples in the transform track.
+    if shapes is None:
+        shapes = [dict(sample, frame=i) for i, sample in enumerate(samples, 1) if "v" in sample]
+    if not shapes:
+        return
+    if len(shapes) > 18000:
+        raise ValueError("animation limit")
+    obj.shape_key_add(name="Basis")
+    for sample in shapes:
+        frame = sample["frame"]
+        end = sample.get("end", frame)
+        key = obj.shape_key_add(name=f"Pose {frame}", from_mix=False)
+        pose = buffer(sample["v"], 3) if binary.exists() else sample["v"]
+        if len(pose) != len(key.data):
+            raise ValueError("changing topology")
+        if binary.exists():
+            key.data.foreach_set("co", pose.ravel())
+        else:
+            for point, co in zip(key.data, pose):
+                point.co = co
+        for at, weight in {frame-1: 0, frame: 1, end: 1, end+1: 0}.items():
+            key.value = weight
+            key.keyframe_insert(data_path="value", frame=at)
+
+
+def set_timeline(count):
+    if not 1 <= count <= 18000:
+        raise ValueError("animation limit")
+    scene.frame_start = 1
+    scene.frame_end = count
+    scene.render.fps = min(120, max(1, int(job.get("fps", 24))))
+
+
+def apply_render_controls(target, keys):
+    # Blender versions expose different EEVEE properties. Only accept named
+    # scalar settings and use the installed version's RNA limits.
+    settings = job.get("engineSettings")
+    if not isinstance(settings, dict):
+        return
+    for key in keys:
+        prop = target.bl_rna.properties.get(key)
+        value = settings.get(key)
+        if prop is None or value is None:
+            continue
+        if prop.type == "BOOLEAN" and isinstance(value, bool):
+            setattr(target, key, value)
+        elif prop.type in ("INT", "FLOAT") and type(value) in (float, int):
+            bounded = max(prop.hard_min, min(prop.hard_max, value))
+            setattr(target, key, int(bounded) if prop.type == "INT" else bounded)
 
 
 def render():
+    if "frameCount" in job:
+        set_timeline(job["frameCount"])
     r = scene.render
     w, h = int(job["width"]), int(job["height"])
     if not 4 <= min(w, h) <= max(w, h) <= 8192 or w*h > 34000000:
@@ -457,6 +500,9 @@ def render():
             data.dof.use_dof = True
             data.dof.aperture_fstop = cam["fStop"]
             data.dof.focus_distance = cam.get("focusDistance", 10)
+            data.dof.aperture_blades = int(cam.get("apertureBlades", 0))
+            data.dof.aperture_rotation = float(cam.get("apertureRotation", 0))
+            data.dof.aperture_ratio = float(cam.get("apertureRatio", 1))
         data.clip_start, data.clip_end = cam["near"], cam["far"]
         if cam["ortho"]:
             data.type = "ORTHO"
@@ -476,7 +522,7 @@ def render():
         shared[i] = obj.data
         mesh = obj.data
         mesh.materials.append(material(part, i))
-        animate(obj, part.get("frames"))
+        animate(obj, part.get("frames"), shapes=part.get("shapes"))
         if packed_scene:
             continue
         if part.get("uv"):
@@ -492,6 +538,14 @@ def render():
         obj = add(data)
         obj.location = axis @ Vector(light["position"])
         obj.rotation_euler = (axis.to_3x3() @ Vector(light["direction"])).to_track_quat("-Z", "Y").to_euler()
+        for frame, sample in keyframes(light.get("frames", [])):
+            obj.location = axis @ Vector(sample["position"])
+            obj.rotation_euler = (axis.to_3x3() @ Vector(sample["direction"])).to_track_quat("-Z", "Y").to_euler()
+            data.energy, data.color = sample["energy"], sample["color"]
+            for prop in ("location", "rotation_euler"):
+                obj.keyframe_insert(data_path=prop, frame=frame)
+            for prop in ("energy", "color"):
+                data.keyframe_insert(data_path=prop, frame=frame)
     if op in ("blend", "live"):
         scene.frame_set(1)
         bpy.ops.wm.save_as_mainfile(filepath=str(root / "scene.blend"))
@@ -499,7 +553,17 @@ def render():
     samples = max(1, min(1024, int(job["samples"])))
     if op in ("cycles", "exr"):
         configure_cycles()
+        apply_render_controls(scene.cycles, (
+            "adaptive_min_samples", "seed", "diffuse_bounces", "glossy_bounces",
+            "transmission_bounces", "transparent_max_bounces", "volume_bounces",
+            "sample_clamp_direct", "sample_clamp_indirect", "blur_glossy",
+            "caustics_reflective", "caustics_refractive", "filter_width",
+            "film_transparent_glass", "film_transparent_roughness",
+        ))
         scene.cycles.samples = samples
+        if hasattr(scene.cycles, "use_adaptive_sampling"):
+            scene.cycles.use_adaptive_sampling = bool(job.get("adaptive", True))
+            scene.cycles.adaptive_threshold = min(1.0, max(0.0, float(job.get("noiseThreshold", 0.01))))
         scene.cycles.max_bounces = max(1, min(32, int(job["bounces"])))
 
     else:
@@ -509,6 +573,11 @@ def render():
             r.engine = "BLENDER_EEVEE_NEXT"
         if hasattr(scene, "eevee"):
             scene.eevee.taa_render_samples = samples
+            apply_render_controls(scene.eevee, (
+                "use_raytracing", "use_shadows", "volumetric_samples", "use_volumetric_shadows",
+                "shadow_ray_count", "shadow_step_count", "shadow_resolution_scale",
+            ))
+    apply_render_controls(scene.view_settings, ("exposure", "gamma"))
     r.filepath = str(root / "frame.png")
     if op == "exr":
         layer = scene.view_layers[0]

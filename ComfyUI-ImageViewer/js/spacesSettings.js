@@ -1,6 +1,15 @@
 // The workspace owns the single ComfyUI settings entry. Keep both forms mounted
 // so switching sections never drops unsubmitted Agent edits.
 const css = `
+/* The host uses the label for search. Only hide the sibling of our control,
+   never a surrounding section or the controls inside the page. */
+:is(div,label):has(+ div > div > .spaces-settings),
+:is(div,label):has(+ div > .spaces-settings) {display:none!important}
+div:has(> div > .spaces-settings),
+div:has(> .spaces-settings) {
+  flex:1 1 100%!important; width:100%!important; max-width:none!important;
+  min-width:0; justify-content:stretch!important; grid-column:1/-1;
+}
 .spaces-settings {
   --sp-surface:var(--sp-panel,#1e2128);
   box-sizing:border-box; width:100%; min-width:0; color:var(--sp-text,#e6e8ec); background:var(--sp-bg,#15171c);

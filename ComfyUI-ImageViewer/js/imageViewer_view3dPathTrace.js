@@ -21,6 +21,8 @@
 // meshes (a depth-only pass of them first). Gaussian splats cannot be traced;
 // they are drawn the same way, so a splat world stays visible around traced
 // meshes but gives them no light. Split layouts (2 / 3 / 4 panes) stay raster.
+import { lensSettings, renderExposure } from "./imageViewer_renderOptics.js";
+import { engineSettings as cleanEngineSettings } from "./imageViewer_scene3d.js";
 import { api } from "../../scripts/api.js";
 
 /** Samples the viewport stops at; a still view is as good as it gets by then. */
@@ -376,16 +378,32 @@ export const View3DPathTraceMixin = {
      * Bring the tracer up to date with the scene as `cam` sees it. Returns
      * true when anything changed (and the samples started again).
      */
-    _ptSync(cam, { transparent = false, size = null } = {}) {
+    _ptSync(cam, { transparent = false, size = null, optics = this.scene3d?.render?.engineSettings } = {}) {
         const pt = this._pt;
         this.scene.updateMatrixWorld(true);
-        cam.updateMatrixWorld();
+        cam.updateWorldMatrix(true, false);
+        const item = this._entries?.get(cam.userData?.imageViewerItemId)?.item;
+        const lens = cam.isPerspectiveCamera && lensSettings(optics, item);
+        if (lens) {
+            // Keep the gate, region and world pose of the evaluated camera.
+            const physical = this._ptLensCamera ??= new this._ptLib.PhysicalCamera();
+            physical.copy(cam, false);
+            physical.matrixAutoUpdate = false;
+            physical.matrix.copy(cam.matrixWorld);
+            physical.matrixWorld.copy(cam.matrixWorld);
+            physical.fStop = lens.fStop;
+            physical.focusDistance = lens.focusDistance;
+            physical.apertureBlades = lens.apertureBlades || 0;
+            physical.apertureRotation = lens.apertureRotation || 0;
+            physical.anamorphicRatio = lens.apertureRatio || 1;
+            cam = physical;
+        }
         const content = this._ptContent(cam);
         if (!size) size = this.renderer.getDrawingBufferSize(new this.libs.THREE.Vector2());
         this._ptSetSize(size.x, size.y);
         const sceneSig = this._ptSceneSig(content) + "|" + (transparent ? "t" : "o");
         const lightSig = this._ptLightSig();
-        const camSig = this._ptCamSig(cam, size.x, size.y);
+        const camSig = this._ptCamSig(cam, size.x, size.y) + JSON.stringify(lens);
         const was = this._ptSig || {};
         if (was.scene !== sceneSig) {
             this._ptHidden([...this._ptExcluded(content), ...this._ptFillLights()], () =>
@@ -532,7 +550,12 @@ export const View3DPathTraceMixin = {
      * `samples` samples with `bounces` bounces, yielding to the page between
      * tiles. Resolves to a PNG data URL, or null.
      */
-    async renderFramePathTraced(frame, width, height, { samples = 256, bounces = 6, onSample = null, shouldStop = null } = {}) {
+    renderFramePathTraced(frame, width, height, options = {}) {
+        return renderExposure(this, frame, width, height, cleanEngineSettings(options.engineSettings),
+            time => this._ptExposureSample(time, width, height, options), options.shouldStop);
+    },
+
+    async _ptExposureSample(frame, width, height, { samples = 256, bounces = 6, engineSettings, onSample = null, shouldStop = null } = {}) {
         const r = this._rendering;
         if (!r) return null;
         const pt = await this.ptEnsure();
@@ -551,13 +574,19 @@ export const View3DPathTraceMixin = {
         // A colour background asked for is the background the rays see.
         const want = Math.max(1, Math.round(samples));
         this._ptLimit = want;
+        const options = cleanEngineSettings(engineSettings);
+        const previous = { bounces: pt.bounces };
+        for (const key of ["stableNoise", "multipleImportanceSampling", "transmissiveBounces", "filterGlossyFactor"]) {
+            previous[key] = pt[key];
+            pt[key] = options[key];
+        }
         pt.bounces = Math.max(1, Math.min(32, Math.round(bounces)));
         pt.pausePathTracing = false;
         pt.dynamicLowRes = false;
         this._ptSig = null;
         const win = this.win || window;
         try {
-            this._ptSync(cam, { transparent });
+            this._ptSync(cam, { transparent, optics: options });
             let lastYield = performance.now();
             let guard = 0;
             while (pt.samples < want) {
@@ -584,6 +613,7 @@ export const View3DPathTraceMixin = {
             console.warn("[ImageViewer] path traced frame failed", e);
             return null;
         } finally {
+            Object.assign(pt, previous);
             pt.dynamicLowRes = true;
             pt.pausePathTracing = false;
             this.scene.background = wasBg;

@@ -136,7 +136,7 @@ export const PrevizMixin = {
 
     /**
      * Open (or build) a scene node's previz tab and show it — what the node's
-     * "Open in Image Viewer" button calls. The tab normally appears only once
+     * "Open in Spaces" button calls. The tab normally appears only once
      * the node has run; here it is made from the node itself, so a shot can be
      * built before anything is queued.
      */

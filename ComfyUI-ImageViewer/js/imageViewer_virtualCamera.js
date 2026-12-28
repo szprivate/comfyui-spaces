@@ -2,7 +2,7 @@ import {buildRig,bakeCamera,levelPose,presets} from "./imageViewer_cameraRig.js"
 import { api } from "../../scripts/api.js";
 import * as S from "./imageViewer_scene3d.js";
 import { focalOf, fovFromFocal } from "./imageViewer_cameraLens.js";
-import { tracker, validPose, makeTake, splitPasses } from "./imageViewer_vcamData.js";
+import { tracker, validPose, makeTake, splitPasses, viewfinderRect } from "./imageViewer_vcamData.js";
 
 // Optional, bounded, flat-colour stand-in for stereoscopic scouting. The device
 // never receives the scene document, resource paths, scripts or texture files.
@@ -95,10 +95,10 @@ export function initVirtualCamera(panel) {
     body.insertBefore(actions,tracking);
     const takes=add(body,"div","","vc-takes");
     add(body,"h4","Quest 3");
-    const share=row("Share mesh preview");share.type="checkbox";
-    const edit=row("Allow object moves");edit.type="checkbox";edit.disabled=true;
+    const share=row("Share mesh preview");share.type="checkbox";share.checked=true;
+    const edit=row("Allow object moves");edit.type="checkbox";
     share.onchange=()=>{ edit.disabled=!share.checked; if(!share.checked) edit.checked=false; };
-    add(body,"small","Optional flat-colour scene copy, up to 65,000 triangles. Grip moves unlocked static objects.");
+    add(body,"small","Paired VR controllers can request a flat-colour scene copy, up to 65,000 triangles. Grip moves unlocked static objects.");
     let session=null;
     const scene=()=>panel.previzScene();
     const source=()=>scene()?.items.find(i=>i.id===camera.value);
@@ -201,7 +201,11 @@ export function initVirtualCamera(panel) {
         body.insertBefore(el.parentElement,horizon.parentElement);
     }
     function lens() {
-        const item=source()||{}, [w,h]=S.cameraResolution(item);
+        // A current view through a camera includes overscan in cam.fov.
+        // Start from the authored lens just as for an explicit camera selection.
+        const through=panel.previzLookingThrough();
+        const item=source() || scene()?.items.find(i=>i.id===through) || {};
+        const [w,h]=S.cameraResolution(item);
         const fov=item.kind?S.evaluateIn(scene(),item,panel.currentFrame||0).fov:panel._model3d?.viewTransform().fov;
         focal.value=focalOf(item,fov||35,w/h).toFixed(1);
         focus.value=item.focusDistance||5; aperture.value=item.fStop||0;
@@ -272,7 +276,7 @@ export function initVirtualCamera(panel) {
         session=null;
         clearInterval(s.timer);
         s.ws.close();
-        s.view._vcamDraw=s.view._vcamStop=null;
+        s.view._vcamDraw=s.view._vcamStop=s.view._vcamLens=null;
         if (s.view.controls) s.view.controls.enabled=s.controls;
         if (scene()===s.scene && s.view.scene3d===s.scene) {
             if(s.switched) panel.previzLookThroughHere(s.previous);
@@ -356,7 +360,6 @@ export function initVirtualCamera(panel) {
                     s.calibrate=true;
                     status.textContent="Paired · waiting for motion";
                     sync();
-                    if (share.checked) send({type:"scene",meshes:scout(view,s.ids)});
                     preview(s);
                 } else if (msg.event==="input" && s.paired) input(s,msg.data);
             } catch(err) {stop(err.message);}
@@ -368,12 +371,15 @@ export function initVirtualCamera(panel) {
         s.view._vcamDraw=()=>{
             const now=performance.now(), src=s.view.canvas;
             if (session!==s || scene()!==s.scene || busy || now-last<100 || s.ws.bufferedAmount>150000 || !src.width || !src.height) return;
+            const frame=s.sceneSent ? viewfinderRect(s.view,s.entry?.item) :
+                {x:0,y:0,w:src.width,h:src.height,aspect:src.width/src.height};
+            if (!frame) return;
             last=now; busy=true;
-            const ratio=Math.min(480/src.width,800/src.height);
-            canvas.width=Math.max(1,Math.round(src.width*ratio));
-            canvas.height=Math.max(1,Math.round(src.height*ratio));
+            const width=Math.min(s.sceneSent ? 960 : 480,800*frame.aspect);
+            canvas.width=Math.max(1,Math.round(width));
+            canvas.height=Math.max(1,Math.round(width/frame.aspect));
             try {
-                canvas.getContext("2d").drawImage(src,0,0,canvas.width,canvas.height);
+                canvas.getContext("2d").drawImage(src,frame.x,frame.y,frame.w,frame.h,0,0,canvas.width,canvas.height);
                 canvas.toBlob(blob=>{
                     busy=false;
                     if (session===s && scene()===s.scene && blob && s.ws.readyState===1) s.ws.send(blob);
@@ -385,6 +391,12 @@ export function initVirtualCamera(panel) {
     function input(s,d) {
         const now=performance.now(), v=s.view;
         if (v._rendering || !panel.isPanelDocked("vcam") || s.cam!==v.activeCameraObject()) return stop("Camera changed");
+        if (d.action==="scene") {
+            if (s.sceneSent) return;
+            s.sceneSent=true;
+            send({type:"scene",shared:share.checked,meshes:share.checked ? scout(v,s.ids) : []});
+            return;
+        }
         if (d.action==="recenter") return recenter();
         if (d.action==="rebase") return reset();
         if (d.action==="record" && s.pose && now-(s.toggleTime??-Infinity)>350) {s.toggleTime=now; return toggle();}
@@ -427,10 +439,13 @@ export function initVirtualCamera(panel) {
             s.cam.scale.set(1,1,1);
             s.cam.applyMatrix4(mount);
         }
-        if (s.entry) v._applyLens(s.entry,pose.fov);
+        if (s.entry) {
+            v._vcamLens={camera:s.cam,fov:pose.fov};
+            v._applyLens(s.entry,pose.fov);
+        }
         else {s.cam.fov=pose.fov;s.cam.updateProjectionMatrix();}
         s.cam.updateMatrixWorld();v.requestRender();
-        if (s.calibrate || (mount && share.checked)) {
+        if (s.calibrate || (mount && s.sceneSent && share.checked)) {
             send({type:"origin",p:s.cam.position.toArray(),q:s.cam.quaternion.toArray(),raw:d.p,orientation:d.q});
             s.calibrate=false;
             if (s.centerRequested) {
