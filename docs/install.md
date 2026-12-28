@@ -62,6 +62,25 @@ To update, stop ComfyUI and the Agent. Inside the clone, run
 `git pull --ff-only` followed by `./install.sh`. For a smaller install
 without a local Agent, use the Python commands below.
 
+## API keys and MCP tools
+
+Both launchers offer two optional menus in an interactive terminal after the
+Agent installs. Enter one or more numbers separated by commas, or press Enter
+to skip a menu. Rerun the launcher to add more tools or keys later.
+
+- **API keys** are hidden while you type. Existing values are kept. New keys
+  are stored in plain text in the Git-ignored `agentY/.env`. Keep that file private.
+- **MCP tools** use the Agent preset catalogue. The installer asks for the
+  selected tools’ credentials and merges servers into `agentY/config/mcp.local.json`.
+  This local copy takes precedence over the shared `mcp.json`. Existing servers
+  keep their configuration. Review the separate prompt before running setup
+  recipes that download software or change application preferences.
+  Finish OAuth and any pending setup in **Settings → Spaces → Agent → MCP servers**.
+
+For unattended installs, use `python install.py install --agent --non-interactive`
+with ComfyUI’s Python. Piped input, checks and `python install.py update` skip
+the menus automatically.
+
 ## Colour tables
 
 Use Git with Git LFS for a clone. A source archive works for installation only

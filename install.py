@@ -187,6 +187,7 @@ def main(argv):
     parser.add_argument("--agent", action="store_true", help="Include the isolated Agent host")
     parser.add_argument("--agent-python", help="Python executable for a new Agent environment")
     parser.add_argument("--devices", action="store_true", help="Set up Quest USB tools")
+    parser.add_argument("--non-interactive", action="store_true", help="Skip Agent key and MCP prompts")
     opts = parser.parse_args(argv)
     if opts.agent_python and not opts.agent:
         parser.error("--agent-python requires --agent")
@@ -201,7 +202,7 @@ def main(argv):
             flags.extend(["--agent-python", opts.agent_python])
         if opts.devices:
             flags.append("--devices")
-        update(flags)
+        update(flags + ["--non-interactive"])
         return
     check_assets(opts.action != "check")
     if opts.action == "install":
@@ -210,6 +211,8 @@ def main(argv):
         check_base()
     if opts.agent:
         setup_agent(opts.agent_python, check=opts.action == "check")
+        if opts.action == "install" and not opts.non_interactive and sys.stdin and sys.stdin.isatty():
+            run(AGENT_PY, "-m", "scripts.spaces_setup", cwd=AGENT)
     if opts.action is None or opts.devices:
         runpy.run_path(str(ROOT / "ComfyUI-ImageViewer/install.py"), run_name="__main__")
     print("Spaces checks passed." if opts.action == "check" else "Spaces setup complete. Restart ComfyUI.")

@@ -30,7 +30,7 @@ git clone https://github.com/szprivate/comfyui-spaces.git
 
 ### After setup
 
-Both installers set up the Viewer, SZToolset, sidebar and local Agent. The Agent uses its own Python environment. Restart ComfyUI, reload the browser and open **Settings → Spaces**.
+Both installers set up the Viewer, SZToolset, sidebar and local Agent. The Agent uses its own Python environment. Choose [API keys and MCP tools](docs/install.md#api-keys-and-mcp-tools) in the terminal, or press Enter to skip each menu. Restart ComfyUI, reload the browser and open **Settings → Spaces**.
 
 [Python environments and updates](docs/install.md) · [Release notes](RELEASE.md)
 

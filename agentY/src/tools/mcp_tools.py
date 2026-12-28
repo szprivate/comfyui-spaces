@@ -1,7 +1,6 @@
 """agentY MCP support — expose tools from configured MCP servers to the orchestrator.
 
-Servers are declared in ``config/mcp.json`` (tracked, and shared between
-machines — so no machine's paths belong in it)::
+Servers use ``config/mcp.local.json`` when present, otherwise ``config/mcp.json``::
 
     {"servers": {
         "magnific": {"enabled": true, "transport": "http",
@@ -138,7 +137,8 @@ def _quiet_auth_required():
 # ── config ───────────────────────────────────────────────────────────────────
 
 def _config_path() -> Path:
-    return Path(__file__).resolve().parent.parent.parent / "config" / "mcp.json"
+    from scripts.mcp_presets import active_config
+    return active_config(Path(__file__).resolve().parents[2])
 
 
 def _token_dir() -> Path:

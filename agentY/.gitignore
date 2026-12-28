@@ -129,3 +129,4 @@ memory.zip
 .playwright-mcp/
 .cache/
 .remotion/
+config/mcp.local.json

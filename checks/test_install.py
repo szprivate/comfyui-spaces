@@ -64,6 +64,25 @@ class SetupTest(unittest.TestCase):
                                 cwd=self.root.parent, env=env)
         self.assertEqual(result.returncode, 23)
 
+    def test_only_interactive_agent_installs_prompt(self):
+        for args, tty, expected in [
+            (["install", "--agent"], True, True),
+            (["install", "--agent"], False, False),
+            (["install", "--agent", "--non-interactive"], True, False),
+            (["check", "--agent"], True, False),
+            (["install"], True, False),
+        ]:
+            with self.subTest(args=args, tty=tty), patch("sys.stdin") as stdin, \
+                    patch.object(self.setup, "install_base"), patch.object(self.setup, "check_base"), \
+                    patch.object(self.setup, "setup_agent"), patch.object(self.setup, "run") as run:
+                stdin.isatty.return_value = tty
+                self.setup.main(args)
+                if expected:
+                    run.assert_called_once_with(self.setup.AGENT_PY, "-m", "scripts.spaces_setup",
+                                                cwd=self.setup.AGENT)
+                else:
+                    run.assert_not_called()
+
     def test_manager_hook_does_not_repeat_pip_or_install_agent(self):
         with patch.object(self.setup, "run") as run, patch("runpy.run_path") as hook:
             self.setup.main([])
@@ -136,7 +155,7 @@ class SetupTest(unittest.TestCase):
             'from pathlib import Path\nimport sys\nPath("args").write_text(" ".join(sys.argv[1:]))\n')
         self.git("commit", "-qam", "new installer", cwd=upstream)
         self.setup.main(["update", "--agent", "--devices"])
-        self.assertEqual((self.root / "args").read_text(), "install --agent --devices")
+        self.assertEqual((self.root / "args").read_text(), "install --agent --devices --non-interactive")
         self.assertEqual(local.read_text(), "local")
         self.assertEqual(self.git("rev-parse", "HEAD"), self.git("rev-parse", "HEAD", cwd=upstream))
         # An upstream accidentally tracking a normally ignored secret must

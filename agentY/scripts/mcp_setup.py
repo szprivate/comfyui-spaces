@@ -433,7 +433,7 @@ class Ctx:
         self.root = Path(root or ROOT)
         self.bundles = self.root / "config" / "mcp_bundles"
         self.downloads = self.bundles / ".downloads"
-        self.config_path = Path(config_path) if config_path else self.root / "config" / "mcp.json"
+        self.config_path = Path(config_path) if config_path else mp.active_config(self.root)
         self.catalog_path = catalog_path
         self.interactive, self.dry_run = interactive, dry_run
         self.allow_system, self.launch = allow_system, launch

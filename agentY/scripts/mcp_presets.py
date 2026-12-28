@@ -114,9 +114,15 @@ def find(preset_id: str, path: Path | None = None, local_path: Path | None = Non
     return next((p for p in load_catalog(path, local_path) if p["id"] == preset_id), None)
 
 
+def active_config(root=None) -> Path:
+    base = Path(root) / "config" / "mcp.json" if root else CONFIG
+    local = base.with_name("mcp.local.json")
+    return local if local.is_file() else base
+
+
 def read_config(path: Path | None = None) -> dict:
     try:
-        data = json.loads(Path(path or CONFIG).read_text(encoding="utf-8"))
+        data = json.loads(Path(path or active_config()).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {"servers": {}}
     if not isinstance(data, dict) or not isinstance(data.get("servers"), dict):
@@ -183,7 +189,7 @@ def apply(ids: list[str], catalog_path: Path | None = None, config_path: Path | 
     catalog = {p["id"]: p for p in load_catalog(catalog_path)}
     result = {i: "unknown" for i in ids if i not in catalog}
     chosen = [catalog[i] for i in ids if i in catalog]
-    cfg_path = Path(config_path or CONFIG)
+    cfg_path = Path(config_path or active_config())
     merged, done = merge(read_config(cfg_path), chosen, root=root)
     result.update(done)
     if "added" in done.values():
