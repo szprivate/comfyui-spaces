@@ -40,8 +40,27 @@ environment. For a smaller install without a local Agent, use the Python command
 
 ## Linux and macOS
 
-Clone with the same Git command in `ComfyUI/custom_nodes`, enter the clone,
-activate ComfyUI’s Python environment and run `python install.py install --agent`.
+Stop ComfyUI. With Git and Git LFS installed, run these commands from
+`ComfyUI/custom_nodes`.
+
+```sh
+git clone https://github.com/szprivate/comfyui-spaces.git
+./comfyui-spaces/install.sh
+```
+
+The script installs the full suite, including the isolated local Agent. It checks
+ComfyUI’s `.venv` and `venv` directories, then the active virtual environment
+and Conda environment. If none is available, setup stops before installing
+packages. For a custom layout, give the script the path to ComfyUI’s Python.
+
+```sh
+COMFYUI_PYTHON="/path/to/your/env/bin/python" ./comfyui-spaces/install.sh
+```
+
+Restart ComfyUI, reload the browser and open **Settings → Spaces**.
+To update, stop ComfyUI and the Agent. Inside the clone, run
+`git pull --ff-only` followed by `./install.sh`. For a smaller install
+without a local Agent, use the Python commands below.
 
 ## Colour tables
 

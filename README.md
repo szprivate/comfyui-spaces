@@ -6,20 +6,33 @@ Compare renders, paint over a frame, cut a sequence or build a 3D scene inside C
 
 ![Viewer with grouped render history and the file browser](docs/spaces/images/viewer.jpg)
 
-## Install on Windows
+## Install
 
 Stop ComfyUI. If you have standalone extensions, [back up your settings and move the old copies](docs/migration.md) first.
 
-Open a terminal in **ComfyUI/custom_nodes** with Git for Windows and Git LFS installed.
+Open a terminal in **ComfyUI/custom_nodes** with Git and Git LFS installed.
+
+### Windows
 
 ```powershell
 git clone https://github.com/szprivate/comfyui-spaces.git
 .\comfyui-spaces\install.bat
 ```
 
-You can also double-click **install.bat** in the cloned folder. It installs the Viewer, SZToolset, sidebar and local Agent. The Agent uses its own Python environment. Restart ComfyUI, reload the browser and open **Settings → Spaces**.
+You can also double-click **install.bat** in the cloned folder.
 
-[Other Python layouts, Linux, macOS and updates](docs/install.md) · [Release notes](RELEASE.md)
+### Linux and macOS
+
+```sh
+git clone https://github.com/szprivate/comfyui-spaces.git
+./comfyui-spaces/install.sh
+```
+
+### After setup
+
+Both installers set up the Viewer, SZToolset, sidebar and local Agent. The Agent uses its own Python environment. Restart ComfyUI, reload the browser and open **Settings → Spaces**.
+
+[Python environments and updates](docs/install.md) · [Release notes](RELEASE.md)
 
 ### Python commands
 
