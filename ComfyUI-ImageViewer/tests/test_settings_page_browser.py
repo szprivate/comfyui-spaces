@@ -1,0 +1,137 @@
+"""Settings -> ComfyUI Image Viewer drawn as one page (js/imageViewer_settingsPage.js).
+
+Run: python -m unittest tests.test_settings_page_browser   (Playwright with Edge or Chrome and node; skipped without)
+"""
+import os
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import test_edit_timeline_browser as base  # noqa: E402
+
+# ComfyUI's settings store, stubbed; the page drawn into the document as the dialog would.
+OPEN = """async (adv) => {
+    const { app } = await import('/scripts/app.js');
+    const vals = {};
+    window.__vals = vals;
+    app.extensionManager.setting = { get: (id) => vals[id], set: async (id, v) => { vals[id] = v; } };
+    localStorage.setItem('imageviewer.settings.advanced', JSON.stringify(!!adv));
+    localStorage.removeItem('imageviewer.settings.open');
+    const S = await import('/extensions/viewer/imageViewer_settings.js');
+    const list = S.viewerSettings();
+    document.querySelector('.__ivs')?.remove();
+    const box = document.createElement('div');
+    box.className = '__ivs';
+    box.style.cssText = 'position:fixed;inset:0;overflow:auto;z-index:99999;background:#15171c;padding:12px';
+    box.append(list.find(d => d.id === S.PREF.page).type());
+    document.body.append(box);
+    return { shown: list.filter((d) => d.type !== 'hidden').map((d) => d.id),
+             hidden: list.filter((d) => d.type === 'hidden').map((d) => d.id) };
+}"""
+ROWS = "() => [...document.querySelectorAll('.__ivs .ivs-field')].filter((e) => e.offsetParent).map((e) => e.dataset.id)"
+
+
+class _Base(base.EditTimelineBrowserTests):
+    pass
+
+
+for _name in [n for n in dir(base.EditTimelineBrowserTests) if n.startswith("test")]:
+    setattr(_Base, _name, None)
+
+
+class SettingsPageBrowserTests(_Base):
+    def test_spaces_agent_offline_retry_and_canvas(self):
+        pg = self.page()
+        pg.set_default_timeout(6000)
+        web = Path(__file__).resolve().parents[2] / "agentY-comfyuiConnect" / "web"
+        def scripts(route):
+            name = route.request.url.split("/")[-1]
+            route.fulfill(path=web / name)
+        pg.route("**/extensions/agentY-comfyuiConnect/*", scripts)
+        pg.route("**/agentY/settings", lambda route: route.abort())
+        reads = []
+        writes = []
+        def offline(route):
+            reads.append(route.request.method)
+            if route.request.method == "POST":
+                writes.append(route.request.post_data_json)
+            if len(reads) == 1:
+                return route.fulfill(json={"ok": False, "error": "No host"})
+            route.fulfill(json={"ok": True, "root": "/test", "settings": {
+                "settings": {"auto_update": True}}})
+        pg.route("**/agent/offline_settings", offline)
+        pg.evaluate(OPEN, False)
+        self.assertEqual(reads, [])
+        pg.fill(".__ivs .ivs-find", "cut-links")
+        pg.click("[data-id='sztoolset.CanvasTools.cut'] input")
+        self.assertIs(pg.evaluate("() => __vals['sztoolset.CanvasTools.cut']"), False)
+        button = pg.locator(".spaces-nav button", has_text="Agent")
+        button.click()
+        pg.get_by_role("button", name="Retry", exact=True).click()
+        pg.wait_for_selector(".ays-offline")
+        pg.fill(".sp-search", "Updates")
+        pg.locator(".ays-group").filter(has_text="auto_update").last.locator("input[type=checkbox]").first.uncheck()
+        pg.fill(".sp-search", "absentkeyword")
+        pg.get_by_text("No matching settings.", exact=True).wait_for()
+        pg.locator(".spaces-nav button", has_text="Workspace").click()
+        self.assertEqual(pg.input_value(".__ivs .ivs-find"), "cut-links")
+        button.click()
+        self.assertEqual(pg.input_value(".sp-search"), "absentkeyword")
+        self.assertEqual(reads, ["GET", "GET"])
+        pg.click(".ays-foot button.primary")
+        pg.wait_for_function("() => !document.querySelector('.ays-foot button.primary').disabled")
+        self.assertEqual(reads[-1], "POST")
+        self.assertIs(writes[-1]["settings"]["auto_update"], False)
+        self.assertEqual(self.errors, [])
+
+    def test_one_page_holds_every_setting_and_writes_the_store(self):
+        pg = self.page()
+        reg = pg.evaluate(OPEN, True)
+        # ComfyUI shows ONE entry, the page; every setting is still registered, hidden.
+        self.assertEqual(reg["shown"], ["ImageViewer.Settings.Page"])
+        self.assertIn("ImageViewer.Playback.FPS", reg["hidden"])
+        # With advanced on and every section open, every setting that was shown before is on the page.
+        pg.evaluate("() => document.querySelectorAll('.__ivs .ivs-group.ivs-closed > .ivs-head').forEach((h) => h.click())")
+        rows = pg.evaluate(ROWS)
+        state = {"ImageViewer.View.HiddenOverlays", "ImageViewer.Dock.LastSide", "ImageViewer.Colours.FollowSet"}
+        missing = [i for i in reg["hidden"] if i not in rows and i not in state]
+        self.assertEqual(missing, [])
+        # A change is written through ComfyUI's store, and its reset puts the default back.
+        pg.fill(".__ivs [data-id='ImageViewer.Playback.FPS'] input", "30")
+        pg.dispatch_event(".__ivs [data-id='ImageViewer.Playback.FPS'] input", "change")
+        self.assertEqual(pg.evaluate("() => __vals['ImageViewer.Playback.FPS']"), 30)
+        pg.click(".__ivs [data-id='ImageViewer.Playback.FPS'] .ivs-reset")
+        self.assertEqual(pg.evaluate("() => __vals['ImageViewer.Playback.FPS']"), 25)
+        pg.select_option(".__ivs [data-id='ImageViewer.Playback.Loop'] select", "once")
+        self.assertEqual(pg.evaluate("() => __vals['ImageViewer.Playback.Loop']"), "once")
+        pg.click(".__ivs [data-id='ImageViewer.Browser.FoldSequences'] input")
+        self.assertIs(pg.evaluate("() => __vals['ImageViewer.Browser.FoldSequences']"), True)
+        self.assertEqual(self.errors, [])
+
+    def test_advanced_rows_hide_and_the_find_field_narrows_the_page(self):
+        pg = self.page()
+        pg.evaluate(OPEN, False)
+        pg.evaluate("() => document.querySelectorAll('.__ivs .ivs-group.ivs-closed > .ivs-head').forEach((h) => h.click())")
+        rows = pg.evaluate(ROWS)
+        self.assertNotIn("ImageViewer.Dock.Width", rows)
+        self.assertNotIn("ImageViewer.Experimental.AtlasCameraMove", rows)
+        self.assertFalse([r for r in rows if r.startswith("ImageViewer.Colours.") and r not in (
+            "ImageViewer.Colours.Preset", "ImageViewer.Colours.Scope", "ImageViewer.Colours.Reset")])
+        self.assertIn("ImageViewer.Dock.Side", rows)
+        pg.click(".__ivs .ivs-top input[type=checkbox]")
+        self.assertIn("ImageViewer.Dock.Width", pg.evaluate(ROWS))
+        # Finding: only what matches, its sections opened.
+        pg.fill(".__ivs .ivs-find", "frame rate")
+        found = pg.evaluate(ROWS)
+        self.assertIn("ImageViewer.Playback.FPS", found)
+        self.assertIn("ImageViewer.Previz.FPS", found)
+        self.assertNotIn("ImageViewer.Playback.Loop", found)
+        pg.fill(".__ivs .ivs-find", "nothing like this at all")
+        self.assertEqual(pg.evaluate(ROWS), [])
+        self.assertTrue(pg.is_visible(".__ivs .ivs-empty"))
+        self.assertEqual(self.errors, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

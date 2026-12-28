@@ -1,0 +1,24 @@
+# The set of versions that make up this release of agentY. Written by
+# scripts/make_release.py - do not edit by hand.
+#
+# Each sibling repository carries the same tag, and its `stable` branch points
+# at the commit named here.
+version = "1.42.0"
+date = "2026-12-24"
+via = "actions"
+
+[repos."agentY-core"]
+tag = "v1.42.0"
+commit = "c587622d9f0839b405052a77ee92316987759e9f"
+
+[repos."agentY-comfyuiConnect"]
+tag = "v1.42.0"
+commit = "ed98f18752f7dc6037a20814882d46dbae6094a5"
+
+[repos."agentY-mcp"]
+tag = "v1.42.0"
+commit = "62533f0129d644f9fe8dbce31b8c376173b37ab4"
+
+[repos."ComfyUI-ImageViewer"]
+tag = "v1.42.0"
+commit = "521603fc1118ee24ede0d075abe30fd8212e41e5"

@@ -1,0 +1,58 @@
+{
+  "26": {
+    "inputs": {
+      "filename_prefix": "Seedream5.0_lite",
+      "images": [
+        "34",
+        0
+      ]
+    },
+    "class_type": "SaveImage",
+    "_meta": {
+      "title": "Save Image"
+    }
+  },
+  "29": {
+    "inputs": {
+      "image": "man_with_old_computers.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Load Image"
+    }
+  },
+  "32": {
+    "inputs": {
+      "image": "inflated_character.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Load Image"
+    }
+  },
+  "34": {
+    "inputs": {
+      "prompt": "",
+      "model": "seedream 5.0 lite",
+      "model.size_preset": "(2K) 2048x2048 (1:1)",
+      "model.width": 2048,
+      "model.height": 2048,
+      "model.max_images": 1,
+      "model.fail_on_partial": false,
+      "seed": 0,
+      "watermark": false,
+      "model.images.image_1": [
+        "29",
+        0
+      ],
+      "model.images.image_2": [
+        "32",
+        0
+      ]
+    },
+    "class_type": "ByteDanceSeedreamNodeV2",
+    "_meta": {
+      "title": "ByteDance Seedream 4.5 & 5.0"
+    }
+  }
+}

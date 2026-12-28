@@ -1,0 +1,137 @@
+{
+  "_comment": "Written by agentY/scripts/sync_plugin_skills.py - do not edit. skills/ is a mirror of agentY/skills/.",
+  "excluded": [
+    "batch-handoff",
+    "canvas-layout",
+    "hook-pipeline",
+    "image-batch",
+    "orchestrator-skills",
+    "spawn-subagent"
+  ],
+  "skills": {
+    "annotation": {
+      "files": 1,
+      "sha256": "7d563c7a38542f7967f9e6e5e5d8630ef8d679afd791759c2ea41b3bebac6699"
+    },
+    "assemble-from-template": {
+      "files": 1,
+      "sha256": "82fbec9b51227fba37cea6cb3b7de0a6cdaa81359ae22d20682492338cb108df"
+    },
+    "assemble-new-workflow": {
+      "files": 1,
+      "sha256": "cd8c328f24c8a5b218a36bc163e5fc058ac999eb826f8edc91d138b37067b8c5"
+    },
+    "assemble-workflow-learnings": {
+      "files": 1,
+      "sha256": "cd338d310cd29b66cccbacaadfeb1aca95514b8808e308c33d3f07e8f196aecc"
+    },
+    "camera-move-control": {
+      "files": 1,
+      "sha256": "61c5ea80a79e0e4f7ff41008159a91804c561af9488c6834a86a6ee2bd7fcce4"
+    },
+    "character-animation": {
+      "files": 1,
+      "sha256": "d0bf6c265a63060a49999f9ef9ca7f95c6a03d376fc12d8f65ede11848a13560"
+    },
+    "custom-node-from-github": {
+      "files": 1,
+      "sha256": "d46d936e11884331379cd5620d2e6e9f514150637468d8fa21d95fefebc8418a"
+    },
+    "dashscope-generate": {
+      "files": 1,
+      "sha256": "6dbd347817873ca5b74b1d6a28693e5ea317e50f8bcaa84b1380777e22ef00ba"
+    },
+    "dcc-destruction-houdini": {
+      "files": 1,
+      "sha256": "4e4b52e48fd138e9731fde445653f76664ea22de31ecfe316bdab4a317bbcce7"
+    },
+    "deadline-farm": {
+      "files": 1,
+      "sha256": "958371bc71b7f3aaeeed1ffaf0a23c2b971128cc17e0cfb9ea71670e4c254405"
+    },
+    "execution-modes": {
+      "files": 1,
+      "sha256": "960f102e1968b7dee8d87146c880c003d08a08f6aa7ffd64933d6601ccfdd2fd"
+    },
+    "flux-sampling": {
+      "files": 1,
+      "sha256": "4629e8b0a73d6ebbdb8d57e3bbdb7c5c42d52b74995f43293341049afba46f72"
+    },
+    "image-downsize": {
+      "files": 2,
+      "sha256": "f0d155a406d3916490236f9ce0198732cbf98a8891b3ff6192bf0f58e5464259"
+    },
+    "kling-multishot": {
+      "files": 1,
+      "sha256": "3b342fda211adaa479633a35d525e75b0864c43a648dd9a75478be96502c6216"
+    },
+    "lora-training": {
+      "files": 1,
+      "sha256": "10a4e1ea576e03828ca5c7c2e28286b87d876cd727cf6a8c3eef48e025307942"
+    },
+    "matchmove": {
+      "files": 1,
+      "sha256": "cc72a6cfc18cd17456bc5c0d4b7cc326ecaea917ac597e2b2675cd1f7a1b4e87"
+    },
+    "model-from-reference": {
+      "files": 1,
+      "sha256": "0ad4cf6bf833b1b615ccf8464e889380aee48873c84e23c416d8feb21932f79a"
+    },
+    "motion-graphics-scene": {
+      "files": 4,
+      "sha256": "98b04ac707149c366996d9c1857744a5b9d9019ffc8fbb943c238a6583bbbdf0"
+    },
+    "output-paths": {
+      "files": 1,
+      "sha256": "37e03d7713d6a7c904be28ca294d2aea863b9f42c30423e1c69ee31b6bb7ac43"
+    },
+    "partner-run": {
+      "files": 1,
+      "sha256": "bbb0fd9adbb893ce21c45d16de487a8520a95176f258299a35dbac2143d65570"
+    },
+    "prompting": {
+      "files": 11,
+      "sha256": "31e7e238d18e9deefe0f8397e2dd1af1edeaeee782a1e3ca4e738234caf9f8d2"
+    },
+    "recipe": {
+      "files": 1,
+      "sha256": "cf538c0669c73ce68a00a3f057a116368da58eb3e8b385969bc2ce1cbffc99f5"
+    },
+    "seedance-reference": {
+      "files": 1,
+      "sha256": "360b043739b635ac37369be905620950ddf7b21433b167f3a690929b6e0f7e57"
+    },
+    "show-in-viewer": {
+      "files": 1,
+      "sha256": "374aaf0f875a0426b47ec9c15228b4361e30d8d66177e1119f97d9c09be742f4"
+    },
+    "story-scene": {
+      "files": 1,
+      "sha256": "1959a3e7be7978757b0f6d43fc0143fd6c1a2020c1159a3f5297b3580e488e40"
+    },
+    "story-storyboard": {
+      "files": 1,
+      "sha256": "29f0ff14d4953f4c4953a196fdadaba758dbbe03a9ccbd0d014f3f4e5b3be71a"
+    },
+    "story-synopsis": {
+      "files": 1,
+      "sha256": "aefbe372a86196f86381c2d762455f4bbbbbae8b8602cd23eff75353a07caf81"
+    },
+    "upscale-ultimatesd": {
+      "files": 1,
+      "sha256": "6b4882d9a00a29a691b9ddac6f232d422f2c98fd7522b927e8699f51244924f2"
+    },
+    "video-gemini-motionpromptgeneration": {
+      "files": 1,
+      "sha256": "37ac0e215872b10ef70a6438022d0fd2255fd079c90a5ef29e32786c11fc8191"
+    },
+    "workflow-templates": {
+      "files": 1,
+      "sha256": "f1f1cbaca435bd82d268374697a763e4f454aee70e616ac4fe513fcc21e213dc"
+    },
+    "worldlabs-atlas": {
+      "files": 1,
+      "sha256": "af80cf3c8437e96ed02d89b387a15702cd8e6c6cd14a54ac747f087122aba327"
+    }
+  }
+}

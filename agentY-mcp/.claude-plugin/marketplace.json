@@ -1,0 +1,17 @@
+{
+  "name": "agentY",
+  "description": "agentY for Claude Code: ComfyUI tools, skills and subagents.",
+  "owner": {
+    "name": "szprivate",
+    "url": "https://github.com/szprivate/agentY-mcp"
+  },
+  "plugins": [
+    {
+      "name": "agenty",
+      "source": "./",
+      "description": "agentY MCP server + agentY skills + role subagents + /agenty commands. Needs uv and git on PATH; the first start builds its Python environment (slow once).",
+      "version": "1.42.0",
+      "category": "media"
+    }
+  ]
+}

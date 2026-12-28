@@ -1,0 +1,1738 @@
+[
+  {
+    "templates": [
+      {
+        "name": "api_ideogram_v3_t2i",
+        "models": [],
+        "io": {
+          "inputs": [],
+          "outputs": []
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "api_kling_o3_flf2v",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 17,
+              "nodeType": "LoadImage",
+              "file": "ivory_rider_right_front_view.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 34,
+              "nodeType": "LoadImage",
+              "file": "ivory_rider.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 42,
+              "nodeType": "LoadImage",
+              "file": "ComfyUI_00003_.png",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 43,
+              "nodeType": "VHS_VideoCombine",
+              "file": "",
+              "mediaType": "video"
+            }
+          ]
+        },
+        "description": "API first-last-frame-to-video via Kling O3 (Kling 3.0). Up to 4 reference/keyframe images → 1 video output. Generates videos with precise semantic control, longer duration, and improved narrative coherence."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "api_kling_o3_i2v",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 17,
+              "nodeType": "LoadImage",
+              "file": "chasing_the_light.png",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 29,
+              "nodeType": "VHS_VideoCombine",
+              "file": "",
+              "mediaType": "video"
+            }
+          ]
+        },
+        "description": "API image-to-video via Kling O3 (Kling 3.0). 1 reference image (+ optional audio/text prompt) → 1 video output. Generates character-consistent video with native audio output and precise storyboard control."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "api_kling_o3_image",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 31,
+              "nodeType": "LoadImage",
+              "file": "vintage_portrait.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 32,
+              "nodeType": "LoadImage",
+              "file": "Urban_Fashion.png",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 29,
+              "nodeType": "SaveImage",
+              "file": "",
+              "mediaType": "image"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "api_kling_o3_video_edit",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 17,
+              "nodeType": "LoadImage",
+              "file": "giant_trees_sky_pyramid.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 25,
+              "nodeType": "LoadVideo",
+              "file": "kling_o3_video_input.mp4",
+              "mediaType": "video"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 33,
+              "nodeType": "VHS_VideoCombine",
+              "file": "",
+              "mediaType": "video"
+            }
+          ]
+        },
+        "description": "API video editing via Kling O3. 1 video + 1 reference image → 1 edited video output. Enables precise subject editing and scene composition with native audio-visual synchronization."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "api_ltxv_image_to_video",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 47,
+              "nodeType": "LoadImage",
+              "file": "api_ltxv_image_to_video_input_image.png",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 50,
+              "nodeType": "VHS_VideoCombine",
+              "file": "",
+              "mediaType": "video"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "api_ltxv_text_to_video",
+        "models": [],
+        "io": {
+          "inputs": [],
+          "outputs": [
+            {
+              "nodeId": 47,
+              "nodeType": "VHS_VideoCombine",
+              "file": "",
+              "mediaType": "video"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "api_magnific_image_relight",
+        "models": [],
+        "io": {
+          "inputs": [],
+          "outputs": []
+        },
+        "description": "API image relighting via Magnific. 1 source image + 1 lighting reference image → 1 relit image output. Applies the lighting conditions from the reference onto the source image."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "api_magnific_image_upscale_creative",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 2,
+              "nodeType": "LoadImage",
+              "file": "1950_new_york.png",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 3,
+              "nodeType": "SaveImage",
+              "file": "",
+              "mediaType": "image"
+            }
+          ]
+        },
+        "description": "API creative image upscaling via Magnific. 1 image → 1 upscaled image output. Supports up to 16x enlargement with creative detail enhancement."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "api_magnific_image_upscale_precise",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 2,
+              "nodeType": "LoadImage",
+              "file": "young_woman_portrait.png",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 3,
+              "nodeType": "SaveImage",
+              "file": "",
+              "mediaType": "image"
+            }
+          ]
+        },
+        "description": "API precise image upscaling via Magnific. 1 image → 1 high-resolution image output. Upscales with strict detail preservation and enhanced sharpness."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "api_meshy_image_to_model",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 8,
+              "nodeType": "LoadImage",
+              "file": "robot-warrior.png",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": []
+        },
+        "description": "API image-to-3D via Meshy 6. 1 image → 1 3D model output. Generates characters, objects, or mechanical parts with production-quality geometry and clean topology."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "api_meshy_multi_image_to_model",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 8,
+              "nodeType": "LoadImage",
+              "file": "joker_front.jpg",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 12,
+              "nodeType": "LoadImage",
+              "file": "joker_back.jpg",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 13,
+              "nodeType": "LoadImage",
+              "file": "joker_side.jpg",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": []
+        },
+        "description": "API multi-image-to-3D via Meshy 6. 3+ images → 1 3D model output. More input views yield better detail capture, accurate proportions, and cleaner mesh structure."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "api_meshy_text_to_model",
+        "models": [],
+        "io": {
+          "inputs": [],
+          "outputs": []
+        },
+        "description": "API text-to-3D via Meshy 6. Text prompt only → 1 3D model output. Creates characters, mechanical objects, or game-ready low-poly assets with refined geometry."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "api_topaz_image_enhance",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 2,
+              "nodeType": "LoadImage",
+              "file": "api_topaz_image_enhance_input_image.webp",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 3,
+              "nodeType": "SaveImage",
+              "file": "",
+              "mediaType": "image"
+            }
+          ]
+        },
+        "description": "API image enhancement/upscaling via Topaz Reimagine. 1 image → 1 enhanced image output. Applies face enhancement and detail restoration for professional results."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "api_topaz_video_enhance",
+        "models": [],
+        "io": {
+          "inputs": [],
+          "outputs": []
+        },
+        "description": "API video upscaling via Topaz AI. 1 video → 1 enhanced video output. Supports resolution upscaling (Starlight/Astra Fast model) and frame interpolation (apo-8 model)."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "api_veo3",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 11,
+              "nodeType": "LoadImage",
+              "file": "api_veo3_input_image.png",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 10,
+              "nodeType": "SaveVideo",
+              "file": "",
+              "mediaType": "video"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "api_wan2_6_i2v",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 42,
+              "nodeType": "LoadImage",
+              "file": "red_car.png",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 59,
+              "nodeType": "VHS_VideoCombine",
+              "file": "",
+              "mediaType": "video"
+            }
+          ]
+        },
+        "description": "API image-to-video via Wan 2.6. 1 image → 1 video output. Generates 1080P video with enhanced image quality, smoother motion, and natural movement."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "api_wan2_6_t2v",
+        "models": [],
+        "io": {
+          "inputs": [],
+          "outputs": [
+            {
+              "nodeId": 61,
+              "nodeType": "VHS_VideoCombine",
+              "file": "",
+              "mediaType": "video"
+            }
+          ]
+        },
+        "description": "API text-to-video via Wan 2.6. Text prompt only → 1 video output. Generates 1080P video with enhanced quality, smoother motion, and improved prompt understanding."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "image_flux2_klein_text_to_image",
+        "models": [],
+        "io": {
+          "inputs": [],
+          "outputs": []
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "Kling3_multiShot",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 14,
+              "nodeType": "LoadImage",
+              "file": "._00001_.png",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 22,
+              "nodeType": "VHS_VideoCombine",
+              "file": "",
+              "mediaType": "video"
+            }
+          ]
+        },
+        "description": "API multi-shot storyboard video via Kling 3.0 (kling-v3). 1 input image (start frame, LoadImage node) → 1 video output (VHS_VideoCombine). Generates 1-6 sequential shots in a single generation: each shot has its own text prompt (max 512 chars) and duration set directly on the KlingVideoNode. Use for storyboards, scene sequences, and narrative clips with multiple camera cuts. Prompts go into multi_shot.storyboard_N_prompt inputs; multi_shot must match shot count exactly (e.g. '3 storyboards'). Aspect ratio defaults to 16:9, resolution to 720p — override only on explicit user request."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "NanoBanana2_outpaintUpscale",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 5,
+              "nodeType": "LoadImage",
+              "file": "5609dfce-c4da-47a8-bb85-7908413f0c59.png",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 6,
+              "nodeType": "SaveImage",
+              "file": "",
+              "mediaType": "image"
+            }
+          ]
+        },
+        "description": "API upscale and outpaint via Nano-Banana 2. 1 image → 1 image output. Upscales the input image while also generating new content around the edges to expand the overall dimensions, guided by the original image's style and content."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "NanoBananaPro_3x3CharacterSheet",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 9,
+              "nodeType": "LoadImage",
+              "file": "2875b7cd-5300-462d-8db2-59aac56995c1.png",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 8,
+              "nodeType": "SaveImage",
+              "file": "",
+              "mediaType": "image"
+            }
+          ]
+        },
+        "description": "API character sheet generation via Nano-Banana Pro. 1 character image → 1 image output (3x3 sheet). Uses an LLM call to generate a prompt from the reference, then renders 9 character views with varying body pose in a single sheet."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "NanoBananaPro_3x3CharacterSheet_closeups",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 9,
+              "nodeType": "LoadImage",
+              "file": "2875b7cd-5300-462d-8db2-59aac56995c1.png",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 8,
+              "nodeType": "SaveImage",
+              "file": "",
+              "mediaType": "image"
+            }
+          ]
+        },
+        "description": "API character sheet generation FOR FACE CLOSEUPS via Nano-Banana Pro. 1 character image → 1 image output (3x3 sheet). Uses an LLM call to generate a prompt from the reference, then renders 9 character views with varying facial expressions in a single sheet."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "qwen2511_imageEdit",
+        "models": [
+          "qwen_image_edit_2511_bf16",
+          "Qwen-Image-Edit-2511-Lightning-8steps-V1.0-bf16",
+          "qwen_2.5_vl_7b_fp8_scaled",
+          "qwen_image_vae"
+        ],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 1,
+              "nodeType": "LoadImage",
+              "file": "",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 2,
+              "nodeType": "LoadImage",
+              "file": "",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 16,
+              "nodeType": "Image Load",
+              "file": "W:\\0190_O2_betterthanyouthink\\02_build\\comfy\\outputs\\sub_1100\\ref\\freepik__create-an-image-of-a-black-longsleeve-in-front-of-__20913.png",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 27,
+              "nodeType": "SaveImage",
+              "file": "",
+              "mediaType": "image"
+            }
+          ]
+        },
+        "description": "Local image editing via QWEN-Image-Edit-2511-Lightning. Up to 3 images (including optional depth/canny control inputs) → 1 edited image output. Supports text-guided edits with optional structural control."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "styletransfer_NanoBananaPro",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 12,
+              "nodeType": "VHS_LoadImagePath",
+              "file": "V:\\0193_Never_Stop_Dreaming_Spec\\02_build\\assets\\Environment\\office\\render\\renderAiMain\\v007\\0193_office_renderAiMain_v007.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 71,
+              "nodeType": "VHS_LoadVideoPath",
+              "file": "V:\\0193_Never_Stop_Dreaming_Spec\\03_sequences\\spec\\spec_0350\\render\\renderLightEnv\\v004\\0193_spec_0350_renderLightEnv_v004_png_h264.mp4",
+              "mediaType": "video"
+            },
+            {
+              "nodeId": 78,
+              "nodeType": "VHS_LoadImagePath",
+              "file": "V:\\0193_Never_Stop_Dreaming_Spec\\02_build\\assets\\Environment\\office\\render\\renderAiMain\\v004\\0193_office_renderAiMain_v004.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 81,
+              "nodeType": "VHS_LoadImagePath",
+              "file": "V:\\0193_Never_Stop_Dreaming_Spec\\02_build\\assets\\Environment\\office\\render\\renderAiMain\\v006\\0193_office_renderAiMain_v006.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 89,
+              "nodeType": "VHS_LoadImagePath",
+              "file": "V:\\0193_Never_Stop_Dreaming_Spec\\02_build\\assets\\Environment\\office\\render\\renderAiMain\\v003\\0193_office_renderAiMain_v003.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 120,
+              "nodeType": "VHS_LoadImagePath",
+              "file": "V:\\0193_Never_Stop_Dreaming_Spec\\02_build\\assets\\Prop\\DeskLamp\\image\\imageViews\\v001\\0193_DeskLamp_imageViews_v001.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 121,
+              "nodeType": "VHS_LoadImagePath",
+              "file": "V:\\0193_Never_Stop_Dreaming_Spec\\02_build\\assets\\Prop\\NonHeroDeskChair\\image\\imageViews\\v001\\0193_NonHeroDeskChair_imageViews_v001.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 131,
+              "nodeType": "VHS_LoadImagePath",
+              "file": "V:\\0193_Never_Stop_Dreaming_Spec\\02_build\\assets\\Prop\\iMacDisplay\\image\\imageViews\\v001\\0193_iMacDisplay_imageViews_v001.png",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 33,
+              "nodeType": "PreviewImage",
+              "file": "",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 100,
+              "nodeType": "SaveImage",
+              "file": "",
+              "mediaType": "image"
+            }
+          ]
+        },
+        "description": "Local style transfer FOR FULL BODY SHOTS via Nano-Banana Pro (Gemini). 1 video (layout reference) + 7 images (style + hero elements) → 2 image outputs. Transfers the style reference onto the first video frame while integrating the look of hero element references."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "video_wan2_2_14B_flf2v",
+        "models": [],
+        "io": {
+          "inputs": [],
+          "outputs": []
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "video_wan2_2_14B_fun_camera",
+        "models": [],
+        "io": {
+          "inputs": [],
+          "outputs": []
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "video_wan2_2_14B_fun_control",
+        "models": [],
+        "io": {
+          "inputs": [],
+          "outputs": []
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "video_wan_vace_14B_ref2v",
+        "models": [],
+        "io": {
+          "inputs": [],
+          "outputs": []
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "video_wan_vace_14B_v2v",
+        "models": [],
+        "io": {
+          "inputs": [],
+          "outputs": []
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "video_wan_vace_flf2v",
+        "models": [],
+        "io": {
+          "inputs": [],
+          "outputs": []
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "video_wan_vace_outpainting",
+        "models": [],
+        "io": {
+          "inputs": [],
+          "outputs": []
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "upscale_using_model",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 1,
+              "nodeType": "LoadImage",
+              "file": "3cd9afac-a920-48b1-9e02-194b85bb63d8.jpg",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 4,
+              "nodeType": "SaveImage",
+              "file": "",
+              "mediaType": "image"
+            }
+          ]
+        },
+        "description": "Local, simple image upscaling via specified ESRGAN model. 1 image → 1 upscaled image output. Supports various models."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "upscale_ultimateSD",
+        "models": [
+          "flux1-dev-fp8"
+        ],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 8,
+              "nodeType": "LoadImage",
+              "file": "photo.jpeg",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 7,
+              "nodeType": "SaveImage",
+              "file": "",
+              "mediaType": "image"
+            }
+          ]
+        },
+        "description": "Local image upscaling using UltimateSD upscale node (this uses a diffusion model for the upscale process, allowing a creative upscale that invents details). Setup with Flux-1 dev fp8. 1 image → 1 upscaled image output."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "video_ltx2_3_i2v",
+        "models": [
+          "ltx-2.3-22b-dev-fp8",
+          "ltx-2.3-22b-distilled-lora-384",
+          "gemma-3-12b-it-abliterated_lora_rank64_bf16"
+        ],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 269,
+              "nodeType": "LoadImage",
+              "file": "egyptian_queen.png",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 277,
+              "nodeType": "VHS_VideoCombine",
+              "file": "",
+              "mediaType": "video"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "video_ltx2_3_flf2v",
+        "models": [
+          "ltx-2.3-22b-distilled-fp8"
+        ],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 31,
+              "nodeType": "LoadImage",
+              "file": "high_view_classic_car.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 39,
+              "nodeType": "LoadImage",
+              "file": "low_view_classic_car.png",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 130,
+              "nodeType": "VHS_VideoCombine",
+              "file": "",
+              "mediaType": "video"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "image_z_image_turbo_fun_union_controlnet",
+        "models": [
+          "qwen_3_4b",
+          "z_image_turbo_bf16",
+          "ae"
+        ],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 58,
+              "nodeType": "LoadImage",
+              "file": "image_z_image_turbo_fun_union_controlnet_input_image.png",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 9,
+              "nodeType": "SaveImage",
+              "file": "",
+              "mediaType": "image"
+            }
+          ]
+        },
+        "description": "[Local] image editing via Z-Image-Turbo. 1 image input → 1 image output. Uses ControlNet for precise and controlled image editing."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "Wan22Vace_VID2VID",
+        "models": [
+          "wan_2.1_vae",
+          "umt5_xxl_fp8_e4m3fn_scaled",
+          "lightx2v_T2V_14B_cfg_step_distill_v2_lora_rank256_bf16"
+        ],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 995,
+              "nodeType": "LoadImage",
+              "file": "2875b7cd-5300-462d-8db2-59aac56995c1.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 996,
+              "nodeType": "LoadImage",
+              "file": "2875b7cd-5300-462d-8db2-59aac56995c1.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 997,
+              "nodeType": "LoadVideo",
+              "file": "",
+              "mediaType": "video"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 999,
+              "nodeType": "SaveVideo",
+              "file": "",
+              "mediaType": "video"
+            }
+          ]
+        },
+        "description": "[Local] image editing via Wan. 3 image inputs → 1 image output. Performs advanced image-to-image editing and transformations."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "image_z_image_turbo",
+        "models": [
+          "qwen_3_4b",
+          "ae",
+          "z_image_turbo_bf16"
+        ],
+        "io": {
+          "inputs": [],
+          "outputs": [
+            {
+              "nodeId": 9,
+              "nodeType": "SaveImage",
+              "file": "",
+              "mediaType": "image"
+            }
+          ]
+        },
+        "description": "[Local] text-to-image via Z-Image-Turbo. 1 text input → 1 image output. High-speed image generation from text prompts."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "video_gemini_motionPromptGeneration",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 2,
+              "nodeType": "VHS_LoadVideoPath",
+              "file": "",
+              "mediaType": "video"
+            }
+          ],
+          "outputs": []
+        },
+        "description": "[API] motion prompt generation via Gemini, analyses a video and output a desscription of the motion in it. 1 video input → 1 output. Generates descriptive motion prompts for video generation."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "image_flux2_klein_image_edit_9b_distilled",
+        "models": [
+          "flux-2-klein-9b-fp8",
+          "qwen_3_8b_fp8mixed",
+          "flux2-vae"
+        ],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 76,
+              "nodeType": "LoadImage",
+              "file": "bold_outfit_woman.jpeg",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 9,
+              "nodeType": "SaveImage",
+              "file": "",
+              "mediaType": "image"
+            }
+          ]
+        },
+        "description": "[Local] image editing via Flux. 1 image input → 1 image output. Performs image editing using the Flux 2 Klein distilled model."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "api_seedance2_t2v",
+        "models": [],
+        "io": {
+          "inputs": [],
+          "outputs": [
+            {
+              "nodeId": 3,
+              "nodeType": "VHS_VideoCombine",
+              "file": "",
+              "mediaType": "video"
+            }
+          ]
+        },
+        "description": "API text-to-video via Seedance 2.0 (ByteDance). Text prompt only -> 1 video output. Generates high-quality video from a text description using the Seedance 2.0 model."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "api_seedance2_i2v_flf",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 1,
+              "nodeType": "LoadImage",
+              "file": "first_frame.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 2,
+              "nodeType": "LoadImage",
+              "file": "last_frame.png",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 5,
+              "nodeType": "VHS_VideoCombine",
+              "file": "",
+              "mediaType": "video"
+            }
+          ]
+        },
+        "description": "API first-last-frame-to-video via Seedance 2.0 (ByteDance). 1 first frame image + 1 optional last frame image -> 1 video output. Generates video interpolated between keyframes with precise motion control."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "api_seedance2_reference2v",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 1,
+              "nodeType": "LoadImage",
+              "file": "reference_image.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 2,
+              "nodeType": "LoadVideo",
+              "file": "reference_video.mp4",
+              "mediaType": "video"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 5,
+              "nodeType": "VHS_VideoCombine",
+              "file": "",
+              "mediaType": "video"
+            }
+          ]
+        },
+        "description": "API reference-to-video via Seedance 2.0 (ByteDance). 1 reference image + 1 reference video -> 1 video output. Generates, edits, or extends video using multimodal references for subject consistency, video editing, and video extension."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "image_z_image_turbo_i2i",
+        "models": [
+          "z_image_turbo_bf16",
+          "qwen_3_4b",
+          "ae"
+        ],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 1,
+              "nodeType": "LoadImage",
+              "file": "input_image.png",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 14,
+              "nodeType": "SaveImage",
+              "file": "",
+              "mediaType": "image"
+            }
+          ]
+        },
+        "description": "[Local] image-to-image via Z-Image-Turbo. 1 image input + text prompt -> 1 image output. Uses TextEncodeZImageOmni to feed the input image directly into conditioning for high-fidelity i2i edits. Denoise defaults to 0.75 - lower for more structure preservation, higher for more creative freedom."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "acescg_to_srgb",
+        "models": [],
+        "io": {
+          "inputs": [],
+          "outputs": []
+        },
+        "description": "[Local] OCIO color convert. 1 EXR (or PNG) in -> 1 PNG out. Loads via bepic_imageLoad (OIIO), applies bepic_colorTransform input ACES - ACEScg to output Output - sRGB with clamp on, saves 16-bit PNG via bEpic_imageSave (OIIO). For batches of non-contiguous frames, run one job per file and patch image_path + first_frame; keep auto_version false so saves go straight into the target folder."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "NanoBanana2_text_to_image",
+        "models": [],
+        "io": {
+          "inputs": [],
+          "outputs": [
+            {
+              "nodeId": 6,
+              "nodeType": "SaveImage",
+              "file": "",
+              "mediaType": "image"
+            }
+          ]
+        },
+        "description": "[API] text-to-image via Nano-Banana. text -> image. Uses Gemini APIs for cloud-based generation without local GPU requirements."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "api_t2i_nanoBananaPro",
+        "models": [],
+        "io": {
+          "inputs": [],
+          "outputs": [
+            {
+              "nodeId": 4,
+              "nodeType": "SaveImage",
+              "file": "",
+              "mediaType": "image"
+            }
+          ]
+        },
+        "description": "API / cloud generation via Nano Banana 2. text input → 1 image output."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "api_i2i_imageEdit_nanoBanana2",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 5,
+              "nodeType": "LoadImage",
+              "file": "",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 6,
+              "nodeType": "SaveImage",
+              "file": "",
+              "mediaType": "image"
+            }
+          ]
+        },
+        "description": "[API] image edit via Nano-Banana and GeminiNanoBanana2 nodes. 1 image -> 1 image. Select for instant cloud rendering without local VRAM requirements."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "api_bytedance_seedream_5_0_lite_image_edit",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 29,
+              "nodeType": "LoadImage",
+              "file": "man_with_old_computers.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 32,
+              "nodeType": "LoadImage",
+              "file": "inflated_character.png",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 26,
+              "nodeType": "SaveImage",
+              "file": "",
+              "mediaType": "image"
+            }
+          ]
+        },
+        "description": "[API] Image edit via Seedream. 2 inputs -> 1 output. Use this for cloud-based generation when local hardware is limited."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "api_i2i_imageEdit_OpenAi_GPT2",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 5,
+              "nodeType": "LoadImage",
+              "file": "images.jpg",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 4,
+              "nodeType": "SaveImage",
+              "file": "",
+              "mediaType": "image"
+            }
+          ]
+        },
+        "description": "[API] image edit via GPT Image 2. 1 input image -> 1 output image. Pick this for cloud-based editing using OpenAI's API."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "api_t2i_OpenAi_GPT2",
+        "models": [],
+        "io": {
+          "inputs": [],
+          "outputs": [
+            {
+              "nodeId": 4,
+              "nodeType": "SaveImage",
+              "file": "",
+              "mediaType": "image"
+            }
+          ]
+        },
+        "description": "[API] text-to-image via gpt-image-2. prompt -> image. Relies on OpenAI’s cloud generation instead of local models."
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "0193-spec-0160-renderLightChar-v006",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 4,
+              "nodeType": "VHS_LoadImagePath",
+              "file": "W:\\0193_Never_Stop_Dreaming_Spec\\02_build\\comfy\\sebastian.zilius\\output\\spec\\spec_0373\\images\\v001\\spec_0373_v001_startFrame_00084_.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 9,
+              "nodeType": "LoadVideo",
+              "file": "0193_spec_0160_renderLightChar_v006_png_h264.mp4",
+              "mediaType": "video"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 8,
+              "nodeType": "SaveVideo",
+              "file": "",
+              "mediaType": "video"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "v2v_api_switchx_videoStyleTransfer",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 4,
+              "nodeType": "VHS_LoadImagePath",
+              "file": "W:\\0193_Never_Stop_Dreaming_Spec\\02_build\\comfy\\sebastian.zilius\\output\\spec\\spec_0373\\images\\v001\\spec_0373_v001_startFrame_00084_.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 9,
+              "nodeType": "LoadVideo",
+              "file": "0193_spec_0160_renderLightChar_v006_png_h264.mp4",
+              "mediaType": "video"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 8,
+              "nodeType": "SaveVideo",
+              "file": "",
+              "mediaType": "video"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "story_refs_only",
+        "description": "[API] text-to-image via Z-Image and AgentYPython. text prompt -> image. Uses agentY sidebar chat to generate images with Z-Image turbo.",
+        "models": [
+          "z_image_turbo_bf16",
+          "qwen_3_4b",
+          "ae"
+        ],
+        "io": {
+          "inputs": [],
+          "outputs": []
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "akagane-video-batch1",
+        "description": "[API] image-to-video via ByteDance Seedream, Kling Omni Pro. images -> video. Tags multiple references with AgentYRefNote and aggregates files for dual API video generation.",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 6,
+              "nodeType": "LoadImage",
+              "file": "images.jpg",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 7,
+              "nodeType": "LoadImage",
+              "file": "images (1).jpg",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 8,
+              "nodeType": "LoadImage",
+              "file": "Medium_WW1297324.a1b490b8.fill-375x500.format-webp.webp",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 9,
+              "nodeType": "LoadImage",
+              "file": "images (3).jpg",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 337,
+              "nodeType": "LoadImage",
+              "file": "t-rex.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 338,
+              "nodeType": "LoadImage",
+              "file": "odyssey.png",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": []
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "RemoveBackground_RMBG2",
+        "description": "[Local] background removal via RMBG. image -> image. Pick this for quick single-image background isolation using the dedicated node.",
+        "models": [],
+        "io": {
+          "inputs": [],
+          "outputs": []
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "rain_platform_storyboard",
+        "description": "[API] Storyboard generation via gpt-image-2.5-flare. Eight image refs -> Final image. Use this to batch-create consistent panels from a set of visual inputs.",
+        "models": [],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 25,
+              "nodeType": "VHS_LoadImagePath",
+              "file": "W:\\i002_ai_rnd\\02_build\\comfy\\sebastian.zilius\\output\\agentrnd\\0010\\images\\v001\\_Selected\\concept_00006_.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 34,
+              "nodeType": "LoadImage",
+              "file": "Screenshot 2026-09-17 165705.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 35,
+              "nodeType": "LoadImage",
+              "file": "Screenshot 2026-09-17 165711.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 36,
+              "nodeType": "LoadImage",
+              "file": "Screenshot 2026-09-17 165720.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 37,
+              "nodeType": "LoadImage",
+              "file": "Screenshot 2026-09-17 165727.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 38,
+              "nodeType": "LoadImage",
+              "file": "Screenshot 2026-09-17 165734.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 39,
+              "nodeType": "LoadImage",
+              "file": "Screenshot 2026-09-17 165742.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 40,
+              "nodeType": "LoadImage",
+              "file": "Screenshot 2026-09-17 165747.png",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": []
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "morning_people_character_sheet",
+        "description": "[API] Character reference sheet via OpenAI GPT Image 2.5, driven by a reference photo. LoadImage (VHS, absolute path) -> OpenAIGPTImageNodeV2 model.images.image_1 + prompt -> ImageViewerSend. Prompt arrives on the agentY text/hook wire; filename_prefix from the hook. Wrapped in the agentY hook pipeline (18 extract characters -> 8 sweep prompts -> 135 human review, loop break 133) so it can be re-run per round.",
+        "models": [],
+        "io": {
+          "inputs": [],
+          "outputs": []
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "ltx2_5_vfx_alpha_matte",
+        "description": "LTX-2.5 VFX alpha matte: turns a video into a per-frame alpha matte of its foreground subject (video-to-video IC-LoRA, ltx-2.5-22b-ic-lora-alpha-gen-0.9.safetensors). Runs fully local on LTX-2.5 22B distilled (int8 convrot transformer, LTX2\\ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors) with Gemma text encoders on CPU; the Gemma API text-encode nodes stay unused and an LTX API key is never needed or sent. Clip length must be 8n+1 frames and sides multiples of 32. Input: the source clip in LoadVideo (5001); leave the prompt empty. The LoadImage (2004) is unused and keeps a placeholder. Limits: at most 1920x1088 input and <=121 frames per run (split longer shots). Output (SaveVideo ltx_vfx/alpha_matte) is a greyscale matte video, white = opaque, at about 960x544 (shorter side 544), so scale it back to plate size before compositing. Measured on RTX 5090 32 GB with a 97-frame 854x480 clip: 6.3 min, peak about 28 GB.",
+        "models": [
+          "ltx-2.5-audio-vae-bf16",
+          "ltx-2.5-video-vae-bf16",
+          "ltx-2.5-22b-distilled-transformer-comfy-int8-convrot",
+          "gemma4_e2b_it_int8_convrot",
+          "gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot"
+        ],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 2004,
+              "nodeType": "LoadImage",
+              "file": "2875b7cd-5300-462d-8db2-59aac56995c1.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 5001,
+              "nodeType": "LoadVideo",
+              "file": "",
+              "mediaType": "video"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 4852,
+              "nodeType": "SaveVideo",
+              "file": "",
+              "mediaType": "video"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "ltx2_5_vfx_sdr_to_hdr",
+        "description": "LTX-2.5 VFX SDR to HDR: lifts an SDR video to HDR (IC-LoRA ltx-2.5-22b-ic-lora-sdr-to-hdr-1.0.safetensors, prompt conditioning loaded precomputed, so no text encoder runs). Runs fully local on LTX-2.5 22B distilled (int8 convrot transformer, LTX2\\ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors); an LTX API key is never needed or sent. Clip length must be 8n+1 frames and sides multiples of 32. Input: the SDR clip in LoadVideo (9102); no prompt. Outputs: an HLG BT.2020 10-bit mp4 (SaveVideo ltx_vfx/sdr_to_hdr_hlg) plus a half-float ACEScg OpenEXR frame sequence in output/ltx_vfx/hdr_exr (LTXVHDRDecodePostprocess, exposure 0). Measured on RTX 5090 32 GB with a 97-frame 854x480 clip: 2.4 min, peak about 31 GB.",
+        "models": [
+          "ltx-2.5-audio-vae-bf16",
+          "ltx-2.5-video-vae-bf16",
+          "ltx-2.5-22b-distilled-transformer-comfy-int8-convrot"
+        ],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 9102,
+              "nodeType": "LoadVideo",
+              "file": "",
+              "mediaType": "video"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 9109,
+              "nodeType": "SaveVideo",
+              "file": "",
+              "mediaType": "video"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "ltx2_5_vfx_reframe_outpaint",
+        "description": "LTX-2.5 VFX reframe / outpaint: extends a video to a new frame size or aspect ratio, generating the missing picture around the original (two-stage, IC-LoRA ltx-2.3-22b-ic-lora-in-outpainting-0.9.safetensors on the 2.5 transformer). Runs fully local on LTX-2.5 22B distilled (int8 convrot transformer, LTX2\\ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors) with Gemma text encoders on CPU; the Gemma API text-encode nodes stay unused and an LTX API key is never needed or sent. Clip length must be 8n+1 frames and sides multiples of 32. Inputs: the source clip in LoadVideo (5368), Target Width (9009, default 1920) and Target Height (9010, default 1088; snapped to a multiple of 64), optional positive prompt (5404) describing the extended scene. Prompt enhancement is off by default (raw prompt is used; the Gemma API enhance_prompt is false). The optional start image LoadImage (2004) is unused and keeps a placeholder. Output: SaveVideo ltx_vfx/reframe. Measured on RTX 5090 32 GB with a 97-frame 854x480 clip to 1920x1088: 9 min, peak about 31 GB.",
+        "models": [
+          "ltx-2.5-audio-vae-bf16",
+          "ltx-2.5-video-vae-bf16",
+          "gemma4_e2b_it_int8_convrot",
+          "gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot",
+          "ltx-2.5-22b-distilled-transformer-comfy-int8-convrot"
+        ],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 2004,
+              "nodeType": "LoadImage",
+              "file": "2875b7cd-5300-462d-8db2-59aac56995c1.png",
+              "mediaType": "image"
+            },
+            {
+              "nodeId": 5368,
+              "nodeType": "LoadVideo",
+              "file": "",
+              "mediaType": "video"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 5228,
+              "nodeType": "SaveVideo",
+              "file": "",
+              "mediaType": "video"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "ltx2_5_vfx_upscale_refine",
+        "description": "LTX-2.5 VFX upscale (refine): tiled video upscale that adds detail while staying close to the source look and colour (IC-LoRA ltx-2.5-22b-ic-lora-refine-details-1.0.safetensors, tiled fusion). Runs fully local on LTX-2.5 22B distilled (int8 convrot transformer, LTX2\\ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors) with Gemma text encoders on CPU; the Gemma API text-encode nodes stay unused and an LTX API key is never needed or sent. Clip length must be 8n+1 frames and sides multiples of 32. Input: the clip in LoadVideo (5001); prompt optional. Output size is set on Get Tiling Sizes output_size: FullHD default (1920x1088), 4K and 8K available but need much more time and memory. Output: SaveVideo ltx_vfx/upscale_refine. Measured on RTX 5090 32 GB with a 97-frame 854x480 clip to 1920x1088: 11.5 min, peak about 30 GB. For damaged footage use ltx2_5_vfx_upscale_restore.",
+        "models": [
+          "ltx-2.5-audio-vae-bf16",
+          "ltx-2.5-video-vae-bf16",
+          "ltx-2.5-22b-distilled-transformer-comfy-int8-convrot",
+          "gemma4_e2b_it_int8_convrot",
+          "gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot"
+        ],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 5001,
+              "nodeType": "LoadVideo",
+              "file": "",
+              "mediaType": "video"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 4852,
+              "nodeType": "SaveVideo",
+              "file": "",
+              "mediaType": "video"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "ltx2_5_vfx_upscale_restore",
+        "description": "LTX-2.5 VFX upscale (restore): tiled video upscale and restoration for damaged, compressed or archival footage; it cleans artefacts and noticeably shifts colour warmer (IC-LoRA ltx-2.5-22b-ic-lora-restore-1.0.safetensors, tiled fusion). Runs fully local on LTX-2.5 22B distilled (int8 convrot transformer, LTX2\\ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors) with Gemma text encoders on CPU; the Gemma API text-encode nodes stay unused and an LTX API key is never needed or sent. Clip length must be 8n+1 frames and sides multiples of 32. Input: the clip in LoadVideo (5001); prompt optional. Output size is set on Get Tiling Sizes output_size: FullHD default (1920x1088), 4K and 8K available but need much more time and memory. Output: SaveVideo ltx_vfx/upscale_restore. Measured on RTX 5090 32 GB with a 97-frame 854x480 clip to 1920x1088: 11 min, peak about 27 GB. For clean footage that should keep its look use ltx2_5_vfx_upscale_refine.",
+        "models": [
+          "ltx-2.5-audio-vae-bf16",
+          "ltx-2.5-video-vae-bf16",
+          "ltx-2.5-22b-distilled-transformer-comfy-int8-convrot",
+          "gemma4_e2b_it_int8_convrot",
+          "gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot"
+        ],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 5001,
+              "nodeType": "LoadVideo",
+              "file": "",
+              "mediaType": "video"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 4852,
+              "nodeType": "SaveVideo",
+              "file": "",
+              "mediaType": "video"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "templates": [
+      {
+        "name": "ltx2_5_layout_to_render",
+        "description": "local LTX-2.5 IC-LoRA: previz or clay playblast (video) + look frame (image) + prompt -> rendered shot that keeps the camera; sizes divisible by 64, frames 8k+1, 24 fps. Layout-to-render IC-LoRA (LTX2\\ltx-2.5-22b-ic-lora-layout-to-render-1.0.safetensors) on LTX-2.5 22B distilled (int8 convrot transformer, LTX2\\ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors), two stages: 8 steps at the layout's size (shorter side 544), then the latent upscaled 2x and re-sampled. Built from Lightricks' official LTX-2.5_ICLoRA_Layout_To_Render_Two_Stage_Distilled graph. Inputs: the layout clip in LoadVideo (5001, title 'Load Video'; its length and frame rate set the shot's), the look still in LoadImage (9009, 'Load Image'; it guides the look, not the first frame), the words in 'Prompt (positive)' (5508) and 'Prompt (negative)' (5509). Gemma text encoder on the GPU (ComfyUI unloads it before sampling; on the CPU it took 6 of 10 minutes); the Gemma API text-encode nodes stay unused and no LTX API key is needed or sent. Output: SaveVideo ltx_vfx/layout_to_render, picture only (the graph makes no sound). The layout's length is rounded down to 8k+1 frames: render 121 frames for 5 s at 24 fps, not 120. A camera that pushes in on an empty layout can come out as the subject driving away: say in the prompt that it stands still, or put a stand-in for it in the layout. Measured on an RTX 5090: about 10 minutes for 113 frames at 1920x1088 with the encoder on the CPU.",
+        "models": [
+          "ltx-2.5-audio-vae-bf16",
+          "ltx-2.5-video-vae-bf16",
+          "ltx-2.5-22b-distilled-transformer-comfy-int8-convrot",
+          "gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot",
+          "ltx-2.5-22b-ic-lora-layout-to-render-1.0",
+          "ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0"
+        ],
+        "io": {
+          "inputs": [
+            {
+              "nodeId": 5001,
+              "nodeType": "LoadVideo",
+              "file": "",
+              "mediaType": "video"
+            },
+            {
+              "nodeId": 9009,
+              "nodeType": "LoadImage",
+              "file": "",
+              "mediaType": "image"
+            }
+          ],
+          "outputs": [
+            {
+              "nodeId": 4852,
+              "nodeType": "SaveVideo",
+              "file": "",
+              "mediaType": "video"
+            }
+          ]
+        }
+      }
+    ]
+  }
+]

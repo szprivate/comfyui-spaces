@@ -1,0 +1,381 @@
+// Space launchers and the shared File, Edit and Window menus.
+import { notice } from "./imageViewer_exportUI.js";
+import { api } from "../../scripts/api.js";
+import { recentDocs } from "./imageViewer_recentDocs.js";
+import { makeScene } from "./imageViewer_scene3d.js";
+import { spaceIconSvg, spaceColor } from "./imageViewer_spaceIcons.js";
+import { HISTORY_VIEW_TAB, VIEWER_TAB_LABEL } from "./imageViewer_mixinHistory.js";
+
+// The spaces' own icons (imageViewer_spaceIcons.js): the same ones their tabs show.
+const ICONS = {
+    box: spaceIconSvg("3d"),
+    motion: spaceIconSvg("motion"),
+    comp: spaceIconSvg("comp"),
+    paint: spaceIconSvg("paint"),
+    timeline: spaceIconSvg("edit"),
+    farm: spaceIconSvg("farm"),
+    // Matchmove lives in the 3D space: a crosshair (Lucide's crosshair shape), in the 3D colour.
+    matchmove: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" '
+        + 'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+        + '<circle cx="12" cy="12" r="10"/><line x1="22" x2="18" y1="12" y2="12"/><line x1="6" x2="2" y1="12" y2="12"/>'
+        + '<line x1="12" x2="12" y1="6" y2="2"/><line x1="12" x2="12" y1="22" y2="18"/></svg>',
+};
+// The space each icon stands for, for its accent colour (SPACE_COLORS).
+const ICON_SPACE = { box: "3d", motion: "motion", comp: "comp", paint: "paint", timeline: "edit", farm: "farm", matchmove: "3d" };
+// ComfyUI's own mark, as its frontend ships it (white on black, as it is drawn).
+const COMFY_LOGO = "/assets/images/comfy-logo-mono.svg";
+
+const GROUPS = [
+    { id: "comfy", title: "ComfyUI", icon: "comfy", items: [] },
+    { id: "3d", title: "3D", icon: "box", items: [
+        { label: "Outliner", id: "previz" },
+        { label: "Parameters", id: "params" },
+        { label: "Anim Layers", id: "animLayers" },
+        { label: "Curve Editor", id: "curves" },
+        { label: "Layers", id: "layers3d" },
+        { label: "Character Picker", id: "picker" },
+        { label: "Dope Sheet", id: "dopeSheet" },
+        { label: "Render", id: "render3d" },
+        { label: "Virtual Camera", id: "vcam" },
+        { label: "AI Render Stack", id: "renderStack" },
+        { label: "Clip Sequencer", id: "clips" },
+    ] },
+    { id: "matchmove", title: "Matchmove", icon: "matchmove", items: [
+        { label: "Matchmove guide", id: "mmGuide" },
+        { label: "Plate", id: "mmPlate" },
+    ] },
+    { id: "motion", title: "Motion", icon: "motion", items: [
+        { label: "Properties", id: "motionProps" },
+        { label: "Timeline", id: "motionTimeline" },
+    ] },
+    { id: "comp", title: "Comp", icon: "comp", items: [
+        { label: "Node Graph", id: "compGraph" },
+        { label: "Parameters", id: "params" },
+        { label: "Layers", id: "compLayers" },
+        { label: "Curve Editor", id: "compCurves" },
+        { label: "Dope Sheet", id: "compDope" },
+    ] },
+    { id: "paint", title: "Paint", icon: "paint", items: [
+        { label: "Layers", id: "paintLayers" },
+        { label: "Properties", id: "paintProps" },
+        { label: "Tool options", id: "paintTool" },
+        { label: "Effects", id: "paintEffects" },
+        { label: "Generate", id: "paintGenerate" },
+        { label: "History", id: "paintHistory" },
+    ] },
+    { id: "timeline", title: "Timeline", icon: "timeline", items: [
+        { label: "Edit", id: "editTimeline" },
+        { label: "Effects", id: "editEffects" },
+        { label: "Inspector", id: "editInspector" },
+        { label: "Mixer", id: "editMixer" },
+    ] },
+    { id: "farm", title: "Farm", icon: "farm", items: [] },
+];
+
+export const BarGroupsMixin = {
+
+    /**
+     * "Open Paint…" / "Open Edit…" / "Open Motion…" / "Open 3D…": the open tab
+     * of that kind (the one up, else the first in the bar), else the newest
+     * recent file that is still there, else a new empty one.
+     * "Open Viewer…" has no document to look for: its tab, and the panels that suit it.
+     */
+    async spaceOpen(kind) {
+        if (this.requestPanelOpen) this.requestPanelOpen();
+        if (kind === "viewer") return this.viewerSpaceOpen();
+        const is = { paint: "isPaintTab", edit: "isEditTab", motion: "isMotionTab", comp: "isCompTab", "3d": "isPrevizTab" }[kind];
+        if (!is || !this[is]) return false;
+        const ASK = ["paint:", "motion:", "comp:"];   // the tabs that only ask for a document
+        const real = (k) => this[is](k) && !!this.allTabs[k] && !ASK.includes(k);
+        if (kind === "edit" && this._editTlWant) this._editTlWant("editTimeline", true);
+        if (real(this.activeTab)) return true;
+        const open = (this.tabOrder || []).find(real);
+        if (open) { this.switchTab(open); return true; }
+        const last = await this._spaceLastFile(kind);
+        if (last) {
+            const ok = kind === "paint" ? await this.paintOpen(last, { quiet: true })
+                : kind === "edit" ? await this.editTlOpenPath(last)
+                : kind === "motion" ? await this.mgOpenFile(last)
+                : kind === "comp" ? await this.compOpenFile(last) : false;
+            if (ok) return true;
+        }
+        if (kind === "paint") return this.paintNewBlank();
+        if (kind === "edit") return !!this.editTlNew();
+        if (kind === "motion") { this.mgBarOpen(); return true; }
+        if (kind === "comp") { this.compBarOpen(); return true; }
+        return this.previzNewTab();
+    },
+
+    /** The newest recent file of `kind` that still exists, or "". */
+    async _spaceLastFile(kind) {
+        const list = kind === "edit" ? (this.editTlRecent ? this.editTlRecent() : [])
+            : (kind === "paint" || kind === "motion" || kind === "comp") ? recentDocs(kind) : [];
+        if (!list.length) return "";
+        const gone = this._editTlRecentGone ? await this._editTlRecentGone(list.slice(0, 3)) : new Set();
+        const n = (p) => String(p || "").replace(/\\/g, "/").toLowerCase();
+        return list.slice(0, 3).find((p) => !gone.has(n(p))) || "";
+    },
+
+    /**
+     * "Open Viewer…": the Viewer tab - made empty when there is none, as "Open 3D…" makes an empty scene - and
+     * the space's own panel layout (mixinDock's dockViewerPreset): the picture in the middle, the History on the
+     * left, the File browser and the Parameters panel on the right.
+     */
+    viewerSpaceOpen() {
+        const tab = HISTORY_VIEW_TAB;
+        if (!this.allTabs[tab]) {
+            this.allTabs[tab] = [];
+            this.tabLabels[tab] = VIEWER_TAB_LABEL;
+            if (!(this.tabOrder || []).includes(tab)) this.tabOrder = [...(this.tabOrder || []), tab];
+            this._rebuildTabBar(null);
+        }
+        if (this.activeTab !== tab) this.switchTab(tab);
+        return this.dockViewerPreset ? this.dockViewerPreset() : true;
+    },
+
+    /** "Open in 3D" (the History's menu): a 3D asset or a splat in a new 3D scene of its own. */
+    async previzOpenAsset(frame) {
+        if (!frame || !this._frameIsModel || !this._frameIsModel(frame)) return false;
+        if (this.requestPanelOpen) this.requestPanelOpen();
+        const name = String(frame.name || frame.filename || frame.path || "").split(/[\\/]/).pop().replace(/\.[^.]+$/, "");
+        this.previzNewTab(name);
+        return (await this.previzAddModels([frame])) > 0;
+    },
+
+    /** A new, empty 3D scene in a tab of its own (named `name` when given). */
+    previzNewTab(name = "") {
+        let n = 1;
+        while (this.allTabs[`previz:new-${n}`]) n++;
+        const key = `previz:new-${n}`;
+        this.allTabs[key] = [];
+        this.tabLabels[key] = "\u{1F9CA} " + (name || ("3D" + (n > 1 ? " " + n : "")));
+        if (!this.tabOrder.includes(key)) this.tabOrder.push(key);
+        if (this._setScene) this._setScene(key, makeScene());
+        this._previzSelection = null;
+        this._rebuildTabBar(null);
+        this.switchTab(key);
+        return true;
+    },
+
+    /** Make the group buttons (once), in front of what stands at the right. */
+    _barGroupsBuild() {
+        const bar = this.container && this.container.querySelector(".transport");
+        if (!bar) return;
+        if (this._barGroups && this._barGroups.every((g) => g.button.isConnected)) return;
+        const doc = bar.ownerDocument;
+        bar.querySelectorAll(":scope > .bar-group, :scope > .bar-spacer").forEach((n) => n.remove());
+        this._barGroups = GROUPS.map((group) => {
+            const b = doc.createElement("button");
+            b.className = "sprite-icon bar-group";
+            b.id = "bar-group-" + group.id;
+            const kind = group.id === "comfy" ? "viewer" : group.id === "timeline" ? "edit" : group.id;
+            b.title = (kind === "viewer" ? "Viewer" : kind === "edit" ? "Edit" : group.title) + " — new tab";
+            if (group.icon === "comfy") {
+                const logo = doc.createElement("img");
+                logo.className = "bar-comfy";
+                logo.alt = "ComfyUI";
+                logo.draggable = false;
+                // A frontend that does not ship the mark: the name's first letter.
+                logo.addEventListener("error", () => { logo.remove(); b.textContent = "C"; b.classList.add("bar-letter"); });
+                logo.src = api.fileURL ? api.fileURL(COMFY_LOGO) : COMFY_LOGO;
+                b.append(logo);
+            } else {
+                b.innerHTML = ICONS[group.icon];
+                const accent = spaceColor(ICON_SPACE[group.icon]);
+                if (accent) { b.dataset.space = ICON_SPACE[group.icon]; b.style.setProperty("--space-color", accent); }
+            }
+            b.addEventListener("click", () => this.newSpaceTab(kind));
+            bar.append(b);
+            return { group, button: b };
+        });
+        const spacer = doc.createElement("div");
+        spacer.className = "bar-spacer";
+        bar.append(spacer);
+        // The button this group stands in for stays where it is, out of
+        // sight: its handler and its lit state are still what toggles. History
+        // keeps its own button (beside the file browser's): every space uses it.
+        if (this.paramsBtn) this.paramsBtn.style.display = "none";
+        this.barGroupsSync();
+    },
+
+    /**
+     * What a panel's switch (the button left of its name, mixinDock's _dockSwitchMenu) offers:
+     * the panels that can be up now, by space - the viewer's own ones always, a space's only
+     * on its tab. [{ title, items: [{ id, label }] }].
+     */
+    panelSwitchGroups() {
+        const seen = new Set(), out = [];
+        const has = (id) => !!(this._dockPanelEl && this._dockPanelEl(id));
+        const add = (title, items) => {
+            const list = items.filter((it) => has(it.id) && !seen.has(it.id));
+            for (const it of list) seen.add(it.id);
+            if (list.length) out.push({ title, items: list });
+        };
+        add("Viewer", [{ id: "history", label: "History" }, { id: "browser", label: "Files" },
+                       { id: "params", label: "Parameters" }, { id: "agentChat", label: "Agent" }]);
+        const kind = this._tabSpaceKind(this.activeTab);
+        for (const g of GROUPS) {
+            if (ICON_SPACE[g.icon] === kind) add(g.title, g.items);
+        }
+        return out;
+    },
+
+    newSpaceTab(kind) {
+        this.requestPanelOpen?.();
+        if (kind === "matchmove") {
+            this.previzNewTab("Matchmove");
+            return this.matchmoveOpen();
+        }
+        if (kind === "3d") return this.previzNewTab();
+        if (kind === "paint") return this.paintNewBlank();
+        if (kind === "comp") return this.compNew();
+        if (kind === "farm") return this.farmOpen(null, true);
+        if (kind === "edit") {
+            this._editTlWant("editTimeline", true);
+            return this.editTlNew();
+        }
+        const motion = kind === "motion";
+        const prefix = motion ? "motion:" : "viewer:";
+        let key = motion ? prefix : HISTORY_VIEW_TAB, n = 1;
+        while (this.allTabs[key]) key = prefix + ++n;
+        const label = (motion ? "Motion" : VIEWER_TAB_LABEL) + (n > 1 ? " " + n : "");
+        if (motion) {
+            this._mgState().tabs[key] = { path: "", el: null, editor: null };
+            this._mgMakeTab(key, label);
+        } else {
+            this.allTabs[key] = [];
+            this.tabLabels[key] = label;
+            this.tabOrder.push(key);
+            this._rebuildTabBar(null);
+        }
+        this.switchTab(key);
+    },
+
+    spaceRecentEntry(kind) {
+        let sub;
+        if (kind === "viewer") {
+            sub = this.historyStack().slice(0, 10).map((snap, i) => ({
+                label: snap[0]?.label || snap[0]?.name || snap[0]?.filename || snap[0]?.path || "Snapshot " + (i + 1),
+                run: () => this.openHistorySnapshot(this.historyKey(), this.historyStack().indexOf(snap)),
+            }));
+        } else if (kind === "farm") {
+            const rec = this._farmRec();
+            sub = (rec?.data?.jobs || []).slice(0, 10).map(job => ({
+                label: job.name + " · " + job.state, run: () => {
+                    this._farmView(rec, "queue");
+                    const row = [...rec.ui.queue.children].find(r => r.dataset.id === job.id);
+                    row?.scrollIntoView({ block: "center" });
+                    row?.animate([{ background: "#785635" }, { background: "transparent" }], 1500);
+                },
+            }));
+        } else {
+            const paths = recentDocs(kind);
+            const open = { paint: "paintOpen", motion: "mgOpenFile",
+                           comp: "compOpenFile", "3d": "previzOpenScenePath" }[kind];
+            sub = paths.map(path => ({ label: path.split(/[\\/]/).pop(), title: path, run: async () => {
+                const result = await this[open](path);
+                if (result?.ok === false) notice("error", "Could not open scene", result.message);
+            }}));
+        }
+        return { label: "Open recent…", sub: sub.length ? sub : [{ label: "Nothing recent", disabled: true }] };
+    },
+
+    _spaceFile(kind, anchor) {
+        const editor = this._spaceRecord(kind)?.editor;
+        const entries = [];
+        if (kind === "paint" && editor) entries.push(...editor._fileMenu());
+        else if (kind === "comp" && editor) entries.push(...editor.fileMenu());
+        else {
+            if (kind === "edit") entries.push(...this.editFileMenu(anchor));
+            else {
+                const open = { paint: "paintPickOpen", comp: "compPickFile", motion: "mgPickScene" }[kind];
+                if (open) entries.push({ label: "Open…", run: () => this[open]() });
+                if (kind === "viewer") entries.push({ label: "Open file browser", run: () => this.setPanelDocked("browser", true) });
+                entries.push(this.spaceRecentEntry(kind));
+                if (kind === "motion" && editor) entries.push("-", { label: "Save", run: () => editor.save() });
+                if (kind === "farm") entries.push("-", { label: "Render this workflow…", run: () => this.farmRenderDialog() });
+            }
+            entries.push("-", { label: "New tab", run: () => this.newSpaceTab(kind) });
+        }
+        entries.push("-", { label: "Close tab", disabled: !this.activeTab, run: () => this.closeTab(this.activeTab) });
+        return entries;
+    },
+
+    _spaceRecord(kind) {
+        return kind === "paint" ? this._paintActive() : kind === "motion" ? this._mgActive()
+            : kind === "comp" ? this._cpActive() : null;
+    },
+
+    _spaceEdit(kind) {
+        if (kind === "farm") return [
+            { label: "Add machines…", run: () => this._farmAddDlg(this._farmRec()) },
+            { label: "Setup", run: () => this._farmView(this._farmRec(), "setup") },
+        ];
+        if (kind === "viewer") return [
+            { label: "Edit in Paint…", run: () => this.paintPickOpen() },
+            { label: "Open cut…", run: () => this.editTlOpenDialog() },
+        ];
+        const editor = this._spaceRecord(kind)?.editor;
+        if (kind === "paint" && editor) return editor._editMenu();
+        return ["Undo", "Redo"].map(label => ({ label, disabled: kind !== "edit" && !editor,
+            run: () => kind === "edit" ? this["editTl" + label]() : editor[label.toLowerCase()]() }));
+    },
+
+    _spaceWindows(kind) {
+        const entries = [];
+        for (const { items } of this.panelSwitchGroups()) {
+            for (const { label, id } of items) {
+                entries.push({ label: (this.isPanelDocked(id) ? "✓ " : "") + label, run: () => {
+                    if (this.isPanelDocked(id) && !this.isPanelFront(id)) this.dockTabFront(id);
+                    else if (id.startsWith("edit")) this.editTlPanelToggle(id);
+                    else this.togglePanelDocked(id);
+                }});
+            }
+        }
+        if (kind === "farm") for (const name of ["Machines", "Queue", "Storage", "Setup"]) {
+            entries.push({ label: name, run: () => this._farmView(this._farmRec(), name.toLowerCase()) });
+        }
+        entries.push("-", { label: "Agent code", run: () => this.codeBarOpen() },
+            { label: "Dataset", run: () => this.loraBarOpen() },
+            { label: "Reset layout", run: () => this.dockSpaceReset() });
+        return entries;
+    },
+
+    _syncSpaceMenus() {
+        if (!this.dockViewBody || !this.previzBuildMenuBar) return;
+        const kind = this._tabSpaceKind(this.activeTab) || "viewer";
+        if (!this._spaceBar) {
+            this._spaceBar = this.dockViewBody.ownerDocument.createElement("div");
+            this._spaceBar.className = "space-menubar model-mb-menus";
+        }
+        // Keep the menus with the main panel, above its viewport and optional Source view.
+        if (this._spaceBar.nextElementSibling !== this.dockViewBody) {
+            this.dockViewBody.before(this._spaceBar);
+        }
+        if (this._spaceBar.dataset.space === kind) return;
+        this._spaceBar.dataset.space = kind;
+        this._spaceBar.style.display = kind === "3d" ? "none" : "flex";
+        if (kind !== "3d") this.previzBuildMenuBar(this._spaceBar, [
+            ["File", "space-file", (p, anchor) => p._spaceFile(kind, anchor)],
+            ["Edit", "space-edit", p => p._spaceEdit(kind)],
+            ...(kind === "paint" ? ["Select", "Image", "Layer", "Filter", "View", "Generate"].map(label => {
+                const name = label.toLowerCase();
+                return [label, "space-" + name, p => p._paintActive()?.editor?.["_" + name + "Menu"]()
+                    || [{ label: "No picture open", disabled: true }]];
+            }) : []),
+            ["Window", "space-window", p => p._spaceWindows(kind)],
+        ]);
+    },
+
+    /** Light each group whose panel is up. Called whenever the dock layout is applied. */
+    barGroupsSync() {
+        if (!this._barGroups || !this.isPanelDocked) return;
+        // The spaces that have a tab open: only their buttons carry the underline.
+        const open = new Set((this.tabOrder || []).map((k) => this._tabSpaceKind ? this._tabSpaceKind(k) : ""));
+        for (const { button } of this._barGroups) {
+            if (button.dataset.space) button.classList.toggle("has-tab", open.has(button.dataset.space));
+            button.classList.toggle("active", (button.dataset.space || "viewer") === (this._tabSpaceKind(this.activeTab) || "viewer"));
+        }
+        this._syncSpaceMenus();
+    },
+};

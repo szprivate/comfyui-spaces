@@ -1,0 +1,14 @@
+[project]
+name = "comfyui-spaces"
+license = "MIT"
+version = "1.0.0"
+description = "ComfyUI Spaces combines creative workspaces, canvas tools and an optional AI agent."
+readme = "README.md"
+requires-python = ">=3.10"
+dynamic = ["dependencies"]
+
+[tool.setuptools.dynamic]
+dependencies = {file = ["requirements.txt"]}
+
+[tool.comfy]
+DisplayName = "ComfyUI Spaces"

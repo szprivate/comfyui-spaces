@@ -1,0 +1,24 @@
+[project]
+name = "ComfyUI-ImageViewer"
+description = "The ComfyUI Image Viewer by sebastianzilius is a professional floating image viewer for ComfyUI - multi-tab, history snapshots, side-by-side comparison, playback timeline, exposure/channel controls, and a live parameter panel."
+authors = [{name = "Sebastian Zilius"}]  
+
+version = "0.7.0"
+license = "MIT"
+classifiers = [
+    "Operating System :: Microsoft :: Windows"
+]
+
+dependencies = ["Pillow", "numpy", "usd-core", "trimesh", "scipy", "opencv-python-headless>=4.8", "requests", "websockets>=12", "python-dotenv", "cryptography>=41", "aiohttp>=3.9"]
+
+[project.urls]
+Repository = "https://github.com/szprivate/ComfyUI-ImageViewer"
+#  Used by Comfy Registry https://registry.comfy.org
+Documentation = "https://github.com/szprivate/ComfyUI-ImageViewer/docs"
+
+[tool.comfy]
+PublisherId = "sebastianzilius"
+DisplayName = "ComfyUI-ImageViewer"
+Icon = ""
+includes = [] 
+# "requires-comfyui" = ">=1.0.0"  # ComfyUI version compatibility

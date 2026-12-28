@@ -1,0 +1,728 @@
+{
+  "manifest_version": "0.2",
+  "name": "agenty",
+  "display_name": "agentY",
+  "version": "1.42.0",
+  "description": "Turn natural language into ComfyUI image and video workflows.",
+  "long_description": "agentY exposes a ComfyUI workflow toolkit as MCP tools \u2014 template selection, workflow assembly/validation/execution, HuggingFace model management, image handling, web search, and long-term memory. Pair it with the agentY Skills (comfyui-generate and friends) so the host orchestrates end-to-end image/video generation against a local ComfyUI instance.",
+  "author": {
+    "name": "szprivate",
+    "url": "https://github.com/szprivate/agentY"
+  },
+  "homepage": "https://github.com/szprivate/agentY",
+  "documentation": "https://github.com/szprivate/agentY",
+  "license": "MIT",
+  "keywords": [
+    "comfyui",
+    "image-generation",
+    "video-generation",
+    "stable-diffusion",
+    "flux"
+  ],
+  "server": {
+    "type": "python",
+    "entry_point": "src/mcp_server.py",
+    "mcp_config": {
+      "command": "${__dirname}\\runtime\\python.exe",
+      "args": [
+        "-m",
+        "src"
+      ],
+      "env": {
+        "PYTHONPATH": "${__dirname}\\lib;${__dirname}",
+        "HF_TOKEN": "${user_config.hf_token}",
+        "COMFYUI_API_KEY": "${user_config.comfyui_api_key}",
+        "COMFYUI_URL": "${user_config.comfyui_url}"
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "add_workflow_node",
+      "description": "Add a new node to an existing workflow file."
+    },
+    {
+      "name": "agenty_conversations",
+      "description": "List agentY's conversations (id, title, running) so one can be continued by passing its id as `conversation` to ..."
+    },
+    {
+      "name": "agenty_reply",
+      "description": "Answer a question a running turn is waiting on (a result with status=waiting and waiting.request_id): \"yes\", \"no\", or a ..."
+    },
+    {
+      "name": "agenty_stop",
+      "description": "Stop a running agentY turn (by turn_id, or every turn of a conversation) and interrupt what it queued in ComfyUI."
+    },
+    {
+      "name": "agenty_turn",
+      "description": "Send a message to the RUNNING agentY host and return what agentY did."
+    },
+    {
+      "name": "agenty_turn_status",
+      "description": "The current state of a turn started with agenty_turn (same result shape)."
+    },
+    {
+      "name": "analyze_image",
+      "description": "Return an image so you can view and analyse it directly."
+    },
+    {
+      "name": "animate_character",
+      "description": "Rig, animate (AI motion from text, in-betweens, restyle, motion from video, lip sync), clean up or export a character ..."
+    },
+    {
+      "name": "animate_scene",
+      "description": "Edit the open Image Viewer 3D scene with car rigs, motion paths, terrain, clips, cameras, renders, keys and layers."
+    },
+    {
+      "name": "apply_brainbriefing",
+      "description": "Apply a brainbriefing to a loaded workflow template in one atomic step."
+    },
+    {
+      "name": "assemble_workflow_deterministic",
+      "description": "Assemble a ComfyUI workflow from a brainbriefing with NO LLM reasoning."
+    },
+    {
+      "name": "atlas_capture_around",
+      "description": "Have Atlas paint an Atlas world ALL ROUND: views in every direction (plus ceiling and floor) from the middle of the ..."
+    },
+    {
+      "name": "atlas_create_world",
+      "description": "Start a 3D scene with World Labs Atlas, from a picture (or several) or from a text prompt."
+    },
+    {
+      "name": "atlas_expand_world",
+      "description": "Grow an Atlas scene: have Atlas invent new views at new cameras (atlasGenerate) and add them to the mesh, so a camera ..."
+    },
+    {
+      "name": "atlas_fetch",
+      "description": "Collect an Atlas job that atlas_create_world / atlas_expand_world / atlas_splat_to_mesh timed out on (operations are ..."
+    },
+    {
+      "name": "atlas_list",
+      "description": "List Atlas scenes on this machine, or the operations of the World Labs project."
+    },
+    {
+      "name": "atlas_open_in_viewer",
+      "description": "Open an Atlas world in the ComfyUI Image Viewer's 3D view, looking through a 16:9 camera at the first picture's ..."
+    },
+    {
+      "name": "atlas_rebuild_world_mesh",
+      "description": "Rebuild an Atlas scene's mesh from its saved depth maps (no API call, no cost): finer or lighter, or with the sky / far ..."
+    },
+    {
+      "name": "atlas_render_view",
+      "description": "Render ONE new picture of an Atlas world from a camera you choose (World Labs atlasGenerate, 1280x720), optionally ..."
+    },
+    {
+      "name": "atlas_splat_to_mesh",
+      "description": "Turn a Gaussian-splat scene into a GLB mesh with Atlas's splats2Mesh, so it can be flown through with ..."
+    },
+    {
+      "name": "atlas_views_to_splat",
+      "description": "Have World Labs build a high-quality Gaussian splat from an Atlas world's posed views (posedImages2Splats)."
+    },
+    {
+      "name": "ayon_context",
+      "description": "The Ayon context of the running ComfyUI session: project, folder, task, workdir, and the folder's frame range, fps and ..."
+    },
+    {
+      "name": "ayon_load",
+      "description": "Load a published Ayon file into the Ayon-launched ComfyUI canvas, the way the Ayon Loader does."
+    },
+    {
+      "name": "ayon_mark_publish",
+      "description": "Make an output of the canvas a publish instance, the way the Ayon Creator does."
+    },
+    {
+      "name": "ayon_open_tool",
+      "description": "Open one of the Ayon host's own tools (a window on the artist's machine) from the running session."
+    },
+    {
+      "name": "ayon_publish",
+      "description": "Start the Ayon publish for this session: opens the Ayon Publisher on the registered instances."
+    },
+    {
+      "name": "check_model",
+      "description": "Check whether model files exist in the current ComfyUI installation."
+    },
+    {
+      "name": "clear_history",
+      "description": "Clear ComfyUI execution history. If prompt_id given, deletes that entry only."
+    },
+    {
+      "name": "dashscope_fetch",
+      "description": "Collect a DashScope generation that ``dashscope_generate`` timed out on."
+    },
+    {
+      "name": "dashscope_generate",
+      "description": "Generate an image or a video with an Alibaba DashScope (Model Studio) model, billed to the user's own DashScope key \u2014 ..."
+    },
+    {
+      "name": "dcc_build",
+      "description": "Run a whole build script file in a 3D app (Blender, Maya or Houdini), then optionally save and render a still."
+    },
+    {
+      "name": "dcc_silhouette_check",
+      "description": "Check a model's proportions against the reference photo BY NUMBERS: project key points through the scene camera and ..."
+    },
+    {
+      "name": "deadline_farm_info",
+      "description": "A cheap look at the Deadline farm: pools, groups, worker counts by state, and the dedicated ComfyUI pool (does it ..."
+    },
+    {
+      "name": "deadline_job_status",
+      "description": "State of a Deadline job started with ``submit_to_deadline``: Queued, Rendering, Completed, Failed or Suspended, task ..."
+    },
+    {
+      "name": "download_hf_model",
+      "description": "Download a file from a HuggingFace repo. Check model availability with check_model first."
+    },
+    {
+      "name": "download_image",
+      "description": "Download a web image straight into ComfyUI's input folder so a workflow can load it."
+    },
+    {
+      "name": "duplicate_workflow",
+      "description": "Create fresh-seeded copies of an existing workflow JSON."
+    },
+    {
+      "name": "echo_create_world",
+      "description": "Make a navigable Gaussian-splat world with SpAItial Echo from ONE picture, a 360 panorama, or a prompt."
+    },
+    {
+      "name": "echo_export",
+      "description": "Get files of a SpAItial Echo world made by echo_create_world; also collects one whose creation timed out."
+    },
+    {
+      "name": "edit_comp",
+      "description": "Read or change a comp of the ComfyUI Image Viewer's Comp space (a node graph of pixel operations in a ``*.comp.json``): ..."
+    },
+    {
+      "name": "edit_cut",
+      "description": "Read the cut open in the ComfyUI Image Viewer's Edit panel (or any .otio cut), and change it: lay a voice-over, music ..."
+    },
+    {
+      "name": "edit_image",
+      "description": "Read the picture open in the ComfyUI Image Viewer's Paint tab (or any .ora / .psd / picture), and change it in LAYERS: ..."
+    },
+    {
+      "name": "estimate_workflow_cost",
+      "description": "Price a workflow in Comfy credits BEFORE running it (paid partner nodes only)."
+    },
+    {
+      "name": "execute_workflow",
+      "description": "Run a fully-assembled, validated workflow on ComfyUI and return its outputs."
+    },
+    {
+      "name": "execute_workflows_batch",
+      "description": "Run several validated workflows (a batch) on ComfyUI and return their outputs."
+    },
+    {
+      "name": "file_dependencies",
+      "description": "What a file was made from, what has been made from it, and whether it is out of date."
+    },
+    {
+      "name": "find_app_installs",
+      "description": "Find which creative apps are installed here and which version is the newest."
+    },
+    {
+      "name": "find_custom_node_for",
+      "description": "Find which custom-node pack provides a given ComfyUI node class."
+    },
+    {
+      "name": "find_hf_file",
+      "description": "Locate which Hugging Face repo(s) host a specific file."
+    },
+    {
+      "name": "find_local_models",
+      "description": "Which model files this ComfyUI already has, by part of the name \u2014 every model folder it loads from, extra_model_paths ..."
+    },
+    {
+      "name": "find_workflows",
+      "description": "Find workflow JSON files by what is in them: node types, model files, titles, prompt text \u2014 every word must appear. ..."
+    },
+    {
+      "name": "free_memory",
+      "description": "Free GPU/system memory in ComfyUI by unloading models and clearing caches."
+    },
+    {
+      "name": "get_agent_output_dirs",
+      "description": "Return the canonical, absolute folders the agent must write into."
+    },
+    {
+      "name": "get_batch_status",
+      "description": "Return the live progress of a batch job started with ``start_batch_job``."
+    },
+    {
+      "name": "get_canvas_selection",
+      "description": "Read the nodes the user has selected on the live ComfyUI canvas."
+    },
+    {
+      "name": "get_comfyui_dirs",
+      "description": "Return the authoritative ComfyUI server directory paths."
+    },
+    {
+      "name": "get_execution_mode",
+      "description": "Where open-weight models run right now: the effective mode, the configured one, any per-turn override, whether a Comfy ..."
+    },
+    {
+      "name": "get_history",
+      "description": "Get recent ComfyUI execution history (status and output filenames only)."
+    },
+    {
+      "name": "get_history_selection",
+      "description": "Read what the user has picked in a history panel right now: the ComfyUI Image Viewer's history strip (Ctrl-selected ..."
+    },
+    {
+      "name": "get_image_resolution",
+      "description": "Return the resolution (width and height in pixels) of a local image file."
+    },
+    {
+      "name": "get_logs",
+      "description": "Get the latest ComfyUI error / exception block from the runtime log."
+    },
+    {
+      "name": "get_model_info",
+      "description": "Fetch metadata and file list for a specific Hugging Face model."
+    },
+    {
+      "name": "get_node_schema",
+      "description": "Get the schema for one or more ComfyUI nodes: required/optional inputs with types and defaults, output types, and ..."
+    },
+    {
+      "name": "get_node_source",
+      "description": "How a ComfyUI node \u2014 or any part of ComfyUI \u2014 actually works: its Python."
+    },
+    {
+      "name": "get_prompt_status_by_id",
+      "description": "Check execution status for a specific prompt ID. Returns status and output filenames only."
+    },
+    {
+      "name": "get_system_stats",
+      "description": "Return ComfyUI system info: GPU, VRAM, Python version, PyTorch version, OS."
+    },
+    {
+      "name": "get_viewer_annotations",
+      "description": "Read the marks the user drew with the ComfyUI Image Viewer's Annotation tool - texts, arrows, boxes, freehand strokes - ..."
+    },
+    {
+      "name": "get_viewer_state",
+      "description": "Read what the ComfyUI Image Viewer is showing right now: whether it is open, docked, full screen or popped out; the ..."
+    },
+    {
+      "name": "get_workflow_catalog",
+      "description": "Return the workflow template catalog as a flat {name: description} dictionary."
+    },
+    {
+      "name": "get_workflow_node_info",
+      "description": "Return full metadata for one or more nodes inside a saved workflow."
+    },
+    {
+      "name": "get_workflow_recipe",
+      "description": "Return the build recipe for a task (and optionally a model family)."
+    },
+    {
+      "name": "get_workflow_template",
+      "description": "Load one or more workflow templates by name. Saves each full workflow to its own file and returns a compact summary ..."
+    },
+    {
+      "name": "hf_file",
+      "description": "Check one file on Hugging Face without downloading it: is it there, how big, can you download it, where would it go in ..."
+    },
+    {
+      "name": "hf_repo",
+      "description": "What is in one Hugging Face repo: its files with sizes, whether you can download them, and (readme=True) the model card."
+    },
+    {
+      "name": "hf_search",
+      "description": "Find Hugging Face repos \u2014 and, with file_pattern, the files in them you want."
+    },
+    {
+      "name": "inspect_workflow_file",
+      "description": "Read any ComfyUI workflow JSON (an example workflow, a template, a saved one; UI or API format) and say what it does: ..."
+    },
+    {
+      "name": "install_custom_node",
+      "description": "Install a ComfyUI custom-node pack from its git repository."
+    },
+    {
+      "name": "interrupt_execution",
+      "description": "Immediately stop the currently running ComfyUI workflow execution."
+    },
+    {
+      "name": "list_batch_jobs",
+      "description": "List recent batch jobs (most recent first) with their state and progress."
+    },
+    {
+      "name": "list_files",
+      "description": "What is in a folder: files with size and date, newest first, numbered frames collapsed into one line per sequence ..."
+    },
+    {
+      "name": "list_skills",
+      "description": "List the agentY skills (procedures and know-how). Check this BEFORE a task: when a skill matches (template assembly, ..."
+    },
+    {
+      "name": "list_workflow_recipes",
+      "description": "List the available workflow recipes as a task -> model index."
+    },
+    {
+      "name": "lora_dataset_prepare",
+      "description": "Build a LoRA training dataset: collect pictures / clips, drop what is unusable, crop and resize them to the model's ..."
+    },
+    {
+      "name": "lora_dataset_review",
+      "description": "The user's gate before any training: show them the dataset and wait for their approval."
+    },
+    {
+      "name": "lora_dataset_set_captions",
+      "description": "Write or replace captions of a LoRA dataset (item id -> caption), and optionally change its trigger word."
+    },
+    {
+      "name": "lora_training_status",
+      "description": "Progress of a LoRA training: step / total, ETA, it/s, loss, learning rate, VRAM, the latest samples, new events. When ..."
+    },
+    {
+      "name": "lora_training_stop",
+      "description": "Stop a running LoRA training. With ``keep_last_checkpoint`` (default) the newest saved checkpoint is copied into ..."
+    },
+    {
+      "name": "matchmove",
+      "description": "Track a plate's camera (and moving objects) in the ComfyUI Image Viewer's matchmove, step by step."
+    },
+    {
+      "name": "measure_reference",
+      "description": "Measure a reference photo with MoGe (monocular metric geometry): camera field of view, camera height above the ground, ..."
+    },
+    {
+      "name": "media_info",
+      "description": "Facts about a video, an image, an EXR or an image sequence \u2014 without opening it in a script."
+    },
+    {
+      "name": "memory_read",
+      "description": "Search long-term memory for facts relevant to the current task."
+    },
+    {
+      "name": "memory_write",
+      "description": "Persist a fact, preference, or workflow note to long-term memory."
+    },
+    {
+      "name": "mg_render",
+      "description": "Render a motion-graphics scene (``*.mgscene.json``) to a video file."
+    },
+    {
+      "name": "mg_scene_preview_frame",
+      "description": "Render still frames of a scene so you can LOOK at them (then ``view_image`` the result)."
+    },
+    {
+      "name": "mg_scene_validate",
+      "description": "Check a motion-graphics scene file (``*.mgscene.json``) without rendering it."
+    },
+    {
+      "name": "open_workflow_in_canvas",
+      "description": "Load a workflow the agent built or ran into the ComfyUI canvas so the user can visually inspect it."
+    },
+    {
+      "name": "partner_run",
+      "description": "Build and run ONE partner (API) node directly - no template search."
+    },
+    {
+      "name": "patch_workflow",
+      "description": "Apply targeted edits to a saved workflow without re-outputting the full JSON."
+    },
+    {
+      "name": "project_memory_forget",
+      "description": "Remove a fact from the current project's memory."
+    },
+    {
+      "name": "project_memory_read",
+      "description": "Read a fact established for the CURRENT project, in full, by name."
+    },
+    {
+      "name": "project_memory_write",
+      "description": "Establish a fact for the CURRENT project, so later turns keep it."
+    },
+    {
+      "name": "queue",
+      "description": "Get or manage the ComfyUI execution queue."
+    },
+    {
+      "name": "read_skill",
+      "description": "Read one agentY skill: its full SKILL.md and the names of its extra files (references, scripts)."
+    },
+    {
+      "name": "read_text_file",
+      "description": "Read one or more text files from disk and return their contents as plain strings."
+    },
+    {
+      "name": "read_web_page",
+      "description": "Read a web page as text \u2014 after web_search, to read what it found: a model guide, a node pack's documentation, a ..."
+    },
+    {
+      "name": "recreatable_params",
+      "description": "List the parameters of a generated file that can be changed to recreate it, with their current values - compactly ..."
+    },
+    {
+      "name": "regenerate_from_source",
+      "description": "Recreate generated shots with specific changes; every other parameter stays EXACTLY as in the original run (the stored ..."
+    },
+    {
+      "name": "register_workflow_template",
+      "description": "Register a custom ComfyUI workflow JSON as a reusable template."
+    },
+    {
+      "name": "remove_workflow_node",
+      "description": "Remove a node from an existing workflow and clean up any links pointing to it."
+    },
+    {
+      "name": "render_camera_move",
+      "description": "Fly a camera through a 3D scene in the ComfyUI Image Viewer and render the move to a clip."
+    },
+    {
+      "name": "render_comp",
+      "description": "Render a comp's Write nodes - each writes its own files (EXR sequences with layers, PNG, films) - in ComfyUI, or send ..."
+    },
+    {
+      "name": "render_turntables",
+      "description": "Render a turntable of each animation clip in the viewer's 3D scene: the camera goes once round the subject over every ..."
+    },
+    {
+      "name": "replace_node",
+      "description": "Replace a node with a different class_type, keeping its wiring."
+    },
+    {
+      "name": "reverse_image_search",
+      "description": "Reverse image search: find other photos of the same object or place, or where a picture is from."
+    },
+    {
+      "name": "run_script",
+      "description": "Run a single program and return its stdout/stderr."
+    },
+    {
+      "name": "run_variants",
+      "description": "Make and run N independent variants of ONE workflow in a single call."
+    },
+    {
+      "name": "save_workflow",
+      "description": "Save a complete workflow JSON to a file and return the file path."
+    },
+    {
+      "name": "search_huggingface_models",
+      "description": "Search the Hugging Face Hub for models by keyword."
+    },
+    {
+      "name": "search_nodes",
+      "description": "Search ComfyUI nodes by keyword across names, descriptions, and categories."
+    },
+    {
+      "name": "set_canvas_node_params",
+      "description": "Write widget values onto a node of the live ComfyUI canvas."
+    },
+    {
+      "name": "set_execution_mode_for_turn",
+      "description": "Override where open-weight models run for THIS turn only."
+    },
+    {
+      "name": "show_in_viewer",
+      "description": "Show files in the ComfyUI Image Viewer, when the user asks to see them there."
+    },
+    {
+      "name": "splat_training_status",
+      "description": "Check on (and finish) a splat started by ``train_splat``: progress while Brush runs; when it is done, cleans and saves ..."
+    },
+    {
+      "name": "start_batch_job",
+      "description": "Launch a headless batch run over many inputs and return its job_id immediately."
+    },
+    {
+      "name": "stop_batch_job",
+      "description": "Stop a running batch job."
+    },
+    {
+      "name": "submit_prompt",
+      "description": "Submit a workflow to the ComfyUI execution queue. Returns prompt_id and client_id on success."
+    },
+    {
+      "name": "submit_to_deadline",
+      "description": "Send a ComfyUI workflow to the on-prem Deadline render farm instead of the local ComfyUI."
+    },
+    {
+      "name": "swap_in_takes",
+      "description": "Put new versions of shots into the ComfyUI Image Viewer's cut as takes (the original stays one click away). Needs ..."
+    },
+    {
+      "name": "train_lora",
+      "description": "Start training a LoRA on an APPROVED dataset, in the background. Returns a job id at once."
+    },
+    {
+      "name": "train_splat",
+      "description": "Train a Gaussian splat (an explorable 3D scene) from posed pictures, locally on the GPU with Brush."
+    },
+    {
+      "name": "unregister_workflow_template",
+      "description": "Unregister a custom workflow template by name."
+    },
+    {
+      "name": "update_workflow",
+      "description": "Add/remove nodes, patch inputs, and validate a workflow in one atomic step."
+    },
+    {
+      "name": "upload_file_to_url",
+      "description": "HTTP PUT a local file's raw bytes to a presigned upload URL."
+    },
+    {
+      "name": "upload_image",
+      "description": "Upload an image file to the ComfyUI input directory for use in workflows."
+    },
+    {
+      "name": "validate_workflow",
+      "description": "Validate a ComfyUI workflow (local + server-side) without executing it."
+    },
+    {
+      "name": "video_frames",
+      "description": "Pull still frames out of a video (or pick them from an image sequence) to look at \u2014 evenly spaced, or the frames / ..."
+    },
+    {
+      "name": "view_image",
+      "description": "Download a ComfyUI output image: save the full-resolution original to disk and return a viewable, downsized copy."
+    },
+    {
+      "name": "wait_for_download",
+      "description": "Keep waiting for a download download_hf_model started. Returns when it is done, or with its progress after ..."
+    },
+    {
+      "name": "web_search",
+      "description": "Search the web using DuckDuckGo and return relevant results as JSON."
+    },
+    {
+      "name": "web_search_images",
+      "description": "Search the web for images using DuckDuckGo and return image URLs with metadata."
+    },
+    {
+      "name": "world_add_motion",
+      "description": "Bring part of the picture to life: a short seamless loop (the motion slot: Wan 2.2, starting and ending on the picture ..."
+    },
+    {
+      "name": "world_add_objects",
+      "description": "Put real 3D copies of an object in the picture into the world, where the picture shows them: the segment slot (SAM3) ..."
+    },
+    {
+      "name": "world_add_props",
+      "description": "Put made-up objects into a world \u2014 things the picture doesn't show: the object_image slot pictures it from your words, ..."
+    },
+    {
+      "name": "world_calibrate",
+      "description": "Match the world's look (exposure, fill, sun, fog, how much photographed light each surface keeps) to its reference ..."
+    },
+    {
+      "name": "world_choose_slot",
+      "description": "Choose which workflow fills a slot from now on (for every world)."
+    },
+    {
+      "name": "world_create",
+      "description": "Build a new walkable world from a reference picture; it opens in the viewer."
+    },
+    {
+      "name": "world_describe",
+      "description": "What a world is now: its items (ids, kinds, key settings), version and history notes, what the picture analysis found. ..."
+    },
+    {
+      "name": "world_edit",
+      "description": "Apply edit operations to a world as one new version (the viewer refreshes)."
+    },
+    {
+      "name": "world_environment",
+      "description": "Give a world a REAL environment: a photographed HDRI from the web (Poly Haven, CC0) that matches the picture \u2014 its sky, ..."
+    },
+    {
+      "name": "world_feedback",
+      "description": "The notes the user pinned in the world while walking it. Each carries the text, the spot (x, y, z), the view, and a ..."
+    },
+    {
+      "name": "world_find_templates",
+      "description": "Search the WHOLE workflow template library \u2014 the agent's own templates and every official ComfyUI template \u2014 for one ..."
+    },
+    {
+      "name": "world_list",
+      "description": "All worlds, with their current version and open feedback count."
+    },
+    {
+      "name": "world_make_material",
+      "description": "Give a terrain layer a real, TILEABLE PBR material."
+    },
+    {
+      "name": "world_make_sky",
+      "description": "Give an outdoor world a generated 360\u00b0 sky panorama (the sky slot), replacing the gradient sky. Interiors don't show ..."
+    },
+    {
+      "name": "world_open",
+      "description": "Show a world (or one of its versions) in the user's viewer."
+    },
+    {
+      "name": "world_rebuild",
+      "description": "Make a world again from the picture and depth it was made from, with some settings changed \u2014 its next version. Objects, ..."
+    },
+    {
+      "name": "world_resolve_feedback",
+      "description": "Mark notes as dealt with, with a reply the user sees. Resolve only notes a saved version actually addresses."
+    },
+    {
+      "name": "world_revert",
+      "description": "Go back to an earlier version (saved as a new version; nothing is lost)."
+    },
+    {
+      "name": "world_run_template",
+      "description": "Run ANY template from the library (world_find_templates) \u2014 or one of the pack's slot workflows by name \u2014 and get its ..."
+    },
+    {
+      "name": "world_scene_model",
+      "description": "Make ONE 3D model of the whole reference picture and build the world around it: the model stands where the picture is ..."
+    },
+    {
+      "name": "world_scene_model_options",
+      "description": "The ways to build a world around ONE 3D model of the whole picture \u2014 the engines to choose from (TRELLIS.2, Pixal3D, ..."
+    },
+    {
+      "name": "world_schema",
+      "description": "The world format: item kinds and ids, their fields and units, and every edit operation with its arguments. Read it ..."
+    },
+    {
+      "name": "world_slots",
+      "description": "The generative steps of world building (\"slots\": depth, segment, image_to_3d, texture_refine, texture_generate, ..."
+    },
+    {
+      "name": "write_text_file",
+      "description": "Write *content* to a file on disk (UTF-8). Parent directories are created automatically. Any existing file at *path* is ..."
+    }
+  ],
+  "user_config": {
+    "hf_token": {
+      "type": "string",
+      "title": "HuggingFace token",
+      "description": "Token for downloading gated models (https://huggingface.co/ -> Access Tokens). Optional.",
+      "sensitive": true,
+      "required": false
+    },
+    "comfyui_api_key": {
+      "type": "string",
+      "title": "ComfyUI API key",
+      "description": "Only needed if your ComfyUI requires auth or you use ComfyUI API nodes. Leave blank for local.",
+      "sensitive": true,
+      "required": false
+    },
+    "comfyui_url": {
+      "type": "string",
+      "title": "ComfyUI URL",
+      "description": "Base URL of your running ComfyUI instance.",
+      "default": "http://127.0.0.1:8188",
+      "required": false
+    }
+  },
+  "compatibility": {
+    "platforms": [
+      "win32"
+    ],
+    "runtimes": {
+      "python": ">=3.11"
+    }
+  }
+}

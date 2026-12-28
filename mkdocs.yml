@@ -1,0 +1,85 @@
+site_name: ComfyUI Spaces
+site_description: Workspace, Agent and canvas tools for ComfyUI
+use_directory_urls: false
+theme:
+  name: material
+  font: false
+  palette:
+    - scheme: slate
+      primary: black
+      accent: orange
+      toggle:
+        icon: material/weather-sunny
+        name: Light theme
+    - scheme: default
+      primary: black
+      accent: deep orange
+      toggle:
+        icon: material/weather-night
+        name: Dark theme
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+plugins:
+  - search
+markdown_extensions:
+  - tables
+  - pymdownx.superfences
+  - toc:
+      permalink: true
+validation:
+  links:
+    anchors: warn
+    unrecognized_links: warn
+nav:
+  - Home: index.md
+  - Getting started:
+      - Install and update: install.md
+      - Move from standalone extensions: migration.md
+      - First workflow: first-run.md
+      - Settings: settings.md
+      - Troubleshooting: troubleshooting.md
+  - Workspace:
+      - Creative spaces: spaces/index.md
+      - Panels and files: spaces/pages/workspace.md
+      - History: spaces/pages/history.md
+      - Viewer: spaces/pages/viewer.md
+      - Edit: spaces/pages/edit.md
+      - Paint: spaces/pages/paint.md
+      - Comp: spaces/pages/comp.md
+      - 3D: spaces/pages/3d.md
+      - Worlds: spaces/pages/worlds/USAGE.md
+      - Motion: spaces/pages/motion.md
+      - Virtual camera: spaces/pages/virtual-camera.md
+      - Dependencies: spaces/pages/dependencies.md
+      - Dataset: spaces/pages/dataset.md
+      - Hotkeys: spaces/pages/hotkeys.md
+  - Agent:
+      - Chat and workflows: agent/using-agentY.md
+      - Viewer feedback: spaces/pages/agentY.md
+      - Agent code: spaces/pages/agent-code.md
+      - Execution modes: agent/execution_modes.md
+      - Tutorials: agent/tutorials.md
+  - Tools:
+      - Canvas and SZ nodes: tools.md
+      - Viewer nodes: spaces/pages/nodes.md
+  - Integrations:
+      - Overview: integrations.md
+      - MCP: mcp.md
+      - Strata: agent/setup/strata.md
+      - Slack: agent/setup/slack.md
+      - Shared server: agent/setup/server.md
+      - Render farm: agent/setup/farm.md
+      - Deadline: agent/setup/deadline.md
+      - DashScope: agent/integrations/dashscope_generation.md
+      - World Labs: agent/integrations/worldlabs_atlas.md
+      - SpAItial: agent/integrations/spaitial_echo.md
+      - Turn API: agent/integrations/turn-api.md
+  - Reference:
+      - Viewer: spaces/pages/reference.md
+      - Agent: agent/reference.md
+      - Developer checks: integration.md
+      - Motion design: spaces/pages/dev/motion-graphics-design.md
+      - Dataset design: spaces/pages/dev/lora-dataset-design.md
+      - Worlds plan: spaces/pages/worlds/PLAN.md

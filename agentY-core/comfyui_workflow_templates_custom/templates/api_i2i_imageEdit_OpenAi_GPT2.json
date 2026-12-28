@@ -1,0 +1,45 @@
+{
+  "3": {
+    "inputs": {
+      "prompt": "prompt",
+      "model": "gpt-image-2",
+      "model.size": "2160x3840",
+      "model.custom_width": 1024,
+      "model.custom_height": 1024,
+      "model.background": "auto",
+      "model.quality": "medium",
+      "n": 1,
+      "seed": 0,
+      "model.images.image_1": [
+        "5",
+        0
+      ]
+    },
+    "class_type": "OpenAIGPTImageNodeV2",
+    "_meta": {
+      "title": "OpenAI GPT Image 2"
+    }
+  },
+  "4": {
+    "inputs": {
+      "filename_prefix": "agent/images/image",
+      "images": [
+        "3",
+        0
+      ]
+    },
+    "class_type": "SaveImage",
+    "_meta": {
+      "title": "Save Image"
+    }
+  },
+  "5": {
+    "inputs": {
+      "image": "images.jpg"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Load Image"
+    }
+  }
+}

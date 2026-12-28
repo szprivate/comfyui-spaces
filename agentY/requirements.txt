@@ -1,0 +1,170 @@
+# Shared tool/util layer (ComfyUI, HuggingFace, web, file, batch). Single source
+# of truth, also consumed by the agentY-mcp server. Expects the agentY-core repo
+# checked out as a sibling of this one (the package inside it is still
+# `agenty_core`; a folder from before the rename is moved over by
+# scripts/core_dir.py). Install from this repo's root with:
+#   uv pip install -e ../agentY-core   (or: pip install -r requirements.txt)
+-e ../agentY-core
+
+strands-agents>=0.1.0
+strands-agents-tools>=0.3.0
+requests>=2.31.0
+websockets>=12.0
+python-dotenv>=1.0.0
+anthropic>=0.49.0
+ollama
+# OpenAI SDK — used by the Strands OpenAI provider to reach Alibaba Model Studio
+# (DashScope)'s OpenAI-compatible endpoint for Qwen models.
+openai>=1.0.0
+# HTTP client agentY calls directly: the Ollama/OpenAI-compat probes in
+# src/utils/llm_functions.py import it at module level, so a venv without it
+# cannot even start the host. Every SDK above happens to pull it in, which is
+# why it went unnoticed as a dependency of ours.
+httpx>=0.27.0
+# The tool/decision contracts in src/utils/models.py and src/pipeline.py are
+# built on it. Ships with strands, but agentY declares its own models.
+pydantic>=2.0
+# Config-driven MCP servers: config/mcp.json -> src/tools/mcp_tools.py, which
+# drives the SDK itself (streamable-http / SSE / stdio clients, and the OAuth
+# client flow behind the Magnific "Authorize" button). The floor is the one
+# strands-agents already imposes.
+mcp>=1.23.0
+# Skill frontmatter parsing/validation in scripts/build_skill.py.
+PyYAML>=6.0
+Pillow>=10.0.0
+# Chat host + ComfyUI bridge server (src/utils/agentY_server.py) — replaces the
+# Chainlit GUI. werkzeug ships with flask; conversations persist to local SQLite
+# (stdlib) so no Postgres/boto3/asyncpg/sqlalchemy are needed anymore.
+flask>=3.0.0
+# Slack bridge (src/utils/slack_bridge.py) — a second line into the agent, off
+# by default. Only the `builtin` Socket Mode client is used, which is the SDK's
+# dependency-free synchronous one: no websocket-client, no aiohttp event loop for
+# this host to run. Nothing here connects to anything until the tokens are set
+# AND slack.enabled is turned on.
+slack-sdk>=3.27.0
+
+# Local FAISS memory layer (mem0 + nomic-embed-text via Ollama)
+mem0ai>=1.0.0
+# On macOS this and torch each bundle their own libomp.dylib, and the second one
+# to run OpenMP work aborts the process ("OMP: Error #15 ... Abort trap: 6") —
+# whichever that turns out to be at runtime, so it looks like a random crash.
+# install_agent.sh / run_agent.sh leave a single runtime by pointing faiss's copy
+# at torch's; check_env.py reports it if that ever stops happening. Windows is
+# unaffected: there faiss ships vcomp140.dll (Microsoft) and torch libiomp5md.dll
+# (Intel), which do not trip each other's duplicate check.
+faiss-cpu>=1.7.0
+# spaCy — optional NLP for mem0 (lemmatized BM25 keyword search + entity
+# extraction). The memory layer works without it, just in a degraded mode.
+# The en_core_web_sm model is pinned by URL so `uv pip install -r requirements.txt`
+# gets it without needing spaCy's pip-based downloader (uv venvs have no pip).
+spacy>=3.8
+en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+tqdm>=4.66.0
+# Web search (no API key required) — ddgs is the maintained successor of the
+# now-deprecated duckduckgo-search package (better rate-limit handling).
+ddgs>=9.0.0
+# Evaluates the JSONata price formulas of paid ComfyUI partner nodes (agenty_core/partner_credits.py).
+jsonata-python>=0.7.1
+# Video frame sampling, in two places that need two different backends:
+#   * agenty_core/utils/video_frames.py (Vision QA of generated video — Kling
+#     multi-shot, etc.) prefers imageio and falls back to OpenCV, then ffmpeg;
+#   * src/tools/video_handling.py's analyze_video imports cv2 directly to sample
+#     the frames it hands the video agent — no fallback, no OpenCV no tool.
+# Nothing else in the tree depends on OpenCV: wherever it has turned up it came
+# in as somebody's stray transitive dep, so a clean install had no analyze_video.
+# The headless build is the right one for a host that never opens a window (and
+# on Linux it drops the libGL system deps). Do NOT install opencv-python as well
+# — both ship the same `cv2` package and overwrite each other.
+imageio[ffmpeg]>=2.34.0
+opencv-python-headless>=4.9.0
+# Shot detection for split_video_into_shots (agenty_core/tools/video.py): finds
+# where a video cuts, then each shot is written with the ffmpeg binary imageio
+# already ships — deliberately not one on PATH, which on Windows there usually
+# isn't. It was already installed here as somebody's stray transitive dep and
+# named by nobody, which is exactly how OpenCV quietly took analyze_video with it
+# on a clean machine. Declared in agenty_core's pyproject too, since the import
+# lives there; named here as well so check_env.py can hold the line.
+scenedetect>=0.7.0
+
+# ── QA likeness: is this the same person / the same subject? ────────────────
+# The `agentY qa briefing` node's `likeness` control (src/utils/likeness.py).
+# "Same character" is the criterion people write most often and the one a vision
+# model answers worst, so it is measured instead of judged.
+#
+#   * insightface + onnxruntime — ArcFace face embeddings, compared by cosine.
+#     On this machine's own renders the same character scores 0.95-0.98 and
+#     different characters 0.09-0.54, including on stylised faces.
+#   * dreamsim — perceptual similarity for everything that is not a face (a
+#     location, a product, a grade). Trained on human judgements of DIFFUSION-
+#     generated triplets, so its notion of "alike" is fitted to these pictures.
+#     It pulls transformers / open_clip_torch / peft / accelerate with it.
+#
+# Both are imported lazily and only when the control is set: DreamSim's first
+# load is ~100 s, the two together download ~3.6 GB of weights, and a QA pass
+# with no reference to compare against must not pay any of it. Weights land in
+# <agentY>/models (gitignored), NOT in the user's profile, so the drive they
+# occupy is a decision rather than a default. Both run on the CPU by design —
+# the GPU belongs to ComfyUI, and a QA pass that fights the render it is judging
+# is a bad trade at any accuracy. Without these, likeness falls back to the
+# written criterion and the vision model's opinion.
+insightface>=0.7.3
+onnxruntime>=1.18
+dreamsim>=0.2.1
+
+# ── Image annotation: locating what to mark ─────────────────────────────────
+# SAM 3 turns a text prompt into boxes + masks, so "circle the bolts" resolves
+# in-process — no round-trip through a ComfyUI graph, which is what lets
+# annotation still work while ComfyUI is down.
+#
+# This is Meta's own package, NOT the ComfyUI-SAM3 node's vendored copy: that one
+# imports comfy.ops and comfy.ldm.modules.attention across six modules and cannot
+# be used outside ComfyUI.
+#
+# It reuses the checkpoint ComfyUI already has — models/sam3/sam3.safetensors from
+# the ungated apozz/sam3-safetensors mirror — so there is nothing to download and
+# no need for the gated facebook/sam3 repo. Two things about that file: it is the
+# unified VIDEO model, with the image model under a "detector." key prefix (strip
+# it and all 1134 image-model keys are covered), and upstream's own loader is
+# torch.load, i.e. a .pt pickle, so agentY reads the safetensors itself.
+#
+# Imported lazily: without these agentY still runs, it just loses the SAM3 locate
+# backend and annotation falls back to the vision model.
+sam3>=0.1.4
+# Read directly by src/utils/image_locate.py rather than through sam3: the
+# checkpoint is loaded as safetensors (upstream's own loader is a .pt pickle),
+# and the boxes/masks come back as numpy arrays. Both arrive today via sam3 ->
+# timm; named here because agentY imports them itself.
+safetensors>=0.4.0
+numpy>=1.26
+# Two imports sam3 does not declare. triton is a distance-transform kernel pulled
+# in transitively by `import sam3` itself, and upstream triton publishes no
+# Windows wheels — the community fork does, under the same `triton` module name.
+#
+# The second marker says `== "linux"` and not `!= "win32"` for a reason: upstream
+# triton ships manylinux wheels and NOTHING else — no macOS wheel, and no sdist to
+# fall back on. Written as "not Windows" it made `pip install -r requirements.txt`
+# die outright on a Mac, at a line that is only there to satisfy an import sam3
+# forgot to declare. Marked as Linux, macOS simply skips it.
+psutil>=5.9.0
+# Finds the cameras of a picture set before a Gaussian splat is trained from it (train_splat from a viewer
+# Dataset or a folder of pictures; agentY-core splat_images.py). BSD-3; wheels for Windows, Linux x86_64 and
+# Apple Silicon only (an Intel Mac skips it: that source then says pycolmap is missing).
+pycolmap>=4.0 ; sys_platform != "darwin" or platform_machine == "arm64"
+triton-windows>=3.7.1 ; sys_platform == "win32"
+triton>=3.0.0 ; sys_platform == "linux"
+# GPU torch is NOT resolvable from PyPI on Windows (the win_amd64 wheel there is
+# CPU-only, ~0.12 GB), and on CPU a single grounding call goes from ~0.2s to the
+# order of a minute. Install it from the CUDA index BEFORE this file, so the
+# sam3 -> timm -> torch chain below finds it already satisfied:
+#   .venv/Scripts/python -m pip install torch torchvision \
+#       --index-url https://download.pytorch.org/whl/cu128
+# Left unpinned here because the right build is machine-specific (CUDA version).
+# Verified on 2.11.0+cu128 / torchvision 0.26.0+cu128, Python 3.12, RTX 5090.
+#
+# NOTE: sam3 constrains numpy<2.4, so installing it downgrades numpy (2.4.4 ->
+# 2.3.5 here). `pip check` stays clean and every agentY module still imports.
+
+# Long-term memory's built-in embedder (Settings > Models > Memory embedder:
+# Local). The package only - its model is downloaded on first use into
+# models/embeddings/, never into this repo.
+fastembed>=0.8
