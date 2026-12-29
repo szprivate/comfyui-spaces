@@ -22,7 +22,7 @@ export const LAYOUT = [
     { key: "view", title: "Viewing and playback", family: "canvas",
       rows: ["fps", "loop", "compareMode", "showInfo", "historyLimit"] },
     { key: "gestures", title: "Canvas tools", family: "canvas",
-      rows: ["sztoolset.CanvasTools.align", "sztoolset.CanvasTools.alignDuration",
+      rows: ["dropImage", "dropVideo", "sztoolset.CanvasTools.align", "sztoolset.CanvasTools.alignDuration",
              "sztoolset.CanvasTools.cut", "sztoolset.CanvasTools.multiConnect"] },
     { key: "layout", title: "Where the viewer sits", family: "integrations",
       rows: ["dockSide", "undockAs", { id: "dockWidth", adv: true }, { id: "dockHeight", adv: true }] },

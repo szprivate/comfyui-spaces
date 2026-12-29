@@ -133,6 +133,38 @@ class GraphDropTests(unittest.TestCase):
         self.assertEqual(s["values"], ["old.png", "old.png", "old.png"])
         self.assertEqual(s["added"], ["VHS_LoadImagePath"])
 
+    def test_spaces_default_and_separate_loader_preferences(self):
+        pg = self.page()
+        result = pg.evaluate("""async () => {
+            const { app } = await import('/scripts/app.js');
+            const { PREF } = await import('/extensions/viewer/imageViewer_settings.js');
+            const P = window.__panel, prefs = {}, nodes = [];
+            app.extensionManager.setting = { get: key => prefs[key] };
+            Object.assign(LiteGraph.registered_node_types, { SZImageLoad: {}, VHS_LoadVideoPath: {} });
+            LiteGraph.createNode = type => {
+                const node = { type, widgets: ['image_path','load_sequence','video','image'].map(name => ({name})) };
+                nodes.push(node);
+                return node;
+            };
+            const image = { kind: 'image', path: '/test/x.png' };
+            const video = { kind: 'video', path: '/test/x.mov' };
+            await P._createLoaderForPayload(image);
+            await P._createLoaderForPayload(video);
+            await P._createLoaderForPayload({ ...image, isSequence: true });
+            const seq = nodes[2].widgets[1].value;
+            await P._replaceLoaderMedia(nodes[2], P._loaderWidgetFor(nodes[2], 'video', video), video, true);
+            prefs[PREF.dropVideo] = 'VHS_LoadVideoPath';
+            await P._createLoaderForPayload(video);
+            await P._createLoaderForPayload(image);
+            prefs[PREF.dropImage] = 'LoadImage';
+            P._uploadPayloadToInput = async () => ({path:'x.png'});
+            await P._createLoaderForPayload(image);
+            return [nodes.map(n=>n.type), seq, nodes[2].widgets[1].value, nodes[2].widgets[0].value];
+        }""")
+        self.assertEqual(result, [["SZImageLoad"] * 3 + ["VHS_LoadVideoPath", "SZImageLoad", "LoadImage"],
+                                  True, False, "/test/x.mov"])
+        self.assertEqual(self.errors, [])
+
     def _watch_tiles(self, pg):
         # Two more snapshots, so one can go while another is pressed; every tile taken out of the strip is counted.
         pg.evaluate("""async () => { const P = window.__panel;

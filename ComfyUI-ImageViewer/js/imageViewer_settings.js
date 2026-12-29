@@ -74,6 +74,8 @@ export const PREF = {
     paintWorkflows: P + "Paint.Workflows",
     ocioConfig:     P + "Comp.OcioConfig",
     compCacheMB:    P + "Comp.CacheMemory",
+    dropImage:      P + "Canvas.DropImage",
+    dropVideo:      P + "Canvas.DropVideo",
     browserStart:   P + "Browser.StartFolder",
     browserFold:    P + "Browser.FoldSequences",
     browserKinds:   P + "Browser.Kinds",
@@ -258,6 +260,17 @@ function defs() {
             type: "number", defaultValue: 2048, attrs: { min: 256, max: 65536, step: 256 }, sortOrder: 849,
             onChange: (v) => setHoldBudgetMB(v),
         },
+        ...[false, true].map(video => ({
+            id: video ? PREF.dropVideo : PREF.dropImage,
+            category: sec("Canvas tools", video ? "DropVideo" : "DropImage"),
+            name: video ? "Video drop node" : "Image drop node",
+            tooltip: "Choose the loader created when dragging from Spaces onto empty canvas. " +
+                "SZ reads local files directly. Native loaders copy media to the input folder.",
+            type: "combo", defaultValue: "SZImageLoad",
+            options: opts([["SZImageLoad", "SZ Image Load"],
+                video ? ["VHS_LoadVideoPath", "VHS Load Video (Path)"] : ["VHS_LoadImagePath", "VHS Load Image (Path)"],
+                video ? ["LoadVideo", "ComfyUI Load Video"] : ["LoadImage", "ComfyUI Load Image"]]),
+        })),
         // ── File browser ──
         {
             id: PREF.browserStart, category: sec("File Browser", "StartFolder"),

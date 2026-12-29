@@ -22,6 +22,7 @@ except ImportError as e:
     ) from e
 from server import PromptServer
 from aiohttp import web
+from . import sz_media
 from .sz_anim import Animation, anim_input
 try:
     from comfy.comfy_types.node_typing import IO
@@ -1554,7 +1555,7 @@ class SZIntToFloat:
 
 
 # ---------------------------------------------------------------------------
-# SZImageLoad  --  load EXR / TIFF / etc. via OpenImageIO
+# SZImageLoad  --  stills, numbered sequences and video
 # ---------------------------------------------------------------------------
 def _sz_resolve_path(image_path):
     """Resolve a user supplied path. Absolute paths are used as-is; relative
@@ -1632,6 +1633,13 @@ def _sz_frame_to_pil(rgb, is_hdr, max_dim):
 class SZImageLoad:
     @classmethod
     def INPUT_TYPES(cls):
+        import nodes
+        vhs = nodes.NODE_CLASS_MAPPINGS.get("VHS_LoadVideoPath")
+        formats = ["Native"]
+        if vhs:
+            presets = vhs.INPUT_TYPES().get("optional", {}).get("format")
+            if presets and isinstance(presets[0], (list, tuple)):
+                formats.extend(presets[0])
         return {
             "required": {
                 "image_path": ("STRING", {"default": ""}),
@@ -1648,11 +1656,22 @@ class SZImageLoad:
                 # it drives the preview video and is passed through on the "fps"
                 # output, but does not change the loaded image/mask.
                 "fps": ("FLOAT", {"default": 24.0, "min": 0.01, "max": 1000.0, "step": 0.01}),
-            }
+                "custom_width": ("INT", {"default": 0, "min": 0, "max": 16384}),
+                "custom_height": ("INT", {"default": 0, "min": 0, "max": 16384}),
+                "force_rate": ("FLOAT", {"default": 0, "min": 0, "max": 240, "step": 0.01}),
+                "frame_load_cap": ("INT", {"default": 0, "min": 0, "max": 1000000}),
+                "skip_first_frames": ("INT", {"default": 0, "min": 0, "max": 1000000}),
+                "select_every_nth": ("INT", {"default": 1, "min": 1, "max": 1000000}),
+                "mask_mode": (["Alpha", "Inverted alpha (VHS)"],),
+                "format": (formats,),
+                "vae": ("VAE",),
+                **({"meta_batch": ("VHS_BatchManager",)} if vhs else {}),
+            },
+            "hidden": {"unique_id": "UNIQUE_ID"},
         }
 
-    RETURN_TYPES = ("IMAGE", "MASK", "INT", "FLOAT")
-    RETURN_NAMES = ("image", "mask", "frame_count", "fps")
+    RETURN_TYPES = ("IMAGE", "MASK", "INT", "FLOAT", "AUDIO", "VHS_VIDEOINFO", "LATENT")
+    RETURN_NAMES = ("image", "mask", "frame_count", "fps", "audio", "video_info", "latent")
     FUNCTION = "load"
     CATEGORY = "Spaces/Tools/Image"
 
@@ -1675,7 +1694,14 @@ class SZImageLoad:
         """Load a single image as (rgb [H,W,3] float32, alpha [H,W] float32)."""
         buf = oiio.ImageBuf(path)
         if buf.has_error:
-            raise RuntimeError(f"OpenImageIO could not read '{path}': {buf.geterror()}")
+            # OIIO wheels ship different optional image plugins across platforms.
+            from PIL import ImageOps
+            try:
+                with Image.open(path) as still:
+                    rgba = np.asarray(ImageOps.exif_transpose(still).convert("RGBA"), dtype=np.float32) / 255
+                return rgba[..., :3], rgba[..., 3]
+            except OSError as exc:
+                raise RuntimeError(f"OpenImageIO could not read '{path}': {buf.geterror()}") from exc
         spec = buf.spec()
         pixels = buf.get_pixels(oiio.FLOAT)  # [H, W, nchannels]
         if pixels is None:
@@ -1709,10 +1735,44 @@ class SZImageLoad:
 
         return np.ascontiguousarray(rgb, dtype=np.float32), np.ascontiguousarray(a, dtype=np.float32)
 
-    def load(self, image_path, load_sequence, frame_start=-1, frame_end=-1, fps=24.0):
-        # `fps` drives the on-node preview video (served over HTTP and rendered in
-        # JS) and is passed straight through on the "fps" output; it deliberately
-        # does not change the loaded image/mask.
+    def load(self, image_path, load_sequence=False, frame_start=-1, frame_end=-1, fps=24.0,
+             custom_width=0, custom_height=0, force_rate=0, frame_load_cap=0,
+             skip_first_frames=0, select_every_nth=1, mask_mode="Alpha", format="Native",
+             vae=None, meta_batch=None, unique_id=None):
+        path = _sz_resolve_path(image_path)
+        audio = None
+        if sz_media.is_video(path):
+            if not os.path.isfile(path):
+                raise FileNotFoundError(path)
+            options = dict(custom_width=custom_width, custom_height=custom_height,
+                           force_rate=force_rate, frame_load_cap=frame_load_cap,
+                           skip_first_frames=skip_first_frames, select_every_nth=select_every_nth)
+            if format != "Native" or meta_batch is not None:
+                import nodes
+                loader = nodes.NODE_CLASS_MAPPINGS.get("VHS_LoadVideoPath")
+                if not loader:
+                    raise RuntimeError("Install VideoHelperSuite or choose Native format.")
+                instance = loader()
+                image, _, audio, info = getattr(instance, instance.FUNCTION)(
+                    video=path, format=format, meta_batch=meta_batch, unique_id=unique_id, **options)
+                mask = image.new_ones(image.shape[:3])
+            else:
+                image, mask, audio, info = sz_media.read_video(path, **options)
+        else:
+            image, mask = self._images(image_path, load_sequence, frame_start, frame_end)
+            count, h, w = image.shape[:3]
+            size = sz_media.dimensions(w, h, custom_width, custom_height)
+            if size != (w, h):
+                image = F.interpolate(image.movedim(-1, 1), size=size[::-1], mode="bilinear",
+                                      align_corners=False).movedim(1, -1)
+                mask = F.interpolate(mask[:, None], size=size[::-1], mode="bilinear", align_corners=False)[:, 0]
+            info = sz_media.video_info(w, h, count, float(fps), size, count, float(fps))
+        if mask_mode == "Inverted alpha (VHS)":
+            mask = 1 - mask
+        latent = {"samples": vae.encode(image)} if vae is not None else None
+        return image, mask, image.shape[0], float(info["loaded_fps"]), audio, info, latent
+
+    def _images(self, image_path, load_sequence, frame_start, frame_end):
         try:
             import OpenImageIO as oiio
         except Exception as e:
@@ -1746,12 +1806,12 @@ class SZImageLoad:
 
         image = torch.from_numpy(np.stack(rgb_list, axis=0))   # [B, H, W, 3]
         mask = torch.from_numpy(np.stack(alpha_list, axis=0))  # [B, H, W]
-        return (image, mask, image.shape[0], float(fps))
+        return image, mask
 
     @classmethod
-    def IS_CHANGED(cls, image_path, load_sequence, frame_start=-1, frame_end=-1, fps=24.0):
-        # fps is preview-only, so it is intentionally excluded from the hash --
-        # changing it must not force the node to re-execute.
+    def IS_CHANGED(cls, image_path, load_sequence, frame_start=-1, frame_end=-1, fps=24.0, **kwargs):
+        if sz_media.is_video(_sz_resolve_path(image_path)):
+            load_sequence = False
         import hashlib
         try:
             files = cls._gather_files(image_path, load_sequence, frame_start, frame_end)
@@ -1771,16 +1831,23 @@ class SZImageLoad:
 # Live on-node preview for SZImageLoad.
 #
 # The browser cannot decode EXR / DPX / TIFF, so the preview is rendered here
-# and served as PNG (single image) or an animated WebP (sequence, played at the
+# and served as PNG (single image) or an animated PNG (sequence, played at the
 # requested fps). js/szImageLoad.js points an <img> on the node at this route
 # and refreshes it whenever the path / sequence / fps / frame range changes.
 # ---------------------------------------------------------------------------
-def _sz_render_preview_bytes(image_path, load_sequence, fps, frame_start, frame_end):
+def _sz_render_preview_bytes(image_path, load_sequence, fps, frame_start, frame_end, options=None):
     """Return (content_type, bytes) for the preview of the given path.
 
     A single frame renders to PNG; a multi-frame sequence renders to an animated
-    WebP whose per-frame duration is 1000/fps ms. Long sequences are subsampled
+    PNG whose per-frame duration is 1000/fps ms. Long sequences are subsampled
     to _SZ_PREVIEW_VIDEO_MAX_FRAMES to keep the preview responsive."""
+    path = _sz_resolve_path(image_path)
+    options = dict(options or {})
+    if sz_media.is_video(path):
+        cap = options.get("frame_load_cap") or _SZ_PREVIEW_VIDEO_MAX_FRAMES
+        options["frame_load_cap"] = min(cap, _SZ_PREVIEW_VIDEO_MAX_FRAMES)
+        frames, info = sz_media.read_video(path, preview=384, **options)
+        return _sz_encode_preview(frames, info["loaded_fps"])
     files = SZImageLoad._gather_files(image_path, load_sequence, frame_start, frame_end)
     if not files:
         raise FileNotFoundError(f"no file found for path '{image_path}'")
@@ -1796,22 +1863,32 @@ def _sz_render_preview_bytes(image_path, load_sequence, fps, frame_start, frame_
                 picked.append(files[i])
         files = picked
 
-    rgbs = [SZImageLoad._load_one(oiio, f)[0] for f in files]
-    is_hdr = any(float(r.max()) > 1.0 for r in rgbs)
-    frames = [_sz_frame_to_pil(r, is_hdr, _SZ_PREVIEW_MAX_DIM) for r in rgbs]
+    # Keep only thumbnails in memory, even for long sequences of full-size EXRs.
+    frames = []
+    for file in files:
+        rgb, _ = SZImageLoad._load_one(oiio, file)
+        frame = _sz_frame_to_pil(rgb, float(rgb.max()) > 1, _SZ_PREVIEW_MAX_DIM)
+        width, height = options.get("custom_width"), options.get("custom_height")
+        if width and height:
+            scale = min(1, _SZ_PREVIEW_MAX_DIM / max(width, height))
+            frame = frame.resize((max(1, round(width * scale)), max(1, round(height * scale))))
+        frames.append(frame)
+    return _sz_encode_preview(frames, fps)
 
+
+def _sz_encode_preview(frames, fps):
     buf = io.BytesIO()
     if len(frames) <= 1:
         frames[0].save(buf, "PNG", compress_level=1)
         return "image/png", buf.getvalue()
 
-    # Animated WebP needs uniform frame sizes; match everything to the first.
+    # Animated PNG needs uniform frame sizes; match everything to the first.
     base = frames[0].size
     frames = [im if im.size == base else im.resize(base) for im in frames]
-    duration = int(1000.0 / max(float(fps), 0.01))
-    frames[0].save(buf, "WEBP", save_all=True, append_images=frames[1:],
-                   duration=duration, loop=0, quality=80, method=4)
-    return "image/webp", buf.getvalue()
+    duration = min(65535, max(1, round(1000.0 / max(float(fps), 0.01))))
+    frames[0].save(buf, "PNG", save_all=True, append_images=frames[1:],
+                   duration=duration, loop=0, compress_level=1)
+    return "image/png", buf.getvalue()
 
 
 try:
@@ -1835,11 +1912,20 @@ try:
 
         frame_start, frame_end = _int("frame_start"), _int("frame_end")
 
+        options = dict(frame_load_cap=max(0, _int("frame_load_cap")),
+                       custom_width=max(0, _int("custom_width")),
+                       custom_height=max(0, _int("custom_height")),
+                       skip_first_frames=max(0, _int("skip_first_frames")),
+                       select_every_nth=max(1, _int("select_every_nth")))
+        try:
+            options["force_rate"] = min(240, max(0, float(q.get("force_rate", 0))))
+        except ValueError:
+            pass
         loop = asyncio.get_event_loop()
         try:
             content_type, data = await loop.run_in_executor(
                 None, _sz_render_preview_bytes,
-                image_path, load_sequence, fps, frame_start, frame_end)
+                image_path, load_sequence, fps, frame_start, frame_end, options)
         except FileNotFoundError as e:
             return web.Response(status=404, text=str(e))
         except Exception as e:

@@ -2,7 +2,7 @@
 //   * Shows a live preview of image_path directly on the node. The browser can't
 //     decode EXR / DPX / TIFF, so the pixels are rendered server-side and served
 //     by the /sztoolset/imageload/preview route as a PNG (single image) or an
-//     animated WebP (sequence, played at the "fps" widget's rate). The preview
+//     animated PNG for video and sequences. The preview
 //     refreshes whenever image_path / load_sequence / fps / frame range changes.
 //   * The "frame_start", "frame_end" and "fps" widgets only apply to sequences,
 //     so they are hidden unless load_sequence is on.
@@ -39,7 +39,11 @@ app.registerExtension({
             const frameStartWidget = findWidget("frame_start");
             const frameEndWidget = findWidget("frame_end");
 
-            // --- preview DOM widget (an <img> that also plays animated WebP) ---
+            const videoControls = ["force_rate", "frame_load_cap", "skip_first_frames", "select_every_nth"];
+            const videoPath = () => /\.(mp4|mov|mkv|webm|m4v|avi|gif|mpeg|mpg|wmv|ogv|flv|mxf|mts|m2ts)$/i
+                .test(String(pathWidget?.value || "").trim().replace(/"$/, ""));
+
+            // --- preview DOM widget (an <img> that also plays animated PNG) ---
             const container = document.createElement("div");
             Object.assign(container.style, {
                 width: "100%", height: "100%", boxSizing: "border-box",
@@ -95,12 +99,16 @@ app.registerExtension({
             const buildUrl = () => {
                 const path = pathWidget?.value ?? "";
                 if (!path) return null;
-                const seq = !!seqWidget?.value;
+                const seq = !videoPath() && !!seqWidget?.value;
                 const params = new URLSearchParams({
                     path,
                     sequence: seq ? "1" : "0",
                     fps: String(fpsWidget?.value ?? 24),
                 });
+                for (const name of ["custom_width", "custom_height", ...(videoPath() ? videoControls : [])]) {
+                    const widget = findWidget(name);
+                    if (widget) params.set(name, String(widget.value));
+                }
                 if (seq) {
                     if (frameStartWidget) params.set("frame_start", String(frameStartWidget.value));
                     if (frameEndWidget) params.set("frame_end", String(frameEndWidget.value));
@@ -133,7 +141,13 @@ app.registerExtension({
             // frame_start / frame_end / fps only apply to sequences, so they are
             // shown only while load_sequence is on.
             const syncSeqWidgets = () => {
-                const on = !!seqWidget?.value;
+                const video = videoPath();
+                const on = !video && !!seqWidget?.value;
+                if (seqWidget) seqWidget.hidden = video;
+                for (const key of [...videoControls, "format"]) {
+                    const w = findWidget(key);
+                    if (w) w.hidden = !video;
+                }
                 for (const w of [frameStartWidget, frameEndWidget, fpsWidget]) {
                     if (w) w.hidden = !on;
                 }
@@ -150,7 +164,8 @@ app.registerExtension({
                     return res;
                 };
             };
-            hook(pathWidget, scheduleUpdate);
+            hook(pathWidget, () => { syncSeqWidgets(); scheduleUpdate(); });
+            for (const key of [...videoControls, "custom_width", "custom_height"]) hook(findWidget(key), scheduleUpdate);
             hook(seqWidget, () => { syncSeqWidgets(); scheduleUpdate(); });
             hook(fpsWidget, scheduleUpdate);
             hook(frameStartWidget, scheduleUpdate);

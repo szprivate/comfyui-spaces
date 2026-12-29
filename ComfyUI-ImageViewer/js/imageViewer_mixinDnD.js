@@ -7,15 +7,8 @@
 //      The viewport also takes the viewer's own drag payload, so a row of the
 //      file browser (or a history thumbnail) dropped on the picture opens there
 //      — those name real files on disk and make ordinary, persisted tabs.
-//   2. History → ComfyUI graph:  drag a history thumbnail onto the node graph to
-//      create a path-based loader that references the ORIGINAL file on disk (no
-//      upload / no duplicate copy):
-//        • image           → VHS "Load Image (Path)"  (VHS_LoadImagePath),  `image`
-//        • image sequence  → VHS "Load Images (Path)" (VHS_LoadImagesPath), `directory`
-//        • video           → VHS "Load Video (Path)"  (VHS_LoadVideoPath),  `video`
-//      Items with no on-disk path (dropped-from-Explorer blobs, or filename-only
-//      frames), or when VHS isn't installed, fall back to a native upload loader:
-//      image → LoadImage, video → LoadVideo (both copy the file into /input).
+//   2. History → graph: use the configured image or video loader. SZ reads
+//      local paths directly and can also read files uploaded to ComfyUI input.
 //      Dropping ONTO an existing loader node (VHS or native Load Image/Video)
 //      replaces that node's media in place instead of adding a new node — the
 //      node's wiring and position are kept, only the referenced file changes.
@@ -30,6 +23,7 @@
 //      ComfyUI's input/output/temp, in output/extracted_frames otherwise — and
 //      that file is what the loader points at. Either way the drop lands as a single-image loader
 //      through the same route as 2, replacement onto an existing node included.
+import { pref, PREF } from "./imageViewer_settings.js";
 import { api } from "../../scripts/api.js";
 import { app } from "../../scripts/app.js";
 import { canvasContext, notice } from "./imageViewer_exportUI.js";
@@ -40,7 +34,7 @@ import { AUDIO_RE, isAudioFrame } from "./imageViewer_audio.js";
 const say = (text) => notice("error", "ComfyUI Image Viewer", String(text).replace(/^ComfyUI Image Viewer \u2013 /, ""));
 
 const _IMG_RE = /\.(png|jpe?g|webp|gif|bmp|avif|tiff?|svg|ico)$/i;
-const _VID_RE = /\.(mp4|m4v|mov|webm|mkv|ogv|avi)$/i;
+const _VID_RE = /\.(mp4|m4v|mov|webm|mkv|ogv|avi|mpe?g|wmv|flv|mxf|mts|m2ts)$/i;
 const _MODEL_RE = /\.(glb|gltf|fbx|obj|stl|ply|usda|usdc|usdz|usd|abc|spz|splat|ksplat|sog)$/i;
 
 // How far each node of a multi-item drop is stepped from the last, so a
@@ -783,35 +777,27 @@ export const DnDMixin = {
     async _createLoaderForPayload(payload, e, offset) {
         const isVideo = payload.kind === "video";
 
-        // Image sequence → a directory-based loader that reads the whole
-        // sequence. VHS "Load Images (Path)" takes an arbitrary directory.
-        if (payload.isSequence && payload.seqDir) {
-            if (this._nodeTypeAvailable("VHS_LoadImagesPath")) {
-                this._createPathLoaderNode("VHS_LoadImagesPath", "directory", payload.seqDir, e, offset);
-                return;
+        const selected = pref(isVideo ? PREF.dropVideo : PREF.dropImage);
+        const native = isVideo ? "LoadVideo" : "LoadImage";
+        const vhs = isVideo ? "VHS_LoadVideoPath" : "VHS_LoadImagePath";
+        const path = this._absPathForPayload(payload);
+        const sequence = !isVideo && !!payload.isSequence;
+        if (selected !== native) {
+            const hasSZ = this._nodeTypeAvailable("SZImageLoad");
+            if (selected === vhs || !hasSZ) {
+                if (sequence && payload.seqDir && this._nodeTypeAvailable("VHS_LoadImagesPath")) {
+                    return this._createPathLoaderNode("VHS_LoadImagesPath", "directory", payload.seqDir, e, offset);
+                }
+                if (path && this._nodeTypeAvailable(vhs)) {
+                    return this._createPathLoaderNode(vhs, isVideo ? "video" : "image", path, e, offset);
+                }
             }
-            // ComfyUI core has no arbitrary-path folder loader (the native
-            // LoadImageDataSetFromFolder only accepts input-dir subfolders),
-            // so without VHS fall through to a single-image loader below.
-        }
-
-        const absPath = this._absPathForPayload(payload);
-
-        // Preferred path: a VHS "(Path)" loader that references the ORIGINAL
-        // file on disk — no upload, no duplicate copy in /input.
-        if (absPath) {
-            const type   = isVideo ? "VHS_LoadVideoPath" : "VHS_LoadImagePath";
-            const widget = isVideo ? "video" : "image";
-            if (this._nodeTypeAvailable(type)) {
-                this._createPathLoaderNode(type, widget, absPath, e, offset);
-                return;
+            if (hasSZ) {
+                const file = path || (await this._uploadPayloadToInput(payload, isVideo))?.path;
+                if (!file) throw new Error("Could not copy the media to ComfyUI input.");
+                return this._createPathLoaderNode("SZImageLoad", "image_path", file, e, offset, sequence);
             }
-            // VHS not installed → fall through to the native upload loader.
         }
-
-        // Fallback: upload a copy to /input and use a native loader that reads
-        // from there — image → LoadImage, video → LoadVideo (both accept
-        // uploads). Also covers dropped-from-Explorer blobs that have no path.
         await this._dropViaUpload(payload, e, isVideo, offset);
     },
 
@@ -853,7 +839,7 @@ export const DnDMixin = {
         return !!(LG && LG.registered_node_types && LG.registered_node_types[type]);
     },
 
-    _createPathLoaderNode(type, widgetName, absPath, e, offset) {
+    _createPathLoaderNode(type, widgetName, absPath, e, offset, sequence = false) {
         const LG = window.LiteGraph;
         if (!LG || !LG.createNode) { console.warn("[ImageViewer] LiteGraph unavailable"); return; }
         const node = LG.createNode(type);
@@ -867,7 +853,8 @@ export const DnDMixin = {
             node.widgets.find((x) => x.name === widgetName) ||
             node.widgets.find((x) => x.name === "video" || x.name === "image" || x.name === "directory")
         );
-        if (w) this._setWidget(w, absPath);                          // OS abs path (VHS validates it server-side)
+        if (sequence) this._setSequenceMode(node, true);
+        if (w) this._setWidget(w, absPath);
         this._afterNodeMediaChange(node);
     },
 
@@ -899,9 +886,9 @@ export const DnDMixin = {
             return await this._uploadFileToInput(new File([blob], fname, { type: blob.type || "audio/wav" }));
         }
         if (isVideo) {
-            if (!/\.(mp4|m4v|mov|webm|mkv|avi|ogv)$/i.test(fname)) fname += ".mp4";
+            if (!_VID_RE.test(fname) && !/\.gif$/i.test(fname)) fname += ".mp4";
         } else {
-            if (!/\.(png|jpe?g|webp|gif|bmp)$/i.test(fname)) fname += ".png";
+            if (!/\.(png|jpe?g|webp|gif|bmp|exr|dpx|tiff?|hdr|avif|tga)$/i.test(fname)) fname += ".png";
         }
         const file = new File([blob], fname, { type: blob.type || (isVideo ? "video/mp4" : "image/png") });
         return await this._uploadFileToInput(file);
@@ -982,12 +969,19 @@ export const DnDMixin = {
     _loaderWidgetFor(node, kind, payload) {
         const ws = (node && node.widgets) || [];
         const byName = (n) => ws.find((w) => w && w.name === n);
+        if (node?.type === "SZImageLoad") return byName("image_path");
         if (kind === "video") return byName("video") || byName("file") || null;
         if (payload && payload.isSequence && payload.seqDir) {
             const d = byName("directory");
             if (d) return d;
         }
         return byName("image") || byName("directory") || null;
+    },
+
+    _setSequenceMode(node, enabled) {
+        if (node.type !== "SZImageLoad") return;
+        const widget = node.widgets?.find(w => w.name === "load_sequence");
+        if (widget) this._setWidget(widget, enabled);
     },
 
     // Point an existing loader node's widget at the dragged media. Path-style
@@ -1008,6 +1002,7 @@ export const DnDMixin = {
         // Path-style loader with a real on-disk path → reference the original file.
         const absPath = this._absPathForPayload(payload);
         if (!isCombo && absPath) {
+            this._setSequenceMode(node, !isVideo && !!payload.isSequence);
             this._setWidget(widget, absPath);
             this._afterNodeMediaChange(node);
             return true;
@@ -1021,6 +1016,7 @@ export const DnDMixin = {
             !widget.options.values.includes(uploaded.path)) {
             widget.options.values.push(uploaded.path);
         }
+        this._setSequenceMode(node, false);
         this._setWidget(widget, uploaded.path);
         this._afterNodeMediaChange(node);
         return true;
