@@ -2,7 +2,7 @@
 
 [All spaces](../index.md)
 
-Inspect a render without changing its pixels. Click **Spaces** and choose **Open Viewer…** in the lower bar.
+Inspect a render without changing its pixels. Choose **Spaces → Viewer** in the lower bar.
 
 ![The Viewer with the History panel](../images/viewer.jpg)
 

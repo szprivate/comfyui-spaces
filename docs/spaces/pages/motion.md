@@ -2,7 +2,7 @@
 
 [All spaces](../index.md)
 
-Animate text, shapes and media. Choose **Motion** in the lower bar to open a scene, or double-click a `.mgscene.json` file.
+Animate text, shapes and media. Choose **Spaces → Motion** in the lower bar to open a scene, or double-click a `.mgscene.json` file.
 
 ## Panels and tools
 

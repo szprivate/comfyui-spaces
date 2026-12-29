@@ -23,7 +23,7 @@ Panels and the picture share the viewer's area, split side by side and one above
 - **The main view is a panel too.** Its title bar names the tab it shows; the switch button at its left picks another open tab, or trades places with a panel. Drag the bar to put the picture beside a panel, above or below it, or along an edge of the whole area; drop it on the middle of a panel to swap the two. The button at its right fills the viewer with it. Each space keeps where its main view is.
 - The **layout** menu saves the current arrangement, every space's, under a name and can set it as default.
 
-Click a space button in the lower bar to open a new tab. Use **Window** to show or hide panels. **File → Open recent…** lists documents for the current space, History snapshots in Viewer and jobs in Farm. Choosing a job takes you to its queue entry without resubmitting it.
+Open **Spaces** in the lower bar and choose a name to create a new tab. The button shows the current space’s icon. A coloured line marks each space with an open tab. Use **Window** to show or hide panels. **File → Open recent…** lists documents for the current space, History snapshots in Viewer and jobs in Farm. Choosing a job takes you to its queue entry without resubmitting it.
 
 ## File browser
 

@@ -2,7 +2,7 @@
 
 [All spaces](../index.md)
 
-Combine images and effects in a node graph. Open **Comp** in the lower bar. Each `.comp.json` has its own graph, separate from the ComfyUI workflow.
+Combine images and effects in a node graph. Open **Spaces → Comp** in the lower bar. Each `.comp.json` has its own graph, separate from the ComfyUI workflow.
 
 ![A comp with a lens flare node selected, its parameters on the right and the node graph below](../images/comp.jpg)
 

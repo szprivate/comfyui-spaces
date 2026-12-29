@@ -154,26 +154,83 @@ export const BarGroupsMixin = {
         return true;
     },
 
-    /** Make the group buttons (once), in front of what stands at the right. */
+    /** One launcher for all spaces. Keep the popover outside the zoomed
+     * transport so the menu is readable at any viewer width. */
     _barGroupsBuild() {
-        const bar = this.container && this.container.querySelector(".transport");
-        if (!bar) return;
-        if (this._barGroups && this._barGroups.every((g) => g.button.isConnected)) return;
+        const bar = this.container?.querySelector(".transport");
+        if (!bar || this._spaceTrigger?.parentElement === bar) return;
         const doc = bar.ownerDocument;
-        bar.querySelectorAll(":scope > .bar-group, :scope > .bar-spacer").forEach((n) => n.remove());
+        this._spacePicker?.remove();
+        const trigger = this._spaceTrigger = doc.createElement("button");
+        trigger.className = "space-trigger";
+        trigger.type = "button";
+        trigger.title = "Open a space in a new tab";
+        trigger.setAttribute("aria-haspopup", "menu");
+        trigger.setAttribute("aria-expanded", "false");
+        trigger.innerHTML = '<span class="space-current"></span>Spaces<span aria-hidden="true">▴</span>';
+        bar.append(trigger);
+
+        const menu = this._spacePicker = doc.createElement("div");
+        menu.className = "space-picker";
+        menu.popover = "auto";
+        menu.setAttribute("role", "menu");
+        menu.setAttribute("aria-label", "Open a space in a new tab");
+        trigger.popoverTargetElement = menu;
+        this.container.append(menu);
         this._barGroups = GROUPS.map((group) => {
             const b = doc.createElement("button");
-            b.className = "sprite-icon bar-group";
+            b.type = "button";
+            b.className = "bar-group";
             b.id = "bar-group-" + group.id;
+            b.setAttribute("role", "menuitem");
+            b.tabIndex = -1;
+            b.autofocus = group === GROUPS[0];
             const kind = group.id === "comfy" ? "viewer" : group.id === "timeline" ? "edit" : group.id;
-            b.title = (kind === "viewer" ? "Viewer" : kind === "edit" ? "Edit" : group.title) + " — new tab";
+            const title = kind === "edit" ? "Edit" : group.title;
+            b.title = title + " — new tab";
             b.innerHTML = ICONS[group.icon];
-            const space = ICON_SPACE[group.icon];
-            b.dataset.space = space;
-            b.style.setProperty("--space-color", spaceColor(space));
-            b.addEventListener("click", () => this.newSpaceTab(kind));
-            bar.append(b);
+            b.append(title);
+            b.dataset.space = kind;
+            b.style.setProperty("--space-color", spaceColor(ICON_SPACE[group.icon]));
+            b.addEventListener("click", () => {
+                menu.hidePopover();
+                this.newSpaceTab(kind);
+            });
+            menu.append(b);
             return { group, button: b };
+        });
+        menu.addEventListener("beforetoggle", e => {
+            const opening = e.newState === "open";
+            trigger.setAttribute("aria-expanded", String(opening));
+            if (!opening) return;
+            const rect = trigger.getBoundingClientRect();
+            const view = bar.ownerDocument.defaultView;
+            const above = rect.top >= view.innerHeight - rect.bottom;
+            menu.style.left = Math.max(8, Math.min(rect.left, view.innerWidth - 208)) + "px";
+            menu.style.bottom = above ? (view.innerHeight - rect.top + 6) + "px" : "auto";
+            menu.style.top = above ? "auto" : (rect.bottom + 6) + "px";
+            menu.style.maxHeight = (above ? rect.top : view.innerHeight - rect.bottom) - 14 + "px";
+        });
+        const items = this._barGroups.map(g => g.button);
+        trigger.addEventListener("keydown", e => {
+            if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            menu.showPopover();
+            items[e.key === "ArrowDown" ? 0 : items.length - 1].focus();
+        });
+        menu.addEventListener("keydown", e => {
+            e.stopPropagation();
+            const i = items.indexOf(e.target);
+            const next = { ArrowDown: (i + 1) % items.length, ArrowUp: (i + items.length - 1) % items.length,
+                Home: 0, End: items.length - 1 }[e.key];
+            if (next !== undefined) {
+                e.preventDefault();
+                items[next].focus();
+            } else if (e.key === "Escape" || e.key === "Tab") {
+                menu.hidePopover();
+                trigger.focus();
+            }
         });
         const spacer = doc.createElement("div");
         spacer.className = "bar-spacer";
@@ -357,11 +414,18 @@ export const BarGroupsMixin = {
     /** Light each group whose panel is up. Called whenever the dock layout is applied. */
     barGroupsSync() {
         if (!this._barGroups || !this.isPanelDocked) return;
-        // The spaces that have a tab open: only their buttons carry the underline.
-        const open = new Set((this.tabOrder || []).map((k) => this._tabSpaceKind ? this._tabSpaceKind(k) : ""));
-        for (const { button } of this._barGroups) {
-            if (button.dataset.space) button.classList.toggle("has-tab", open.has(button.dataset.space));
-            button.classList.toggle("active", (button.dataset.space || "viewer") === (this._tabSpaceKind(this.activeTab) || "viewer"));
+        const open = new Set((this.tabOrder || []).map(k => this._tabSpaceKind(k)));
+        const active = this._tabSpaceKind(this.activeTab) || "viewer";
+        const trigger = this._spaceTrigger;
+        for (const { button, group } of this._barGroups) {
+            const kind = button.dataset.space;
+            button.classList.toggle("has-tab", open.has(kind));
+            button.classList.toggle("active", kind === active);
+            if (kind === active && trigger.dataset.space !== kind) {
+                trigger.dataset.space = kind;
+                trigger.style.setProperty("--space-color", spaceColor(ICON_SPACE[group.icon]));
+                trigger.firstElementChild.innerHTML = ICONS[group.icon];
+            }
         }
         this._syncSpaceMenus();
     },

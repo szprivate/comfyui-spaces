@@ -4,7 +4,7 @@
 
 ## Opening
 
-- Click **Comp** in the lower bar for a new comp. With a shot context on the canvas, the new file goes in that shot’s `comps` folder.
+- Click **Spaces → Comp** in the lower bar for a new comp. With a shot context on the canvas, the new file goes in that shot’s `comps` folder.
 - Double-click a `*.comp.json` in the file browser.
 - The **File** menu holds New comp, Open, Open recent, Save, Save as…, rendering, farm submission, script export and Relink / Localise footage. The comp's name is the viewer tab's, with a `*` after it while there are changes not saved. On the right, together, is everything that only changes how the picture is *looked at* — proxy, GPU, the channel menu, exposure, the OCIO display, Views and the Viewer tools — and none of it is part of the comp or the render.
 - Unsaved changes are kept aside every 30 seconds. If the viewer closes before you save (a crash, a closed tab), opening the comp again offers them back.

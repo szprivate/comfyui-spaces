@@ -4,7 +4,7 @@
 
 ## Opening
 
-- Click **Paint** in the lower bar for a new white 1920 × 1080 canvas. Choose **File → Open recent…** to reopen a picture.
+- Click **Spaces → Paint** in the lower bar for a new white 1920 × 1080 canvas. Choose **File → Open recent…** to reopen a picture.
 - Right-click a History thumbnail ▸ **Edit in Paint**, or open an `.ora` / `.psd` from the file browser.
 
 Panels (Paint tabs only): **Layers**, **History**, and **Properties**, **Tool options**, **Effects** and **Generate** as tabs sharing one slot.

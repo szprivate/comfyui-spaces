@@ -165,7 +165,12 @@ export const CodePanelMixin = {
     _codeMarkUnseen() {
         const st = this._codeState();
         const btn = this.shadowRoot && this.shadowRoot.getElementById("bar-group-comfy");
-        if (btn) { btn.classList.toggle("has-code", st.unseen > 0); btn.title = st.unseen > 0 ? `${st.unseen} new code snippet(s) from the agent (ComfyUI > Agent code)` : btn.title; }
+        btn?.classList.toggle("has-code", st.unseen > 0);
+        const trigger = this._spaceTrigger;
+        if (trigger) {
+            trigger.classList.toggle("has-code", st.unseen > 0);
+            trigger.title = st.unseen > 0 ? `${st.unseen} new code snippet(s) in Window → Agent code` : "Open a space in a new tab";
+        }
     },
 
     _codeRenderAll() {

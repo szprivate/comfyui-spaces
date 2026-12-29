@@ -1,6 +1,6 @@
 # Tour the spaces
 
-Click **Spaces** on the ComfyUI action bar. Choose a space in the lower bar to open its tools. Tabs across the top hold your open documents. Switch tabs to return to a cut, canvas or scene.
+Click **Spaces** on the ComfyUI action bar. Open the **Spaces** menu in the lower bar and choose a space to open its tools. Tabs across the top hold your open documents. Switch tabs to return to a cut, canvas or scene.
 
 ![Viewer with History on the left and files on the right](images/viewer.jpg)
 

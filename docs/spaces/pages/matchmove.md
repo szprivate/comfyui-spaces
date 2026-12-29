@@ -2,7 +2,7 @@
 
 [All spaces](../index.md)
 
-Recover a camera move from footage so a 3D object appears fixed in the shot. Choose **Matchmove** in the lower bar. The solve lives alongside your 3D scene.
+Recover a camera move from footage so a 3D object appears fixed in the shot. Choose **Spaces → Matchmove** in the lower bar. The solve lives alongside your 3D scene.
 
 ## Panels and tools
 

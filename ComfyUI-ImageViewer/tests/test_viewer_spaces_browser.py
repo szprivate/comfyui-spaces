@@ -228,12 +228,38 @@ class ViewerSpacesTests(unittest.TestCase):
         self.assertEqual(self.shownRails(pg)["left"], ["history"])
         self.assertEqual(self.errors, [])
 
+    def test_spaces_picker_fits_laptop_and_supports_keyboard(self):
+        pg = self.page()
+        pg.evaluate("""() => {
+            Object.assign(__panel.style, {left:'0', top:'0', width:'100vw', height:'100vh'});
+            __panel._keyBarContext = () => 'previz';
+            __panel.keyBarSync();
+        }""")
+        for width in (1440, 1366, 1280):
+            pg.set_viewport_size({"width": width, "height": 800})
+            self.assertLess(pg.locator(".transport:visible").bounding_box()["height"], 50, width)
+        trigger = pg.locator(".space-trigger:visible")
+        trigger.press("ArrowDown")
+        picker = pg.locator(".space-picker:visible")
+        self.assertEqual(picker.locator("button").all_text_contents(),
+                         ["Viewer", "3D", "Matchmove", "Motion", "Comp", "Paint", "Edit", "Farm"])
+        self.assertLess(picker.bounding_box()["y"], trigger.bounding_box()["y"])
+        pg.keyboard.press("End")
+        self.assertTrue(picker.locator("#bar-group-farm").evaluate("b => b.matches(':focus')"))
+        pg.keyboard.press("Escape")
+        self.assertFalse(picker.is_visible())
+        trigger.click()
+        pg.mouse.click(15, 15)
+        self.assertFalse(picker.is_visible())
+        self.assertEqual(self.errors, [])
+
     def test_space_launchers_and_menus(self):
         pg = self.page()
         pg.evaluate("() => __send('a', 'agentY')")
         for button, kind in (("comfy", "viewer"), ("motion", "motion"), ("timeline", "edit"), ("farm", "farm")):
             for _ in range(2):
                 count = pg.evaluate("() => __panel.tabOrder.length")
+                pg.locator(".space-trigger:visible").click()
                 pg.locator("#bar-group-" + button + ":visible").click()
                 self.assertEqual(pg.evaluate("() => __panel.tabOrder.length"), count + 1)
                 self.assertEqual(pg.evaluate("() => __panel._tabSpaceKind(__panel.activeTab)"), kind)

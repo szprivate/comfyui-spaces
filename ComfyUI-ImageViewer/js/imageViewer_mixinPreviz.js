@@ -1060,6 +1060,7 @@ export const PrevizMixin = {
         const keys = this.previzEnsureKeyBar();
         if (!keys) return;
         const ctx = this._keyBarContext();
+        keys.bar.parentElement.classList.toggle("keying", !!ctx);
         keys.bar.style.display = ctx ? "flex" : "none";
         // The node's key ticks come and go with the bar.
         this.paramAnimRenderTicks?.();

@@ -5,7 +5,7 @@
 ## Opening
 
 - Formats: GLB, glTF, FBX, OBJ, STL, PLY, USD (`.usd/.usda/.usdc/.usdz`), Alembic (evaluated per frame) and Gaussian splats (`.spz`, `.splat`, `.ksplat`, `.sog`, splat `.ply`).
-- Connect a `MESH` or 3D file to **Send To Image Viewer**, open a model from the file browser or History, or click **3D** in the lower bar for a new scene.
+- Connect a `MESH` or 3D file to **Send To Image Viewer**, open a model from the file browser or History, or click **Spaces → 3D** in the lower bar for a new scene.
 - On an **Image Viewer 3D Scene** node, press **Open in Spaces**.
 - **File ▸ Import…** adds models to the scene. An FBX in centimetres comes in scaled to metres (scale 0.01 in the Channel Box; set it back to 1 to undo).
 
