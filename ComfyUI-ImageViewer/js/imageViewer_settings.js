@@ -1,4 +1,4 @@
-// imageViewer_settings.js    Settings → Spaces
+// imageViewer_settings.js    Settings → Spaces Workspace
 //
 // The viewer's defaults as ComfyUI settings, so they live with the user's other
 // settings (on the server, per user) rather than in one browser's storage.
@@ -28,7 +28,7 @@ import { THEME, THEME_SCOPE_ID, THEME_PRESET_ID, PRESETS, COMFY, COMFY_NAME, mat
          readComfyColours } from "./imageViewer_theme.js";
 
 const P = "ImageViewer.";
-const CAT = "Spaces";
+const CAT = "Spaces Workspace";
 
 // These belong to ComfyUI's user store only. Register them separately so
 // Viewer profile synchronization never writes canvas preferences.
@@ -546,7 +546,7 @@ export function renderViewerSettingsPage(store) {
     });
 }
 
-/** The `settings` array for registerExtension: ONE entry ComfyUI shows (the page),
+/** The `settings` array for registerExtension: two visible pages,
  *  every setting it draws registered as hidden, so they keep their ids, defaults,
  *  onChange and the per-user file exactly as before. */
 export function viewerSettings(getPanel) {
@@ -555,8 +555,8 @@ export function viewerSettings(getPanel) {
     list.unshift({
         // ComfyUI's own search goes by name: every row's name is in it, so a search there
         // still finds the viewer (the page then narrows to it). The label itself is not shown.
-        id: PREF.page, category: [CAT, "Preferences", "Page"],
-        name: "Spaces • Agent, models, keys, MCP, canvas tools, viewer • " + defs().concat(canvasSettings).filter((d) => d.type !== "hidden").map((d) => d.name).join(" · "),
+        id: PREF.page, category: [CAT, "", "Page"],
+        name: "Spaces Workspace • canvas tools, viewer • " + defs().concat(canvasSettings).filter((d) => d.type !== "hidden").map((d) => d.name).join(" · "),
         type: () => spacesSettings(renderViewerSettingsPage()), defaultValue: "", sortOrder: 2000,
     });
     for (const d of list) {
@@ -570,6 +570,11 @@ export function viewerSettings(getPanel) {
             keepForUser(d.id, value);
         };
     }
+    list.push({
+        id: "Spaces.Agent.Page", category: ["Spaces Agent", "", "Page"],
+        name: "Spaces Agent • models, API keys, authentication, MCP, costs, connections, memory",
+        type: () => spacesSettings(), defaultValue: "", sortOrder: 2000,
+    });
     return list.concat(canvasSettings.map((d) => ({ ...d, type: "hidden" })));
 }
 // Defaults are known before registration too (pref() falls back to them).
@@ -691,7 +696,7 @@ export const PrefsMixin = {
         if (sel) sel.value = this.loopMode;
     },
 
-    /** A setting changed in Settings → Spaces while the panel is up. */
+    /** A setting changed in Settings → Spaces Workspace while the panel is up. */
     applyViewerPref(id, value) {
         if (!this.container) return;              // still starting; it reads them itself
         if (THEME_IDS.has(id)) {

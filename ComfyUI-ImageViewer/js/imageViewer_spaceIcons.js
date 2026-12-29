@@ -10,8 +10,7 @@
 const RING = '<circle cx="12" cy="12" r="10"/>';
 
 export const SPACE_ICON_SHAPES = {
-    // A picture: a mountain line (no sun - with one, it read as a face at 16 px).
-    viewer: RING + '<path d="m6 15 3.5-4.5 3 3.5 2-2 3.5 3"/>',
+    viewer: RING + '<path d="M5 12q7-10 14 0-7 10-14 0Z" stroke-width="1.6"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/>',
     // Clips on two tracks with the playhead through them.
     edit: RING + '<path d="M12 6v12"/><path d="M6 10h3"/><path d="M15 10h3"/><path d="M6 14h3"/><path d="M15 14h1.5"/>',
     // A brush stroke.

@@ -16,7 +16,7 @@ Or double-click **install.bat** in the clone. This installs the complete suite,
 including the local Agent and its machine learning dependencies. If uv is missing,
 setup uses pip to install it in `.spaces-tools` inside the clone. uv can download
 Python 3.12 for the Agent. Keep the console open until setup finishes.
-Restart ComfyUI, reload the browser and open **Settings → Spaces**.
+Restart ComfyUI, reload the browser and open **Settings → Spaces Workspace** or **Settings → Spaces Agent**.
 
 The batch file looks for ComfyUI’s `.venv`, `venv`, the Windows portable
 `python_embeded` folder, then an active virtual environment or Conda environment.
@@ -50,7 +50,7 @@ packages. For a custom layout, give the script the path to ComfyUI’s Python.
 COMFYUI_PYTHON="/path/to/your/env/bin/python" ./comfyui-spaces/install.sh
 ```
 
-Restart ComfyUI, reload the browser and open **Settings → Spaces**.
+Restart ComfyUI, reload the browser and open **Settings → Spaces Workspace** or **Settings → Spaces Agent**.
 To update, stop ComfyUI and the Agent. Inside the clone, run
 `git pull --ff-only` followed by `./install.sh`. For a smaller install
 without a local Agent, use the Python commands below.
@@ -68,7 +68,7 @@ to skip a menu. Rerun the launcher to add more tools or keys later.
   This local copy takes precedence over the shared `mcp.json`. Existing servers
   keep their configuration. Review the separate prompt before running setup
   recipes that download software or change application preferences.
-  Finish OAuth and any pending setup in **Settings → Spaces → Agent → MCP servers**.
+  Finish OAuth and any pending setup in **Settings → Spaces Agent → MCP servers**.
 
 For unattended installs, use `python install.py install --agent --non-interactive`
 with ComfyUI’s Python. Piped input, checks and `python install.py update` skip
@@ -120,7 +120,7 @@ It preserves custom host paths, ports and credentials. An existing AGENTY_ROOT
 environment variable takes precedence. Run `python install.py check --agent`
 to check required packages. Start the host with `bash agentY/run_agent.sh`
 or `.\agentY\run_agent.ps1`. Configure models and credentials under
-**Settings → Spaces → Agent**.
+**Settings → Spaces Agent**.
 
 ## Update or recover
 

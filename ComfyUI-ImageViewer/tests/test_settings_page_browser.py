@@ -28,6 +28,8 @@ OPEN = """async (adv) => {
     box.innerHTML = '<div style="display:flex"><div class="host-label"></div><div style="max-width:50%"><div class="host-control"></div></div></div>';
     box.querySelector('.host-label').textContent = entry.name;
     box.querySelector('.host-control').append(entry.type());
+    window.__openAgent = () => box.querySelector('.host-control').replaceChildren(
+        list.find(d => d.id === 'Spaces.Agent.Page').type());
     document.body.append(box);
     return { shown: list.filter((d) => d.type !== 'hidden').map((d) => d.id),
              hidden: list.filter((d) => d.type === 'hidden').map((d) => d.id) };
@@ -69,18 +71,19 @@ class SettingsPageBrowserTests(_Base):
         pg.fill(".__ivs .ivs-find", "cut-links")
         pg.click("[data-id='sztoolset.CanvasTools.cut'] input")
         self.assertIs(pg.evaluate("() => __vals['sztoolset.CanvasTools.cut']"), False)
-        button = pg.locator(".spaces-nav button", has_text="Agent")
-        button.click()
+        pg.evaluate("window.__openAgent()")
         pg.get_by_role("button", name="Retry", exact=True).click()
         pg.wait_for_selector(".ays-offline")
+        self.assertTrue(pg.locator(".ays-card > .sp-search:first-child").is_visible())
+        self.assertEqual(pg.locator('.ays-grouphead[aria-expanded=true]').count(), 0)
         pg.fill(".sp-search", "Updates")
         pg.locator(".ays-group").filter(has_text="auto_update").last.locator("input[type=checkbox]").first.uncheck()
         pg.fill(".sp-search", "absentkeyword")
         pg.get_by_text("No matching settings.", exact=True).wait_for()
-        pg.locator(".spaces-nav button", has_text="Workspace").click()
-        self.assertEqual(pg.input_value(".__ivs .ivs-find"), "cut-links")
-        button.click()
-        self.assertEqual(pg.input_value(".sp-search"), "absentkeyword")
+        pg.fill(".sp-search", "API keys")
+        pg.get_by_text("Authentication (.env)", exact=False).first.wait_for()
+        pg.fill(".sp-search", "")
+        self.assertEqual(pg.locator('.ays-grouphead[aria-expanded=true]').count(), 0)
         self.assertEqual(reads, ["GET", "GET"])
         pg.click(".ays-foot button.primary")
         pg.wait_for_function("() => !document.querySelector('.ays-foot button.primary').disabled")
@@ -95,8 +98,8 @@ class SettingsPageBrowserTests(_Base):
         self.assertFalse(pg.locator(".__ivs .host-label").is_visible())
         self.assertGreater(pg.locator(".__ivs .spaces-settings").bounding_box()["width"],
                            pg.locator(".__ivs").bounding_box()["width"] * .9)
-        # ComfyUI shows ONE entry, the page; every setting is still registered, hidden.
-        self.assertEqual(reg["shown"], ["ImageViewer.Settings.Page"])
+        self.assertEqual(pg.evaluate(ROWS), [])
+        self.assertEqual(reg["shown"], ["ImageViewer.Settings.Page", "Spaces.Agent.Page"])
         self.assertIn("ImageViewer.Playback.FPS", reg["hidden"])
         # With advanced on and every section open, every setting that was shown before is on the page.
         pg.evaluate("() => document.querySelectorAll('.__ivs .ivs-group.ivs-closed > .ivs-head').forEach((h) => h.click())")

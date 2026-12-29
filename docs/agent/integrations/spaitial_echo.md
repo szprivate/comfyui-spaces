@@ -7,7 +7,7 @@ panorama** or a **text prompt**, with a mesh export if you want one.
 ## Set it up
 
 1. Make an API key at [developers.spaitial.ai](https://developers.spaitial.ai) (it starts `spt_live_`).
-2. Settings → Spaces → Agent → Authentication → **SpAItial Echo**, paste it (or `SPAITIAL_API_KEY=` in `.env`).
+2. Settings → Spaces Agent → Authentication → **SpAItial Echo**, paste it (or `SPAITIAL_API_KEY=` in `.env`).
 3. Buy credits there. 1 credit = US$ 0.01.
 
 ## Use it

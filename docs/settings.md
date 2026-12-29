@@ -1,10 +1,10 @@
 # Settings reference
 
-Open **ComfyUI Settings → Spaces**. **Workspace & tools** applies changes immediately. **Agent** keeps edits in the form until you select **Save Agent settings**. You can switch sections without losing pending Agent edits.
+Open ComfyUI Settings and choose **Spaces Workspace** or **Spaces Agent**. Both pages open with every section collapsed. Use **Find settings** at the top to open matching sections. Clear the search to return to the sections you opened.
 
-## Workspace & tools
+## Spaces Workspace
 
-Search by name, or expand a group. **Show advanced settings** reveals less common options. A dot marks a changed preference. Use the reset arrow beside it to restore that preference’s default.
+Changes apply immediately. **Show advanced settings** reveals less common options. A dot marks a changed preference. Use the reset arrow beside it to restore that preference’s default.
 
 | Group | What to change |
 | --- | --- |
@@ -20,18 +20,18 @@ Search by name, or expand a group. **Show advanced settings** reveals less commo
 | Comp | Select an OCIO configuration and adjust the memory cache. This is separate from the individual [SZ Color Transform](tools.md) node. |
 | Experimental | Review the cost warning before enabling experimental Atlas camera movement. |
 
-## Agent
+## Spaces Agent
 
-Select **Agent** to load the host’s configuration. Check the displayed host and path before editing. The application search uses group titles and labels. Enable advanced settings to include memory, files and logs.
+Select **Save Agent settings** before switching pages or closing Settings. Check the displayed host and path before editing. The application search uses group titles and labels. Enable advanced settings to include memory, files and logs.
 
 | Task | Where to look |
 | --- | --- |
 | Check a previous conversation, project memory or spend | **Viewers**. Save pending changes before opening a separate viewer. |
 | Add a provider | **Authentication**. Existing credentials appear masked. Keep keys out of workflow files and Git. |
-| Choose a model by role | **Application settings → Models**. Check image support before sending a picture. [Model selection](agent/workflows.md#choosing-models) |
+| Choose a model by role | **Models**. Check image support before sending a picture. [Model selection](agent/workflows.md#choosing-models) |
 | Keep work local or use cloud execution | [Execution modes](agent/execution_modes.md). Partner API nodes still contact providers in local mode. |
 | Review generated outputs | [Quality checks](agent/workflows.md#checking-outputs-qa) |
-| Set model prices or connect external tools | **Costs & MCP servers**. [MCP directions](mcp.md) |
+| Set model prices or connect external tools | **Model pricing** and **MCP servers**. [MCP directions](mcp.md) |
 | Update the bundled host | Use the [Spaces updater](install.md#update-or-recover). Standalone startup settings do not update this checkout. |
 
 Save Agent settings and restart the host for model or MCP changes. If the host is offline, the connector can use the registered checkout’s environment to read and save its files. If loading fails, start the host and select **Retry**. Workspace preferences remain available.

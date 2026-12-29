@@ -17,9 +17,9 @@
  *  `adv` rows show only with "Show advanced settings"; `sub` is a folded group
  *  inside the section. A section whose rows are all advanced is hidden with them. */
 export const LAYOUT = [
-    { key: "folders", title: "Folders the viewer may open", family: "connections", open: true,
+    { key: "folders", title: "Folders the viewer may open", family: "connections",
       rows: ["folders"] },
-    { key: "view", title: "Viewing and playback", family: "canvas", open: true,
+    { key: "view", title: "Viewing and playback", family: "canvas",
       rows: ["fps", "loop", "compareMode", "showInfo", "historyLimit"] },
     { key: "gestures", title: "Canvas tools", family: "canvas",
       rows: ["sztoolset.CanvasTools.align", "sztoolset.CanvasTools.alignDuration",
@@ -46,7 +46,6 @@ export const LAYOUT = [
 ];
 
 export const ADVANCED_KEY = "imageviewer.settings.advanced";
-const OPEN_KEY = "imageviewer.settings.open";
 
 const FAMILY = {
     models: "#b48ce3", connections: "#4fc3c3", canvas: "#7bd88f", checks: "#e5c07b",
@@ -165,7 +164,7 @@ export function renderSettingsPage({ defs, idOf, themeIds, store, custom = {}, d
     };
 
     let advanced = !!storeGet(ADVANCED_KEY, false);
-    const opened = storeGet(OPEN_KEY, null) || {};
+    const opened = new Set();
     const fields = [];            // {def, adv, el, sync}
     const groups = [];            // {el, adv, sub}
 
@@ -173,16 +172,17 @@ export function renderSettingsPage({ defs, idOf, themeIds, store, custom = {}, d
     // Keys typed here must not reach ComfyUI's or the viewer's hotkeys.
     page.addEventListener("keydown", (e) => e.stopPropagation());
 
-    const find = h("input", { className: "ivs-input ivs-find", type: "search", placeholder: "Find a setting…",
+    const find = h("input", { className: "ivs-input ivs-find", type: "search", placeholder: "Find settings…", "aria-label": "Find settings",
                               spellcheck: false, oninput: () => apply() });
     const advBox = h("input", { type: "checkbox", checked: advanced,
                                 onchange: () => { advanced = advBox.checked; storeSet(ADVANCED_KEY, advanced); apply(); } });
     page.append(
+        find,
         h("div", { className: "ivs-intro" },
           "Changes apply immediately. Viewer preferences follow your OS profile. Canvas tools use your ComfyUI settings."),
         h("div", { className: "ivs-top" },
-          h("label", { className: "ivs-check" }, advBox, "Show advanced settings (each colour, docked sizes, experimental)"),
-          find),
+          h("label", { className: "ivs-check" }, advBox, "Show advanced settings"),
+        ),
     );
 
     const valueOf = (d) => {
@@ -280,24 +280,23 @@ export function renderSettingsPage({ defs, idOf, themeIds, store, custom = {}, d
         return el;
     }
 
-    function group(key, title, family, { sub = false, adv = false, note = "", open = false } = {}) {
-        const isOpen = key in opened ? !!opened[key] : open;
+    function group(key, title, family, { sub = false, adv = false, note = "" } = {}) {
         const arrow = h("span", { className: "ivs-arrow" });
         const count = h("span", { className: "ivs-count" });
         const body = h("div", { className: "ivs-body" }, note ? h("div", { className: "ivs-note" }, note) : null);
         const el = h("div", { className: `ivs-group${sub ? " ivs-sub" : ""}`, dataset: { section: key },
                               style: `border-left-color:${FAMILY[family] || FAMILY.other}` });
         const head = h("div", { className: "ivs-head", role: "button", tabIndex: 0 }, arrow, title, count);
-        const set = (o) => { el.classList.toggle("ivs-closed", !o); arrow.textContent = o ? "▾" : "▸"; };
+        const set = (o) => { head.setAttribute("aria-expanded", String(o)); el.classList.toggle("ivs-closed", !o); arrow.textContent = o ? "▾" : "▸"; };
         const toggle = () => {
             const o = el.classList.contains("ivs-closed");
-            set(o); opened[key] = o; storeSet(OPEN_KEY, opened);
+            set(o); if (o) opened.add(key); else opened.delete(key);
         };
         head.addEventListener("click", toggle);
         head.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
-        set(isOpen);
+        set(false);
         el.append(head, body);
-        const g = { el, body, count, adv, sub, rows: [] };
+        const g = { el, body, count, adv, sub, set, rows: [] };
         groups.push(g);
         return g;
     }
@@ -315,7 +314,7 @@ export function renderSettingsPage({ defs, idOf, themeIds, store, custom = {}, d
     };
 
     for (const s of LAYOUT) {
-        const g = group(s.key, s.title, s.family, { adv: !!s.adv, note: s.note, open: !!s.open });
+        const g = group(s.key, s.title, s.family, { adv: !!s.adv, note: s.note });
         addRows(g, s.rows, !!s.adv);
         if (s.sub) {
             const sg = group(`${s.key}.sub`, s.sub.title, s.family,
@@ -345,15 +344,7 @@ export function renderSettingsPage({ defs, idOf, themeIds, store, custom = {}, d
             if (show) any = true;
             if (!g.sub) g.count.textContent = words.length ? `${g.rows.filter((f) => f.shown).length} found` : "";
             // Finding something opens where it is, without changing what is kept open.
-            if (words.length && show) { g.el.classList.remove("ivs-closed"); g.el.querySelector(".ivs-arrow").textContent = "▾"; }
-        }
-        if (!words.length) {
-            for (const g of groups) {
-                const key = g.el.dataset.section;
-                const o = key in opened ? !!opened[key] : !!(LAYOUT.find((s) => s.key === key) || {}).open;
-                g.el.classList.toggle("ivs-closed", !o);
-                g.el.querySelector(".ivs-arrow").textContent = o ? "▾" : "▸";
-            }
+            g.set(words.length ? show : opened.has(g.el.dataset.section));
         }
         empty.classList.toggle("ivs-hidden", any);
     }

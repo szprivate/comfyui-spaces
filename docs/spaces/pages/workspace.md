@@ -35,7 +35,7 @@ Opened with the folder button in the lower bar.
 - Double-click opens a file. Rows can be dragged onto the picture, the canvas (creates a loader node), a cut or the Agent chat.
 - Numbered images are folded into one sequence.
 
-Accessible folders are ComfyUI's input, output and temp folders plus those added under **Settings ▸ Spaces ▸ Workspace & tools ▸ Folders** (see [Reference](reference.md#folders)).
+Accessible folders are ComfyUI's input, output and temp folders plus those added under **Settings ▸ Spaces Workspace ▸ Folders** (see [Reference](reference.md#folders)).
 
 ## Open, Save as and Export dialogs
 
@@ -45,7 +45,7 @@ Every dialog that opens, saves or exports a file has the same folder browser at 
 - In 3D renders and playblasts, **Save in** offers **Shot context** and **Select folder**. **Shot context** uses the AYON or agentY shot folder, falling back to the viewer’s folder when no shot is set. In export dialogs, opening another folder clears **Shot context**. The viewer remembers your choice for that export type and saves the next version in either location.
 - **Open** and **Add** dialogs that take pictures, films or sound also have **From this computer…**: the system's own file dialog. The files are copied into ComfyUI's input folder (`input/edits`) and used from there.
 
-Folders can only be picked inside ComfyUI's input, output and temp folders and the folders added under **Settings ▸ Spaces ▸ Workspace & tools ▸ Folders**.
+Folders can only be picked inside ComfyUI's input, output and temp folders and the folders added under **Settings ▸ Spaces Workspace ▸ Folders**.
 
 ## Parameters
 
@@ -53,8 +53,8 @@ Shows the widgets of the node selected on the canvas; the padlock pins it to one
 
 ## Settings
 
-Open **Settings ▸ Spaces**. In **Workspace & tools**, search by name or expand a section to change playback, comparison, folders, History, annotation, 3D, docking or canvas gestures. The reset arrow restores a changed value. See [Hotkeys](hotkeys.md) for keybindings.
+Open **Settings ▸ Spaces Workspace**. Search by name or expand a section to change playback, comparison, folders, History, annotation, 3D, docking or canvas gestures. The reset arrow restores a changed value. See [Hotkeys](hotkeys.md) for keybindings.
 
 Under **Colours**, choose a preset or turn on **Show advanced settings** to edit individual colours. By default Spaces follows ComfyUI. With **Everywhere** selected, the Agent sidebar, workspace panels, Groups panel, menus and settings share your palette. Moving the Agent into a separate viewer window keeps the same colours. Select **On the Edit page** to limit the palette to that workspace and keep the sidebar’s original colours.
 
-Viewer preferences follow your OS profile through `~/.comfyui_image_viewer/settings.json`. Canvas preferences use ComfyUI’s own settings. Changes to both apply immediately. Under **Agent**, choose **Save Agent settings** before closing the page.
+Viewer preferences follow your OS profile through `~/.comfyui_image_viewer/settings.json`. Canvas preferences use ComfyUI’s own settings. Changes to both apply immediately. In **Spaces Agent**, choose **Save Agent settings** before closing the page.

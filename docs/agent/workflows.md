@@ -2,7 +2,7 @@
 
 [Start with the Agent walkthrough](using-agentY.md)
 
-File paths are relative to `agentY/`. Settings paths start in **Settings → Spaces → Agent**.
+File paths are relative to `agentY/`. Settings paths start in **Settings → Spaces Agent**.
 
 ## Contents
 
@@ -43,7 +43,7 @@ Two ways to drive it:
 ## Starting a session
 
 1. Start ComfyUI. From the Spaces root run `bash agentY/run_agent.sh` on Linux or macOS, or `.\agentY\run_agent.ps1` on Windows. The registered host can also start from **Start server** in the sidebar.
-2. Open **Settings → Spaces → Agent**. Check the host, configure a provider and model, then select **Save Agent settings**. Restart the host after model or MCP changes.
+2. Open **Settings → Spaces Agent**. Check the host, configure a provider and model, then select **Save Agent settings**. Restart the host after model or MCP changes.
 3. Choose **Agent** in the left sidebar. Type `/` to see commands. The dropdown at the top switches conversations.
 
 On macOS the Agent defaults to port 5001 because AirPlay can occupy 5000. Run the Agent environment’s Python with `scripts/check_env.py --gpu` from `agentY/` to check GPU support.
@@ -1354,7 +1354,7 @@ and ask the agent to send you files. Setup: [docs/setup/slack.md](setup/slack.md
 
 ## Settings and secrets
 
-ComfyUI **Settings → Spaces → Agent**
+ComfyUI **Settings → Spaces Agent**
 
 ![agentY application settings](images/settings.png)
 
@@ -1530,7 +1530,7 @@ plain key can call, so they stay estimates.
   reads and writes across sessions.
 - **Project memory** holds named references and facts for the current project.
 
-Browse and edit them under **Settings → Spaces → Agent → Viewers**.
+Browse and edit them under **Settings → Spaces Agent → Viewers**.
 
 ### Choosing the embedder
 

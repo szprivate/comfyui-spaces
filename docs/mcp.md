@@ -2,7 +2,7 @@
 
 ## Give the Agent access to a tool
 
-Open **Settings → Spaces → Agent → Costs & MCP servers**. Choose a preset or configure a trusted server, review its requested permissions and save. Restart the Agent and verify the server status. Selecting presets during installation creates `agentY/config/mcp.local.json` from the current configuration. The Agent uses this local file when present and falls back to `agentY/config/mcp.json`. Keep credentials separate.
+Open **Settings → Spaces Agent → MCP servers**. Choose a preset or configure a trusted server, review its requested permissions and save. Restart the Agent and verify the server status. Selecting presets during installation creates `agentY/config/mcp.local.json` from the current configuration. The Agent uses this local file when present and falls back to `agentY/config/mcp.json`. Keep credentials separate.
 
 See [Agent MCP configuration](agent/workflows.md#mcp-servers) for available controls.
 

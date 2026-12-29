@@ -48,7 +48,7 @@ function isSecret(key) {
 const SECTIONS = [
   // Models first and OPEN. It is the setting people come here to change, and it
   // used to be two collapsed levels down ("Models & providers" -> "Model tiers").
-  { title: "Models", open: true, inline: ["llm", "tiers"],
+  { title: "Models", inline: ["llm", "tiers"],
     objects: [["llm", "pipeline"]], extra: "memoryEmbedder", routing: true,
     // The models the agent loads itself, beside the language models: each does
     // one job, and each is a choice of model like the ones above.
@@ -2338,14 +2338,11 @@ export async function renderAgentSettings() {
   const body = el("div", { className: "ays-body" });
   if (offline) {
     body.append(el("div", { className: "ays-note ays-warn ays-offline", textContent:
-      "agentY is not running. These are its settings as they are on disk; saving writes "
-      + "the files, and they apply when agentY next starts. Viewers, and testing or adding "
-      + "MCP servers, need it running." }));
+      "Saved changes apply when the Agent starts. Start it to use viewers or add and test MCP servers." }));
   }
 
   // ── viewers (moved here from the side-panel top bar) ──
-  const toolsSec = el("div", { className: "ays-sec" });
-  toolsSec.append(el("h3", { textContent: "Viewers" }));
+  const { group: toolsGroup, body: toolsSec } = makeCollapsibleGroup("Viewers", "", false);
   toolsSec.append(el("div", { className: "ays-note", textContent: "The message-history log (includes tool calls), the long-term memory editor (everything the agent remembers from previous runs), the project memory (what is true of THIS project — characters, style, named references; it switches with the project), and the token/cost breakdown." }));
   // Lucide icons from iconsUI.json; the emoji text shows until they load.
   const viewerBtn = (key, emoji, label, open) => {
@@ -2359,14 +2356,13 @@ export async function renderAgentSettings() {
   const projMemBtn = viewerBtn("projectMemory", "📌", "Project memory…", () => window.agentYOpenProjectMemory?.());
   const usageViewBtn = viewerBtn("tokenUsage", "📊", "Token usage…", () => window.agentYOpenTokenUsage?.());
   toolsSec.append(el("div", { className: "ays-row" }, [logViewBtn, memViewBtn, projMemBtn, usageViewBtn]));
-  body.append(toolsSec);
+  body.append(toolsGroup);
   iconsReady.then(() => applyIcons(toolsSec));
 
   // ── .env auth section ──
   const envInputs = {};
   const envRemove = new Set();          // keys to take out of .env on Save
-  const envSec = el("div", { className: "ays-sec" });
-  envSec.append(el("h3", { textContent: "Authentication (.env)" }));
+  const { group: envGroup, body: envSec } = makeCollapsibleGroup("Authentication (.env)", "", false);
   envSec.append(el("div", { className: "ays-note", textContent:
     "API keys, stored in .env on the agent host. Only keys that are set are " +
     "listed, masked — the host does not send them back. Type over one to " +
@@ -2633,13 +2629,11 @@ export async function renderAgentSettings() {
     for (const b of envRmButtons) b.style.display = show ? "" : "none";
   });
   envSec.append(addKeysWrap, addKeyBtn, rmKeyBtn);
-  body.append(envSec);
+  body.append(envGroup);
 
   // ── settings.json section ──
   const refs = [];
   const setSec = el("div", { className: "ays-sec" });
-  setSec.append(el("h3", { textContent: "Application settings (config/settings.json)" }));
-  setSec.append(el("div", { className: "ays-note", textContent: "Models, connections and behaviour. Comments are preserved on save; only changed values are written." }));
   // The host could not read its committed defaults, so what follows is only this
   // machine's overrides. Said up front, or a section with one checkbox in it just
   // looks like the settings went missing.
@@ -2694,22 +2688,36 @@ export async function renderAgentSettings() {
     }
   };
   advToggle.addEventListener("change", applyAdvanced);
-  setSec.append(advWrap);
   setSec.append(setForm);
   applyAdvanced();
+  body.append(setSec);
+
+  // ── model pricing and MCP servers: a card each, like every other group ──
+  const intSec = el("div", { className: "ays-sec" });
+  const pricing = buildPricingCard(data);
+  intSec.append(pricing.group);
+  // Which .env variables already hold a value, so a server's key field can say
+  // "saved" instead of asking for it again. The values themselves stay masked.
+  const envSet = new Set(Object.entries(data.env || {}).filter(([, v]) => v).map(([k]) => k));
+  const mcp = mcpData && mcpData.ok ? buildMcpCard(mcpData, envSet) : null;
+  if (mcp) intSec.append(mcp.group);
+  body.append(intSec);
+  body.prepend(advWrap);
+
   // Search labels and headings only. Never index saved credentials or input values.
   const search = el("input", { type: "search", className: "ays-input sp-search",
-    placeholder: "Find an Agent setting…" });
-  search.setAttribute("aria-label", "Find an Agent setting");
+    placeholder: "Find settings…" });
+  search.setAttribute("aria-label", "Find settings");
   const empty = el("div", { className: "ays-note", hidden: true, textContent: "No matching settings." });
-  const groups = [...setForm.querySelectorAll(".ays-group")];
+  const groups = [...body.querySelectorAll(".ays-group")];
   const expanded = new Set();
   function filterSettings() {
     const words = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
     let found = false;
     for (const group of groups) {
+      const keywords = group === envGroup ? " api keys" : group === toolsGroup ? " memory log token usage" : "";
       const labels = [...group.querySelectorAll(".ays-grouphead, .ays-label")]
-        .map(n => n.textContent.toLowerCase()).join(" ");
+        .map(n => n.textContent.toLowerCase()).join(" ") + keywords;
       const match = words.every(word => labels.includes(word));
       group.hidden = !match && !group.parentElement.closest(".ays-group");
       const head = group.querySelector(":scope > .ays-grouphead");
@@ -2727,21 +2735,7 @@ export async function renderAgentSettings() {
   }
   search.addEventListener("input", filterSettings);
   advToggle.addEventListener("change", filterSettings);
-  setSec.insertBefore(search, advWrap);
-  setSec.append(empty);
-  body.append(setSec);
 
-  // ── model pricing and MCP servers: a card each, like every other group ──
-  const intSec = el("div", { className: "ays-sec" });
-  intSec.append(el("h3", { textContent: "Costs & MCP servers" }));
-  const pricing = buildPricingCard(data);
-  intSec.append(pricing.group);
-  // Which .env variables already hold a value, so a server's key field can say
-  // "saved" instead of asking for it again. The values themselves stay masked.
-  const envSet = new Set(Object.entries(data.env || {}).filter(([, v]) => v).map(([k]) => k));
-  const mcp = mcpData && mcpData.ok ? buildMcpCard(mcpData, envSet) : null;
-  if (mcp) intSec.append(mcp.group);
-  body.append(intSec);
 
   // What only a running host can do is switched off rather than left to fail.
   if (offline) {
@@ -2844,7 +2838,7 @@ export async function renderAgentSettings() {
   const hostLine = el("div", {
     className: "ays-hostline",
     textContent: offline
-      ? `not running · ${offline.root || host.root || ""}${host.commit ? " · " + host.commit : ""}`
+      ? `Agent offline · ${offline.root || host.root || ""}${host.commit ? " · " + host.commit : ""}`
       : host.root
       ? `${backendBase()} · ${host.root}${host.commit ? " · " + host.commit : ""}`
       : `${backendBase()} · this host is older than the panel: update and restart it`,
@@ -2853,7 +2847,7 @@ export async function renderAgentSettings() {
   });
   if (!host.root) hostLine.classList.add("ays-err");
   const card = el("div", { className: "ays-card" }, [
-    el("div", { className: "ays-head" }, [el("h2", { textContent: "Spaces — Agent Settings" }), hostLine]),
+    search, empty, hostLine,
     body,
     foot,
   ]);

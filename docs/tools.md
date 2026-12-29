@@ -10,7 +10,7 @@ in SZ Color Transform. If the bundled transform fails, verify the Git LFS downlo
 
 ## Canvas gestures
 
-Enable gestures under **Settings → Spaces → Workspace & tools → Canvas tools**. Search for **SZ Canvas** in **Settings → Keybinding** to bind commands.
+Enable gestures under **Settings → Spaces Workspace → Canvas tools**. Search for **SZ Canvas** in **Settings → Keybinding** to bind commands.
 
 - **Align**. Select nodes in order. Hold the assigned key and drag horizontally for a row or vertically for a column. Use the grid command for several rows.
 - **Cut links**. Hold the assigned key and drag across the wires to disconnect them.

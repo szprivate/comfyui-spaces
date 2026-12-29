@@ -156,7 +156,7 @@ starts again afterwards: [setup/strata.md](setup/strata.md).
 #### DashScope: key, plan and endpoint must match
 
 Alibaba Model Studio has three kinds of access, each with its **own key and its own base URL**
-(a mismatch answers 401). Open **Settings → Spaces → Agent** and use the plan and region controls under Connections to match the key to its endpoint.
+(a mismatch answers 401). Open **Settings → Spaces Agent** and use the plan and region controls under Connections to match the key to its endpoint.
 
 | Access | Key | Region | `DASHSCOPE_BASE_URL` |
 |---|---|---|---|

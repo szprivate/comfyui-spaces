@@ -289,7 +289,7 @@ export const PrevizMenuBarMixin = {
             { label: tick(view.showGrid, "Grid"), cmd: "View3DGrid", run: () => view.setGrid(!view.showGrid) },
             { label: "Grid options…", title: "Size, spacing and major lines of the grid",
               disabled: !view.toggleGridMenu, run: () => view.toggleGridMenu(true) },
-            { label: "Background", cmd: "View3DBackground", title: "What the view is drawn over (also Settings → Spaces → Workspace & tools → 3D)",
+            { label: "Background", cmd: "View3DBackground", title: "What the view is drawn over (also Settings → Spaces Workspace → 3D)",
               disabled: !view.setBackdrop, sub: BACKDROPS.map(([v, l]) => ({
                   label: tick(view.backdrop && view.backdrop() === v, l),
                   run: () => { view.setBackdrop(v); setPref(PREF.background3d, v); } })) },

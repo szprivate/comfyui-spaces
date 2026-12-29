@@ -31,7 +31,7 @@ share one graphics card.
 
 ## Settings
 
-**Settings → Spaces → Agent → Connections → Strata (local model server)**:
+**Settings → Spaces Agent → Connections → Strata (local model server)**:
 
 | setting | default | |
 |---|---|---|

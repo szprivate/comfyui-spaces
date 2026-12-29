@@ -330,7 +330,7 @@
 .slider-v { top: 0; bottom: 0; left: 50%; width: 2px; cursor: ew-resize; }
 .slider-h { left: 0; right: 0; top: 50%; height: 2px; cursor: ns-resize; }
 .controls { background: #222; padding: 12px; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #333; flex-shrink: 0; }
-.transport { display: flex; justify-content: flex-start; align-items: center; gap: 4px; flex-wrap: wrap; }
+.transport { zoom: 1.5; display: flex; justify-content: flex-start; align-items: center; gap: 4px; flex-wrap: wrap; }
 /* remove drop shadow from timeline button row */
 .transport button, .transport select { box-shadow: none; }
 button, select { background: #333; border: 1px solid #444; color: #eee; padding: 8px 10px; cursor: pointer; border-radius: 6px; font-size: 12px; text-align: center; /* box-shadow intentionally omitted here since transport overrides */ transition: background 0.2s, color 0.2s, border-color 0.2s; min-height: 32px; line-height: 1; box-sizing: border-box; }
@@ -1813,8 +1813,6 @@ textarea.param-input {
 /* A film with a cut beside it: a dot on the Edit group (its icon is amber already). */
 .bar-group.has-cut { position: relative; }
 .bar-group.has-cut:not(.active)::after { content: ""; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--space-color, #ffcf6f); }
-.bar-group.bar-letter { font-weight: 700; font-size: 13px; }
-.bar-comfy { display: block; width: 18px; height: 18px; border-radius: 4px; pointer-events: none; }
 .previz-menu.bar-menu .previz-menu-item { white-space: pre; }
 
 /* The Edit panel's tracks: a column of headers that stays, and beside it a

@@ -1,6 +1,5 @@
 // Space launchers and the shared File, Edit and Window menus.
 import { notice } from "./imageViewer_exportUI.js";
-import { api } from "../../scripts/api.js";
 import { recentDocs } from "./imageViewer_recentDocs.js";
 import { makeScene } from "./imageViewer_scene3d.js";
 import { spaceIconSvg, spaceColor } from "./imageViewer_spaceIcons.js";
@@ -8,6 +7,7 @@ import { HISTORY_VIEW_TAB, VIEWER_TAB_LABEL } from "./imageViewer_mixinHistory.j
 
 // The spaces' own icons (imageViewer_spaceIcons.js): the same ones their tabs show.
 const ICONS = {
+    viewer: spaceIconSvg("viewer"),
     box: spaceIconSvg("3d"),
     motion: spaceIconSvg("motion"),
     comp: spaceIconSvg("comp"),
@@ -21,12 +21,9 @@ const ICONS = {
         + '<line x1="12" x2="12" y1="6" y2="2"/><line x1="12" x2="12" y1="22" y2="18"/></svg>',
 };
 // The space each icon stands for, for its accent colour (SPACE_COLORS).
-const ICON_SPACE = { box: "3d", motion: "motion", comp: "comp", paint: "paint", timeline: "edit", farm: "farm", matchmove: "3d" };
-// ComfyUI's own mark, as its frontend ships it (white on black, as it is drawn).
-const COMFY_LOGO = "/assets/images/comfy-logo-mono.svg";
-
+const ICON_SPACE = { viewer: "viewer", box: "3d", motion: "motion", comp: "comp", paint: "paint", timeline: "edit", farm: "farm", matchmove: "3d" };
 const GROUPS = [
-    { id: "comfy", title: "ComfyUI", icon: "comfy", items: [] },
+    { id: "comfy", title: "Viewer", icon: "viewer", items: [] },
     { id: "3d", title: "3D", icon: "box", items: [
         { label: "Outliner", id: "previz" },
         { label: "Parameters", id: "params" },
@@ -170,20 +167,10 @@ export const BarGroupsMixin = {
             b.id = "bar-group-" + group.id;
             const kind = group.id === "comfy" ? "viewer" : group.id === "timeline" ? "edit" : group.id;
             b.title = (kind === "viewer" ? "Viewer" : kind === "edit" ? "Edit" : group.title) + " — new tab";
-            if (group.icon === "comfy") {
-                const logo = doc.createElement("img");
-                logo.className = "bar-comfy";
-                logo.alt = "ComfyUI";
-                logo.draggable = false;
-                // A frontend that does not ship the mark: the name's first letter.
-                logo.addEventListener("error", () => { logo.remove(); b.textContent = "C"; b.classList.add("bar-letter"); });
-                logo.src = api.fileURL ? api.fileURL(COMFY_LOGO) : COMFY_LOGO;
-                b.append(logo);
-            } else {
-                b.innerHTML = ICONS[group.icon];
-                const accent = spaceColor(ICON_SPACE[group.icon]);
-                if (accent) { b.dataset.space = ICON_SPACE[group.icon]; b.style.setProperty("--space-color", accent); }
-            }
+            b.innerHTML = ICONS[group.icon];
+            const space = ICON_SPACE[group.icon];
+            b.dataset.space = space;
+            b.style.setProperty("--space-color", spaceColor(space));
             b.addEventListener("click", () => this.newSpaceTab(kind));
             bar.append(b);
             return { group, button: b };
