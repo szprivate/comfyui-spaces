@@ -60,9 +60,9 @@ const canvasSettings = [
         },
         {
             id: "sztoolset.CanvasTools.multiConnect",
-            category: [CAT, "Canvas tools", "Multi-connect to autogrow inputs"],
+            category: [CAT, "Canvas tools", "Multi-connect inputs"],
             name: "Enable multi-connect fan-out",
-            tooltip: "When dragging from a selected node's output onto a V3 autogrow input, wire every selected node with a matching output into the target.",
+            tooltip: "Drag an output from a selected node to connect the other selected nodes to free inputs by type. Supports fixed and Autogrow inputs.",
             type: "boolean",
             defaultValue: true,
         },

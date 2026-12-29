@@ -14,7 +14,7 @@ Enable gestures under **Settings → Spaces Workspace → Canvas tools**. Search
 
 - **Align**. Select nodes in order. Hold the assigned key and drag horizontally for a row or vertically for a column. Use the grid command for several rows.
 - **Cut links**. Hold the assigned key and drag across the wires to disconnect them.
-- **Multi-connect**. Drag an output from one of several selected nodes to an input that grows additional slots. The tool connects matching outputs from the selection.
+- **Multi-connect**. Select several source nodes and drag one output to the receiving node. Each remaining source connects to one free input of a compatible type, including Autogrow slots. For example, two IMAGE sources and a VIDEO source can fill two IMAGE inputs and one VIDEO input in a single drag. Existing connections stay in place.
 - **Groups**. Use **SZ: Toggle Groups panel** to show the group list. Select groups and use **Group into folder** to organize them.
 
 ## Try a workflow

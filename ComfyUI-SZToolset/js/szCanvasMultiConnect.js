@@ -1,25 +1,6 @@
-// SZ Canvas: multi-connect a selection into an autogrow input (Houdini-style).
-//
-//   Select several nodes, then drag from ONE selected node's output onto a
-//   target node's input. If (and only if) that input is a V3 "autogrow" input
-//   whose element type matches, EVERY selected node with a compatible output is
-//   wired into the target -- each connection grows the next empty slot, exactly
-//   like fanning multiple sources into a Houdini merge.
-//
-// Why autogrow-only: a normal ComfyUI input accepts a single link, so
-// "connect all selected" has no meaning there. An autogrow input can grow one
-// slot per source, so the fan-out is well-defined. (Requested behaviour.)
-//
-// Implementation notes (verified against the @comfyorg/litegraph build):
-//   * User drag-drops that create a link fire
-//       app.canvas.linkConnector.events -> 'link-created'  (detail = the LLink).
-//     Raw node.connect() does NOT go through the connector, so the extra
-//     connections we make below never re-enter this handler.
-//   * An autogrow node carries node.comfyDynamic.autogrow[group] =
-//       { inputSpecs, min, max, names?, prefix? }.
-//     Its concrete slots are named "<group>.<name>" and connecting the trailing
-//     empty slot synchronously grows a new one, so we just re-find the empty
-//     slot after each connect.
+// Drag one selected output to start a batch. Keep that link, then route one
+// output per remaining source to free inputs. Autogrow can insert slots
+// synchronously, so plan again whenever a connection changes the input list.
 import { app } from "../../scripts/app.js";
 
 const SETTING_ID = "sztoolset.CanvasTools.multiConnect";
@@ -29,42 +10,65 @@ function isEnabled() {
     return v === undefined ? true : v;
 }
 
-// The group name for an input slot ("images.image_1" -> "images"), or null.
-function groupNameOf(slot) {
-    if (!slot?.name) return null;
-    const dot = slot.name.lastIndexOf(".");
-    return dot === -1 ? null : slot.name.slice(0, dot);
+function autogrowGroup(node, input) {
+    const name = input.name ?? "";
+    const dot = name.lastIndexOf(".");
+    const group = dot > 0 && name.slice(0, dot);
+    return group && node.comfyDynamic?.autogrow?.[group] ? group : null;
 }
 
-// If `input` on `node` belongs to an autogrow group, return { group, elementType }.
-function autogrowGroupForInput(node, input) {
-    const groups = node?.comfyDynamic?.autogrow;
-    if (!groups) return null;
-    const group = groupNameOf(input);
-    if (!group || !groups[group]) return null;
-    // The concrete slot already carries the element type (e.g. "IMAGE").
-    return { group, elementType: input.type };
-}
-
-// First empty slot of an autogrow group, or null when the group is full.
-function firstEmptyGroupSlot(node, group) {
-    const prefix = group + ".";
-    for (const inp of node.inputs ?? []) {
-        if (inp.name?.startsWith(prefix) && (inp.link === null || inp.link === undefined)) return inp;
+// Keep the dragged group and type preferred among equally good matches.
+// A wildcard or union must not take precedence over a dedicated socket.
+function planLinks(sources, target, dropped) {
+    const group = autogrowGroup(target, dropped);
+    const slots = target.inputs.filter(input => input && input !== dropped && input.link == null);
+    const priority = input => group && autogrowGroup(target, input) === group ? 0
+        : input.type === dropped.type ? 1 : 2;
+    slots.sort((a, b) => priority(a) - priority(b));
+    if (!slots.length) return new Map();
+    const choices = new Map();
+    for (const source of sources) {
+        const exact = [], compatible = [];
+        for (const input of slots) {
+            if (input.type == null) continue;
+            const output = source.outputs.findIndex(out => out?.type === input.type);
+            if (output >= 0) {
+                exact.push({ input, output });
+            } else {
+                const index = source.outputs.findIndex(out => out?.type != null &&
+                    window.LiteGraph?.isValidConnection?.(out.type, input.type));
+                if (index >= 0) compatible.push({ input, output: index });
+            }
+        }
+        choices.set(source, { exact, all: exact.concat(compatible) });
     }
-    return null;
-}
 
-// First output slot on `node` that can feed `elementType`, or -1.
-function matchingOutputSlot(node, elementType) {
-    const LG = window.LiteGraph;
-    const outs = node.outputs ?? [];
-    for (let i = 0; i < outs.length; i++) {
-        const t = outs[i]?.type;
-        if (t == null) continue;
-        if (LG?.isValidConnection ? LG.isValidConnection(t, elementType) : t === elementType) return i;
+    // Try free sockets first to preserve canvas order. If a single-type source
+    // is blocked, move an earlier flexible source to an alternative socket.
+    const owners = new Map();
+    const links = new Map();
+    function assign(source, seen, phase) {
+        const options = choices.get(source)[phase];
+        let match = options.find(({ input }) => !owners.has(input));
+        if (!match) {
+            match = options.find(({ input }) => {
+                if (seen.has(input)) return false;
+                seen.add(input);
+                return assign(owners.get(input), seen, phase);
+            });
+        }
+        if (!match) return false;
+        owners.set(match.input, source);
+        links.set(source, match);
+        return true;
     }
-    return -1;
+    for (const phase of ["exact", "all"]) {
+        for (const source of sources) {
+            if (owners.size === slots.length) break;
+            if (!links.has(source)) assign(source, new Set(), phase);
+        }
+    }
+    return links;
 }
 
 app.registerExtension({
@@ -91,26 +95,28 @@ app.registerExtension({
             // The user must have dragged from a node that is part of a multi-selection.
             const selected = app.canvas?.selected_nodes;
             if (!selected || !selected[origin.id]) return;
-            const others = Object.values(selected).filter((n) => n && n !== origin && n.outputs?.length);
-            if (others.length === 0) return;
+            const dropped = target.inputs?.[link.target_slot];
+            if (!dropped) return;
+            const remaining = Object.values(selected)
+                .filter(n => n && n !== origin && n !== target && n.outputs?.length)
+                .sort((a, b) => a.pos[1] - b.pos[1] || a.pos[0] - b.pos[0]);
 
-            // The drop target input must be an autogrow group of a matching type.
-            const targetInput = target.inputs?.[link.target_slot];
-            const ag = autogrowGroupForInput(target, targetInput);
-            if (!ag) return;
-
-            // Fan the remaining selected nodes out into the group, in a stable
-            // top-to-bottom / left-to-right order, each into the next empty slot.
+            if (!remaining.length) return;
             busy = true;
             try {
-                const ordered = others.sort((a, b) => a.pos[1] - b.pos[1] || a.pos[0] - b.pos[0]);
-                for (const node of ordered) {
-                    const outSlot = matchingOutputSlot(node, ag.elementType);
-                    if (outSlot === -1) continue;
-                    const empty = firstEmptyGroupSlot(target, ag.group);
-                    if (!empty) break; // group is at max
-                    const idx = target.inputs.indexOf(empty);
-                    node.connect(outSlot, target, idx);
+                // Raw connect normally bypasses link-created. Guard against
+                // extensions that also emit the event for programmatic links.
+                while (remaining.length) {
+                    const links = planLinks(remaining, target, dropped);
+                    if (!links.size) break;
+                    for (const [node, { input, output }] of links) {
+                        remaining.splice(remaining.indexOf(node), 1);
+                        const index = target.inputs.indexOf(input);
+                        if (index < 0 || input.link != null) break;
+                        const count = target.inputs.length;
+                        node.connect(output, target, index);
+                        if (target.inputs.length !== count) break;
+                    }
                 }
             } finally {
                 busy = false;
