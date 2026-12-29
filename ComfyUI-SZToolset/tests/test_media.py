@@ -1,6 +1,7 @@
 """Run with ComfyUI's Python and ffmpeg on PATH."""
 import importlib
 import io
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -9,7 +10,7 @@ from types import SimpleNamespace, ModuleType
 import unittest
 
 from aiohttp import web
-from PIL import Image
+from PIL import Image, PngImagePlugin
 
 
 class MediaTests(unittest.TestCase):
@@ -22,7 +23,7 @@ class MediaTests(unittest.TestCase):
         subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i",
                         "testsrc2=size=64x32:rate=12:duration=1", "-f", "lavfi", "-i",
                         "sine=frequency=440:sample_rate=48000:duration=1",
-                        "-c:v", "mpeg4", "-c:a", "pcm_s16le", str(cls.clip)], check=True)
+                        "-c:v", "mpeg4", "-c:a", "pcm_s16le", "-metadata", "title=Camera A", str(cls.clip)], check=True)
         for i in range(3):
             Image.new("RGBA", (16, 8), (i * 80, 20, 0, 128)).save(cls.root / f"a.{i:04}.png")
         package = ModuleType("sz_test")
@@ -43,7 +44,7 @@ class MediaTests(unittest.TestCase):
         cls.node = cls.mod.SZImageLoad()
 
     def test_video_audio_and_info(self):
-        image, mask, n, fps, audio, info, latent = self.node.load(
+        image, mask, n, fps, audio, info, latent, text = self.node.load(
             "example.mov", False, custom_width=32, skip_first_frames=2,
             select_every_nth=2, frame_load_cap=3, force_rate=10)
         self.assertEqual((n, fps, tuple(image.shape), tuple(mask.shape)), (3, 5, (3,16,32,3), (3,16,32)))
@@ -52,10 +53,31 @@ class MediaTests(unittest.TestCase):
         self.assertEqual(info["loaded_duration"], 0.6)
         self.assertEqual(audio["waveform"].shape, (1,1,28800))
         self.assertIsNone(latent)
+        meta = json.loads(text)
+        self.assertEqual(meta["tags"]["title"], "Camera A")
+        self.assertEqual(meta["codec"], "mpeg4")
+        self.assertEqual(meta["loaded"]["frame_count"], 3)
+        self.assertEqual(meta["audio"]["sample_rate"], 48000)
+
+    def test_metadata_string_preserves_png_text_and_socket_order(self):
+        tags = PngImagePlugin.PngInfo()
+        tags.add_text("prompt", '{"seed": 123}')
+        tags.add_itxt("title", "Café 🌸")
+        Image.new("RGB", (20, 10)).save(self.root / "art.png", pnginfo=tags)
+        result = self.node.load("art.png", custom_width=10)
+        self.assertEqual(self.node.RETURN_NAMES[5:], ("video_info", "latent", "metadata"))
+        self.assertEqual(self.node.RETURN_TYPES[-1], "STRING")
+        meta = json.loads(result[-1])
+        self.assertEqual(meta["source"], {"width": 20, "height": 10})
+        self.assertEqual(meta["loaded"], {"width": 10, "height": 5})
+        self.assertEqual(meta["tags"]["prompt"], '{"seed": 123}')
+        self.assertIn("Café 🌸", meta["tags"].values())  # OIIO maps title to DocumentName.
+        self.assertEqual(meta["format"], "png")
 
     def test_sequence_and_still(self):
         result = self.node.load("a.0000.png", True, 1, 2, 25.0)
         self.assertEqual(result[2:4], (2, 25.0))
+        self.assertEqual(json.loads(result[-1])["first_frame"], "a.0001.png")
         single = self.node.load("a.0000.png", False, custom_height=4,
                                 mask_mode="Inverted alpha (VHS)", vae=SimpleNamespace(encode=lambda x: x))
         self.assertEqual(tuple(single[6]["samples"].shape), (1,4,8,3))

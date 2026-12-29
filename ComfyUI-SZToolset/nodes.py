@@ -1670,8 +1670,8 @@ class SZImageLoad:
             "hidden": {"unique_id": "UNIQUE_ID"},
         }
 
-    RETURN_TYPES = ("IMAGE", "MASK", "INT", "FLOAT", "AUDIO", "VHS_VIDEOINFO", "LATENT")
-    RETURN_NAMES = ("image", "mask", "frame_count", "fps", "audio", "video_info", "latent")
+    RETURN_TYPES = ("IMAGE", "MASK", "INT", "FLOAT", "AUDIO", "VHS_VIDEOINFO", "LATENT", "STRING")
+    RETURN_NAMES = ("image", "mask", "frame_count", "fps", "audio", "video_info", "latent", "metadata")
     FUNCTION = "load"
     CATEGORY = "Spaces/Tools/Image"
 
@@ -1690,7 +1690,7 @@ class SZImageLoad:
         return [p for (_, p) in seq]
 
     @staticmethod
-    def _load_one(oiio, path):
+    def _load_one(oiio, path, metadata=None):
         """Load a single image as (rgb [H,W,3] float32, alpha [H,W] float32)."""
         buf = oiio.ImageBuf(path)
         if buf.has_error:
@@ -1698,11 +1698,19 @@ class SZImageLoad:
             from PIL import ImageOps
             try:
                 with Image.open(path) as still:
+                    if metadata is not None:
+                        metadata.update(format=still.format, channels=still.getbands(),
+                                        tags={k: v for k, v in still.info.items() if not isinstance(v, bytes)})
                     rgba = np.asarray(ImageOps.exif_transpose(still).convert("RGBA"), dtype=np.float32) / 255
                 return rgba[..., :3], rgba[..., 3]
             except OSError as exc:
                 raise RuntimeError(f"OpenImageIO could not read '{path}': {buf.geterror()}") from exc
         spec = buf.spec()
+        if metadata is not None:
+            metadata.update(format=buf.file_format_name, channels=spec.channelnames,
+                            pixel_type=str(spec.format),
+                            tags={attr.name: attr.value for attr in spec.extra_attribs
+                                  if attr.name not in ("oiio:SourcePath", "ICCProfile", "Exif:MakerNote")})
         pixels = buf.get_pixels(oiio.FLOAT)  # [H, W, nchannels]
         if pixels is None:
             raise RuntimeError(f"OpenImageIO returned no pixels for '{path}'")
@@ -1741,6 +1749,7 @@ class SZImageLoad:
              vae=None, meta_batch=None, unique_id=None):
         path = _sz_resolve_path(image_path)
         audio = None
+        metadata = {}
         if sz_media.is_video(path):
             if not os.path.isfile(path):
                 raise FileNotFoundError(path)
@@ -1756,10 +1765,18 @@ class SZImageLoad:
                 image, _, audio, info = getattr(instance, instance.FUNCTION)(
                     video=path, format=format, meta_batch=meta_batch, unique_id=unique_id, **options)
                 mask = image.new_ones(image.shape[:3])
+                # VHS owns the decoder, so only probe the header for embedded tags.
+                try:
+                    import av
+                    with av.open(path, options={"protocol_whitelist": "file"}) as media:
+                        metadata.update(sz_media.video_metadata(media))
+                except (ImportError, OSError, ValueError, IndexError):
+                    # Keep the VHS result and its timing if PyAV cannot probe this file.
+                    pass
             else:
-                image, mask, audio, info = sz_media.read_video(path, **options)
+                image, mask, audio, info = sz_media.read_video(path, metadata=metadata, **options)
         else:
-            image, mask = self._images(image_path, load_sequence, frame_start, frame_end)
+            image, mask = self._images(image_path, load_sequence, frame_start, frame_end, metadata)
             count, h, w = image.shape[:3]
             size = sz_media.dimensions(w, h, custom_width, custom_height)
             if size != (w, h):
@@ -1770,9 +1787,10 @@ class SZImageLoad:
         if mask_mode == "Inverted alpha (VHS)":
             mask = 1 - mask
         latent = {"samples": vae.encode(image)} if vae is not None else None
-        return image, mask, image.shape[0], float(info["loaded_fps"]), audio, info, latent
+        text = sz_media.metadata_text(path, info, metadata, load_sequence)
+        return image, mask, image.shape[0], float(info["loaded_fps"]), audio, info, latent, text
 
-    def _images(self, image_path, load_sequence, frame_start, frame_end):
+    def _images(self, image_path, load_sequence, frame_start, frame_end, metadata):
         try:
             import OpenImageIO as oiio
         except Exception as e:
@@ -1786,8 +1804,10 @@ class SZImageLoad:
 
         rgb_list, alpha_list = [], []
         base_h = base_w = None
-        for f in files:
-            rgb, a = self._load_one(oiio, f)
+        if load_sequence:
+            metadata.update(first_frame=os.path.basename(files[0]), last_frame=os.path.basename(files[-1]))
+        for i, f in enumerate(files):
+            rgb, a = self._load_one(oiio, f, metadata if i == 0 else None)
             h, w = rgb.shape[:2]
             if base_h is None:
                 base_h, base_w = h, w

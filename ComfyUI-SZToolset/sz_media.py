@@ -1,4 +1,5 @@
 """Local media path decoding for SZImageLoad. PyAV ships with ComfyUI."""
+import json
 import os
 
 import numpy as np
@@ -26,6 +27,31 @@ def video_info(w, h, count, rate, size, loaded, fps, duration=None):
                 loaded_fps=fps, loaded_duration=loaded / fps)
 
 
+def metadata_text(path, info, details, sequence=False):
+    """Readable JSON for STRING consumers. Stills have no intrinsic timing."""
+    kind = "video" if is_video(path) else "sequence" if sequence else "image"
+    result = {"file": os.path.basename(path), "kind": kind}
+    for prefix in ("source", "loaded"):
+        fields = ("width", "height") if kind == "image" else (
+            "width", "height", "fps", "frame_count", "duration")
+        result[prefix] = {key: info.get(f"{prefix}_{key}") for key in fields}
+    result.update(details)
+    return json.dumps(result, indent=2, ensure_ascii=False, default=str)
+
+
+def video_metadata(media):
+    stream = media.streams.video[0]
+    details = {"container": media.format.name, "codec": stream.codec_context.name,
+               "pixel_format": stream.codec_context.pix_fmt,
+               "tags": dict(media.metadata), "video_tags": dict(stream.metadata)}
+    if media.streams.audio:
+        track = media.streams.audio[0]
+        codec = track.codec_context
+        details["audio"] = {"codec": codec.name, "sample_rate": codec.sample_rate,
+                            "channels": codec.channels, "tags": dict(track.metadata)}
+    return details
+
+
 def _audio(path, start, duration):
     import av
     with av.open(path, options={"protocol_whitelist": "file"}) as media:
@@ -51,7 +77,7 @@ def _audio(path, start, duration):
 
 
 def read_video(path, *, force_rate=0, custom_width=0, custom_height=0,
-               frame_load_cap=0, skip_first_frames=0, select_every_nth=1, preview=0):
+               frame_load_cap=0, skip_first_frames=0, select_every_nth=1, preview=0, metadata=None):
     import av
     if not os.path.isfile(path):
         raise FileNotFoundError(path)
@@ -59,6 +85,8 @@ def read_video(path, *, force_rate=0, custom_width=0, custom_height=0,
         if not media.streams.video:
             raise ValueError("No video stream in " + path)
         stream = media.streams.video[0]
+        if metadata is not None:
+            metadata.update(video_metadata(media))
         w, h = stream.codec_context.width, stream.codec_context.height
         rate = float(stream.average_rate or stream.guessed_rate or 24)
         duration = float(stream.duration * stream.time_base) if stream.duration else (media.duration or 0) / av.time_base

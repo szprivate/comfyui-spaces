@@ -26,6 +26,10 @@ Drag a file from Spaces onto empty canvas to create **SZ Image Load (OIIO)**. Dr
 - **Size** follows the original when both dimensions are zero. Set one dimension to keep the aspect ratio or both for a specific size.
 - **Outputs** include image, mask, frame count, fps, audio when present and VHS-compatible video information. Choose **Inverted alpha (VHS)** for a mask that marks transparent pixels. Connect a VAE to use the latent output.
 
+Connect **metadata** to a text display to read formatted JSON. It includes the filename, original and loaded dimensions, and embedded tags such as ComfyUI prompts when available. Videos also include codec, timing and audio details. Sequences use tags from the first loaded frame and list the first and last filenames. Review tags before sharing them, since they may contain prompts or camera location data.
+
+Use **video_info** for nodes that expect a VideoHelperSuite data connection. Use **fps** or **frame_count** when you only need one number.
+
 The server sends the node a PNG or a looping animated PNG, so Safari and other browsers can preview media without decoding the source format. Previews are silent and show up to 120 frames. Full-resolution output depends on the codecs installed with PyAV and OpenImageIO. VideoHelperSuite is optional and adds its format presets and batch manager.
 
 To change the default loader, open **Settings → Spaces Workspace → Canvas tools**. Choose **Image drop node** and **Video drop node** independently. VHS path loaders reference existing files. Native ComfyUI loaders copy files into the input folder.
