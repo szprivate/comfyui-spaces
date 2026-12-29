@@ -4,7 +4,7 @@
 
 ## Opening a cut
 
-- Click **Spaces → Edit** in the lower bar for a new cut or choose **File → Open recent…** to reopen a timeline.
+- Click **Spaces → Edit** at the top left of the viewer for a new cut or choose **File → Open recent…** to reopen a timeline.
 - **File → Open cut…** (<kbd>Ctrl</kbd>+<kbd>O</kbd> with the timeline focused), or double-click a `.otio` in the file browser.
 - If a film has a `.otio` of the same name next to it, the timeline button in the transport lights up and opens that cut.
 

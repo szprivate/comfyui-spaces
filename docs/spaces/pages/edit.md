@@ -2,7 +2,7 @@
 
 [All spaces](../index.md)
 
-Assemble clips on a non-linear timeline. Open **Spaces → Edit** in the lower bar. The cut plays from your source files.
+Assemble clips on a non-linear timeline. Open **Spaces → Edit** at the top left of the viewer. The cut plays from your source files.
 
 ![A cut with the Source viewer on the left, the timeline viewer on the right and the Edit timeline below](../images/edit.jpg)
 

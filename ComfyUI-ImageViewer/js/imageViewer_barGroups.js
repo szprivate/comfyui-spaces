@@ -221,21 +221,21 @@ export const BarGroupsMixin = {
         this._previzOpenMenu(rows, rect.left, rect.top - 4, trigger, "transport-menu");
     },
 
-    /** One launcher for all spaces. Keep the popover outside the zoomed
-     * transport so the menu is readable at any viewer width. */
+    /** One launcher for all spaces. Keep the launcher ahead of the scrolling tabs. */
     _barGroupsBuild() {
         const bar = this.container?.querySelector(".transport");
-        if (!bar || this._spaceTrigger?.parentElement === bar) return;
+        if (!bar || !this.tabBar || this._spaceTrigger?.parentElement === this.tabBar) return;
         const doc = bar.ownerDocument;
         this._spacePicker?.remove();
         const trigger = this._spaceTrigger = doc.createElement("button");
         trigger.className = "space-trigger";
         trigger.type = "button";
         trigger.title = "Open a space in a new tab";
+        trigger.setAttribute("aria-label", "Spaces");
         trigger.setAttribute("aria-haspopup", "menu");
         trigger.setAttribute("aria-expanded", "false");
-        trigger.innerHTML = '<span class="space-current"></span>Spaces<span aria-hidden="true">▴</span>';
-        bar.append(trigger);
+        trigger.innerHTML = '<span class="space-current"></span><span class="space-label">Spaces</span><span aria-hidden="true">▾</span>';
+        this.tabBar.prepend(trigger);
 
         const menu = this._spacePicker = doc.createElement("div");
         menu.className = "space-picker";
