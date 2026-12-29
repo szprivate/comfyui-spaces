@@ -245,7 +245,7 @@ export function createParamsInstance(v, host, st, saved, id) {
     // this context answers with THIS view's item (its pin while locked) and builds into THIS view's body,
     // so every row, scrub and key acts on the item shown here.
     function rebuildCb() {
-        title.textContent = "Parameters";
+        title.textContent = "Inspector";
         const ctx = Object.create(v);
         ctx._isParamsCtx = true;
         ctx.channelsPanel = content;
@@ -268,7 +268,7 @@ export function createParamsInstance(v, host, st, saved, id) {
             title.textContent = "Comp";
             const n = doc.createElement("div");
             n.className = "mg-note";
-            n.textContent = "The comp's node properties are in the first Parameters panel.";
+            n.textContent = "The comp's node properties are in the first Inspector panel.";
             content.append(n);
             return;
         }
@@ -301,7 +301,7 @@ export function createParamsInstance(v, host, st, saved, id) {
             title.textContent = "Tool options";
             const n = doc.createElement("div");
             n.className = "mg-note";
-            n.textContent = "The drawing tool's options are in the first Parameters panel.";
+            n.textContent = "The drawing tool's options are in the first Inspector panel.";
             content.append(n);
         }
     }

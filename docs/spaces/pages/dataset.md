@@ -1,6 +1,6 @@
 # Dataset
 
-Open **ComfyUI → Dataset** in the lower bar to review training images.
+Open **Window → Dataset** to review training images.
 
 ## Panels and tools
 

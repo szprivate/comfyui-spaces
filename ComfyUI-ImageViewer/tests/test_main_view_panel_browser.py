@@ -52,7 +52,9 @@ class MainViewPanelTests(unittest.TestCase):
             P.switchTab('pic_a');}""")
         keys = pg.evaluate("()=>__panel.tabOrder.filter(k=>__panel.allTabs[k])")
         self.assertEqual(pg.evaluate("()=>__panel.dockViewEl.querySelector('.pt-name').textContent"), "pic_a")
-        pg.click("comfyui-image-viewer-panel >> #view-switch-btn")
+        pg.click(".view-titlebar .ws-more:visible")
+        pg.locator(".ws-popup button", has_text="Change panel").click()
+        pg.wait_for_selector(".view-switch-menu")
         items = pg.evaluate("()=>[...__panel.shadowRoot.querySelectorAll('.view-switch-menu .previz-menu-item')].map(e=>e.textContent.trim())")
         self.assertGreaterEqual(len(items), len(keys))
         self.assertTrue(any(i.startswith("✓") for i in items), items)
@@ -66,11 +68,11 @@ class MainViewPanelTests(unittest.TestCase):
 
     def assert_panel_menu(self, pg):
         self.assertTrue(pg.evaluate("""() => {
-            const p = __panel, menu = p.dockViewEl.querySelector(':scope > .view-titlebar + .space-menubar');
-            return menu && menu.nextElementSibling === p.dockViewBody &&
+            const p = __panel, menu = p.container.querySelector(':scope > .tab-bar + .space-menubar');
+            return menu && !p.dockViewEl.contains(menu) &&
                 p.container.querySelectorAll('.space-menubar').length === 1;
         }"""))
-        self.assertAlmostEqual(self.rect(pg, ".space-menubar")["w"], self.rect(pg, "view")["w"], delta=2)
+        self.assertAlmostEqual(self.rect(pg, ".space-menubar")["w"], self.rect(pg, ".tab-bar")["w"], delta=2)
 
     def test_the_main_view_is_dragged_beside_a_panel(self):
         pg = self.page()
@@ -129,7 +131,7 @@ class MainViewPanelTests(unittest.TestCase):
         self.assertTrue(st["behind"])
         self.assertTrue(st["front"])
         self.assertEqual(st["shown"], "none")
-        self.assertEqual(st["tabs"], [st["view"], "Parameters"])
+        self.assertEqual(st["tabs"], [st["view"], "Inspector"])
         p = self.rect(pg, "#params-panel")
         self.assertAlmostEqual(p["w"], v["w"], delta=4)      # it has the main view's room
         self.shot(pg, "5-parameters-as-a-tab-of-the-main-view")

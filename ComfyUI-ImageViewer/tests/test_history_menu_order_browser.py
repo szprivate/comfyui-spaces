@@ -243,18 +243,13 @@ class HistoryMenuOrderTests(unittest.TestCase):
         self.assertIn("world", got["label"])
         self.assertEqual(got["items"], ["world.spz"])
 
-    def test_the_history_button_stands_right_of_the_file_browser(self):
+    def test_the_history_button_is_above_files_on_the_asset_rail(self):
         pg = self.page()
-        info = pg.evaluate("""() => {
-          const sr = window.__panel.shadowRoot;
-          const b = sr.getElementById('browser-toggle-btn'), h = sr.getElementById('history-toggle-btn');
-          const rb = b.getBoundingClientRect(), rh = h.getBoundingClientRect();
-          return { shown: getComputedStyle(h).display !== 'none' && rh.width > 0, next: b.nextElementSibling === h,
-                   right: rh.left >= rb.right - 1, sameRow: Math.abs(rh.top - rb.top) < 4,
-                   icon: !!h.querySelector('svg.lucide-history'), active: h.classList.contains('active') };
-        }""")
-        self.assertEqual(info, {"shown": True, "next": True, "right": True, "sameRow": True, "icon": True, "active": True})
-        pg.locator("comfyui-image-viewer-panel #history-toggle-btn").first.click()
+        history = pg.locator(".ws-left .ws-history:visible").first
+        files = pg.locator(".ws-left .ws-browser:visible").first
+        self.assertLess(history.bounding_box()["y"], files.bounding_box()["y"])
+        self.assertEqual(history.get_attribute("aria-pressed"), "true")
+        history.click()
         self.assertFalse(pg.evaluate("() => window.__panel.isPanelDocked('history')"))
 
     def test_approve_is_last_and_only_while_a_run_waits(self):

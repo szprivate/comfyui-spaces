@@ -120,6 +120,7 @@ import { EditVolLineMixin } from "./imageViewer_editVolLine.js";
 import { EditSectionsMixin } from "./imageViewer_editSections.js";
 import { EditAfxPlayMixin } from "./imageViewer_editAfxPlay.js";
 import { EditAfxMixin } from "./imageViewer_editAfx.js";
+import { WorkspaceMixin } from "./imageViewer_workspace.js";
 import { BarGroupsMixin } from "./imageViewer_barGroups.js";
 import { ExportViewMixin } from "./imageViewer_exportView.js";
 import { FullscreenMixin } from "./imageViewer_fullscreen.js";
@@ -347,6 +348,7 @@ class ViewerPanel extends HTMLElement {
     }
 
     connectedCallback() {
+        if (this._wsRails) this.watchWorkspaceStatus();
         // Named so the viewer's keybindings can name it as their target element —
         // that is what keeps ComfyUI from dispatching them app-wide. See
         // imageViewer_keymap.js. Set here rather than in the constructor, which is
@@ -365,6 +367,7 @@ class ViewerPanel extends HTMLElement {
     }
 
     disconnectedCallback() {
+        clearInterval(this._wsStatusTimer);
         if (this._agentTagTimer) { clearInterval(this._agentTagTimer); this._agentTagTimer = null; }
         if (this._stateContextWatchStop) this._stateContextWatchStop();
         this.persistViewerState();
@@ -715,6 +718,7 @@ class ViewerPanel extends HTMLElement {
         this.setupCompareSlider();
         this.setupTimelineEvents();
         this._initTools();
+        this.initWorkspace();
         this.setupExplorerDrop();      // OS files → viewport
         this.setupGraphDropTarget();   // history thumb → ComfyUI graph
         this.setupTimelineFrameDrag(); // shift-drag the frame on screen → graph
@@ -1013,7 +1017,7 @@ class ViewerPanel extends HTMLElement {
             this.paramsBtn           = document.createElement("button");
             this.paramsBtn.id        = "params-btn";
             this.paramsBtn.innerText = "";
-            this.paramsBtn.title     = "Toggle Parameters Panel";
+            this.paramsBtn.title     = "Toggle Inspector";
             const histBtn = sr.getElementById('history-toggle-btn');
             if (histBtn && histBtn.parentNode) histBtn.parentNode.insertBefore(this.paramsBtn, histBtn.nextSibling);
             else if (this.refreshBtn && this.refreshBtn.parentNode) this.refreshBtn.parentNode.insertBefore(this.paramsBtn, this.refreshBtn);
@@ -1811,7 +1815,7 @@ Object.assign(
     EditSectionsMixin,
     EditAfxPlayMixin,
     EditAfxMixin,
-    BarGroupsMixin,
+    BarGroupsMixin, WorkspaceMixin,
     ExportViewMixin,
     FullscreenMixin,
     ViewerAudioMixin,

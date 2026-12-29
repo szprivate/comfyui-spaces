@@ -180,7 +180,10 @@ export const PlaybackMixin = {
         const batchSize = this.getImgCount();
         let text = `Tensor Shape: [${batchSize}, ${size.h}, ${size.w}, 3]`;
         if (batchSize === 1) text += " [Still Frame]";
-        this.shapeOverlay.innerText = text;
+        this.shapeOverlay.title = text;
+        this.shapeOverlay.innerText = batchSize > 1
+            ? `${size.w} × ${size.h}   ·   ${batchSize} frames   ·   ${this.effectiveFps()} fps`
+            : `${size.w} × ${size.h}   ·   Still`;
     },
 
     // ── Tab / image count helpers ────────────────────────────────────────────
@@ -256,6 +259,7 @@ export const PlaybackMixin = {
     },
 
     applyTimelineBounds(imgCount = this.getImgCount()) {
+        this.container?.classList.toggle("single-frame", imgCount === 1 && !this._videoMode);
         const bounds           = this.getTimelineBounds(imgCount);
         this.timeline.min      = bounds.min;
         this.timeline.max      = bounds.max;
@@ -536,7 +540,7 @@ export const PlaybackMixin = {
     _updatePathBar(o) {
         if (!this.pathBar) return;
         const text = this._framePathLabel(o);
-        this.pathBar.textContent   = text;
+        this.pathBar.textContent   = text.split(/[\\/]/).pop();
         this.pathBar.title         = text;
         this.pathBar.style.display = text ? 'block' : 'none';
     },

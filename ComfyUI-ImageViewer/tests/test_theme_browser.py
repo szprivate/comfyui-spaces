@@ -112,6 +112,8 @@ class ThemeBrowserTests(_Base):
         pg.evaluate("() => __setPref('ImageViewer.Colours.Preset', 'comfy')")
         panel = ".history-panel"
         self.assertEqual(pg.evaluate(BG, panel), "rgb(43, 47, 56)")
+        for selector in (".ws-display", ".ws-rail", ".ws-info"):
+            self.assertEqual(pg.evaluate(BG, selector), "rgb(43, 47, 56)", selector)
         # var() and color-mix() are resolved: the buttons are the card's colour, the border half way to white.
         cols = pg.evaluate("""async () => {
             const { THEME } = await import('/extensions/viewer/imageViewer_theme.js');
@@ -210,7 +212,7 @@ class ThemePaintBrowserTests(_PaintBase):
         # The default, the Paint preset: Paint looks as it always did.
         self.assertEqual(pg.evaluate(BG, root), "rgb(21, 21, 24)")
         self.assertEqual(pg.evaluate(BG, wrap), "rgb(35, 35, 39)")
-        self.assertEqual(pg.evaluate(BG, ".paint-bar"), "rgb(29, 29, 33)")
+        self.assertEqual(pg.evaluate(BG, ".space-menubar"), "rgb(29, 29, 33)")
         # Another preset's colours: Paint follows.
         pg.evaluate("""async () => {
             const { PRESETS, THEME } = await import('/extensions/viewer/imageViewer_theme.js');
@@ -218,7 +220,7 @@ class ThemePaintBrowserTests(_PaintBase):
         }""")
         self.assertEqual(pg.evaluate(BG, root), "rgb(18, 22, 32)")
         self.assertEqual(pg.evaluate(BG, wrap), "rgb(11, 14, 21)")
-        self.assertEqual(pg.evaluate(BG, ".paint-bar"), "rgb(28, 34, 48)")
+        self.assertEqual(pg.evaluate(BG, ".space-menubar"), "rgb(28, 34, 48)")
         # The accent reaches Paint's sliders and the lit buttons of the lower bar, which no table names.
         acc = "(sel) => getComputedStyle(__panel.shadowRoot.querySelector(sel)).accentColor"
         self.assertEqual(pg.evaluate(acc, ".paint-optbar input[type=range]"), "rgb(76, 154, 255)")

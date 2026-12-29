@@ -65,7 +65,7 @@ export const THEME = [
       rules: (c) => [[":host", `background: ${c}`],
                      [".paint-root", `background: ${c}`], [".paint-view", `background: ${shade(c, -0.1)}`]] },
     { key: "panel", name: "Panel background", base: "0d0d0d", group: "chrome",
-      tip: "Every dock panel: History, Parameters, files, the Edit panels (unless the timeline has its own below).",
+      tip: "Every dock panel: History, Inspector, files, the Edit panels (unless the timeline has its own below).",
       rules: (c) => [[sel(PANELS), `background: ${c}`], [".insp-tabs", `background: ${c}`],
                      [".src-monitor", `background: ${c}`],
                      [".paint-panel", `background: ${c}`], [".paint-part-panel > .paint-slot", `background: ${c}`],
@@ -169,6 +169,9 @@ export const PRESETS = {
         button: "2a2a30", text: "dddddd", border: "2b2b30", accent: "ff6600", viewer: "232327" }),
     classic: { name: "Classic (the viewer before presets)",
                values: Object.fromEntries(THEME.map((t) => [t.key, t.base])) },
+    neutral: preset("Neutral grey", {
+        window: "202020", panel: "292929", title: "303030", tabbar: "252525", lowerbar: "292929",
+        button: "393939", text: "eeeeee", border: "444444", accent: "cccccc", viewer: "202020" }),
     grey: preset("Medium grey", {
         window: "2b2b2b", panel: "333333", title: "3a3a3a", tabbar: "262626", lowerbar: "363636",
         button: "4a4a4a", text: "e0e0e0", border: "454545", accent: "f08a3a", viewer: "1e1e1e" }),
@@ -336,7 +339,7 @@ function spacesCss(v) {
     };
     const tokens = Object.entries(palette).map(([k, c]) => `--sp-${k}:${c};`).join(" ");
     const page = ".ay-wrap,.ay-away,.ay-combo-list,.ayc-overlay,.ayt-overlay,.spaces-settings,.sz-gp-float,.sz-gp-menu";
-    const viewer = ".panel-titlebar,.thumb-ctx-menu,.previz-menu,.edit-dialog,.agenty-tag-dialog,.paint-dlg,.space-menubar,.agent-chat-body";
+    const viewer = ".panel-container,.panel-titlebar,.thumb-ctx-menu,.previz-menu,.edit-dialog,.agenty-tag-dialog,.paint-dlg,.space-menubar,.agent-chat-body";
     const roots = (selectors) => `:is(${selectors}) {
         ${tokens}
         --sp-radius:7px; --sp-shadow:0 10px 32px rgb(0 0 0 / 28%);

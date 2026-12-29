@@ -35,6 +35,7 @@
 // Members of a group lie next to each other in their split, and the slot's
 // room is the front one's.
 import { api } from "../../scripts/api.js";
+import { stripSpaceEmoji } from "./imageViewer_spaceIcons.js";
 import * as DT from "./imageViewer_dockTree.js";
 
 // Names that are another panel now: the Channel Box lives in the Parameters panel (Sebastian 2026-11-12).
@@ -67,7 +68,7 @@ const DOCK_PANELS = {
     // Enough for the header, the path field, a list worth reading and the
     // buttons; the preview shrinks into whatever is left over.
     browser: { prop: "browserPanel", label: "Files",      minW: 180, minH: 220, defaultRail: "right" },
-    params:  { prop: "paramsPanel",  label: "Parameters", minW: 200, minH: 120, defaultRail: "right" },
+    params:  { prop: "paramsPanel",  label: "Inspector", minW: 200, minH: 120, defaultRail: "right" },
     // The outliner: the scene's tree and the buttons over it. Its numbers
     // live next door, in the Channel Box, so each can be sized on its own.
     previz:  { prop: "previzPanel",  label: "Outliner",   minW: 190, minH: 140, defaultRail: "right" },
@@ -169,8 +170,9 @@ const _minOf = (id) => { const s = _dockSpec(id); return s ? { w: s.minW + CARD,
 const _dockLabel = (id) => { const s = _dockSpec(id); const n = dockInstN(id); return s ? s.label + (n > 1 ? " " + n : "") : id; };
 // What the old shape's default was; the tree's default is read from it, so both say the same.
 const DEFAULT_RAILS = () => ({
-    left:   { width: 88,  panels: [{ id: "history", size: 1, hidden: true  }] },
-    right:  { width: 300, panels: [{ id: "browser", size: 1, hidden: true  },
+    left:   { width: 260, panels: [{ id: "history", size: 1, tab: "assets", hidden: true },
+                                   { id: "browser", size: 1, tab: "assets", hidden: true, behind: true }] },
+    right:  { width: 300, panels: [
                                    { id: "previz",  size: 1, hidden: true  },
                                    { id: "layers3d", size: 1, hidden: true },
                                    { id: "picker", size: 2, hidden: true },
@@ -185,7 +187,8 @@ const DEFAULT_RAILS = () => ({
                                    { id: "paintEffects", size: 2, hidden: true, tab: "paint", behind: true },
                                    { id: "paintGenerate", size: 2, hidden: true, tab: "paint", behind: true },
                                    { id: "paintHistory", size: 1, hidden: true },
-                                   { id: "params",  size: 1, hidden: false }] },
+                                   { id: "params", size: 1, tab: "inspect", hidden: false },
+                                   { id: "agentChat", size: 1, tab: "inspect", hidden: true, behind: true }] },
     // A graph over time wants width: the Curve Editor lives under the picture.
     bottom: { height: 240, panels: [{ id: "curves", size: 1, hidden: true, tab: "tcurves", behind: false },
                                     { id: "dopeSheet", size: 1, hidden: true, tab: "tcurves", behind: true },
@@ -362,7 +365,7 @@ export const DockMixin = {
      * Open one more panel of a kind under a place (the + menu): "browser@2" beside what is there, with content
      * and state of its own. The first of a kind keeps the plain id; a closed instance's number is used again.
      */
-    dockNewInstance(base, underId) {
+    dockNewInstance(base, underId, edge = "bottom") {
         base = dockBase(_dockId(base));
         if (!this._dockCanMulti(base) || !this.dockLayout || !DT.isTreeLayout(this.dockLayout)) return false;
         const taken = this._dockInstanceIds();
@@ -381,8 +384,8 @@ export const DockMixin = {
         }
         const node = ref.kind === "view" ? DT.findView(L.root).node : DT.locate(L.root, ref.id)?.node;
         if (!node) return false;
-        const px = Math.max(spec.minH, 240);
-        L.root = DT.tidy(DT.insertBeside(L.root, node, "bottom", entry, px), this._dockKnown);
+        const px = Math.max(edge === "right" ? spec.minW : spec.minH, 240);
+        L.root = DT.tidy(DT.insertBeside(L.root, node, edge, entry, px), this._dockKnown);
         this.applyDockLayout();
         this.queuePersistViewerState && this.queuePersistViewerState();
         if (this.barGroupsSync) this.barGroupsSync();
@@ -447,11 +450,8 @@ export const DockMixin = {
         // parameters panel showing on the right, the others put away.
         const L = DT.fromRails(DEFAULT_RAILS());
         L.root = DT.tidy(L.root, this._dockKnown);
-        // The matchmove's Plate is a tab of the main view, put away (Sebastian 2026-11-20).
-        L.root = DT.insertAsTab(L.root, "view", { id: "mmPlate" });
-        const plate = DT.locate(L.root, "mmPlate");
-        if (plate) plate.node.hidden = true;
-        L.root = DT.tidy(L.root, this._dockKnown);
+        // Matchmove attaches its Plate to the view when it opens. Leaving an
+        // invisible tab on the picture here would block main-view swaps.
         return L;
     },
 
@@ -517,6 +517,7 @@ export const DockMixin = {
         this._dockMaxSync();
         this._syncPanelToggleButtons();
         this._notifyPanelsShown();
+        this.syncWorkspaceRails?.();
 
         // Compare geometry and the frame outline are measured against the
         // viewport, which has just changed width.
@@ -864,6 +865,13 @@ export const DockMixin = {
             for (const p of mates) p.behind = p !== found.entry;
         }
         this.applyDockLayout();
+        if (visible && this._wsRails) {
+            const drawer = this._dockPanelEl(id)?.closest(".ws-auto");
+            if (drawer) {
+                this._wsDrawer = drawer;
+                this.syncWorkspaceRails();
+            }
+        }
         this.queuePersistViewerState && this.queuePersistViewerState();
     },
 
@@ -1150,6 +1158,7 @@ export const DockMixin = {
             const add = this._dockAddButton(id, doc);
 
             bar.append(grip, name, add, fold, max, hide);
+            this.workspacePanelMenu(bar, id);
             el.insertBefore(bar, el.firstChild);
 
             for (const b of [fold, max, grip, add]) b.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -1157,7 +1166,10 @@ export const DockMixin = {
             add.addEventListener("click", (e) => { e.stopPropagation(); this._dockAddMenu(id, add); });
             fold.addEventListener("click", (e) => { e.stopPropagation(); this.dockToggleCollapsed(id); });
             max.addEventListener("click", (e) => { e.stopPropagation(); this.dockToggleMaximized(id); });
-            bar.addEventListener("dblclick", (e) => { if (!e.target.closest("button, select, input, a")) this.dockToggleCollapsed(id); });
+            bar.addEventListener("dblclick", (e) => { if (!e.target.closest("button, select, input, a")) {
+                if (this.isPanelCollapsed(id)) this.dockToggleCollapsed(id);
+                else this.dockToggleMaximized(id);
+            } });
 
             hide.addEventListener("pointerdown", (e) => e.stopPropagation());
             hide.addEventListener("click", (e) => {
@@ -1200,6 +1212,7 @@ export const DockMixin = {
         const fold = doc.createElement("button");      // only for _dockBarIcons; never shown
         const add = this._dockAddButton(VIEW_ID, doc);
         bar.append(grip, name, add, max);
+        this.workspacePanelMenu(bar, VIEW_ID);
         el.insertBefore(bar, el.firstChild);
         this._dockViewFold = fold;
         this._dockBarIcons(VIEW_ID, fold, max);
@@ -1215,7 +1228,7 @@ export const DockMixin = {
 
     _dockViewLabel(key) {
         if (!key) return "";
-        if (this._historyTabLabel) { try { return this._historyTabLabel(key) || key; } catch (_) { /* below */ } }
+        if (this._historyTabLabel) { try { return stripSpaceEmoji(this._historyTabLabel(key) || key); } catch (_) { /* below */ } }
         return key;
     },
 
@@ -1901,20 +1914,15 @@ export const DockMixin = {
         return space;
     },
 
-    /**
-     * The Viewer space's own layout (Sebastian 2026-11-22): the picture in the middle, the History on the left,
-     * the File browser and the Parameters panel on the right — what every other space has as its preset, and the
-     * one thing the Viewer space had no way to ask for. A panel already on the side the preset wants keeps the
-     * place the user gave it; every other panel is left as it is.
-     */
+    /** Explicit Viewer preset. Loading a saved layout takes its tree as-is. */
     dockViewerPreset() {
-        if (!this.dockPanelTo || !this.setPanelDocked) return false;
-        // The picture in the middle, even where the user dropped it as a tab behind a panel.
-        if (this.isViewBehind && this.isViewBehind()) this.dockViewFront();
-        for (const [id, side] of [["history", "left"], ["browser", "right"], ["params", "right"]]) {
-            if (this._dockSideOf(id) !== side) this.dockPanelTo(id, side);
-            if (!this.isPanelDocked(id)) this.setPanelDocked(id, true);
-        }
+        if (this.isViewBehind()) this.dockViewFront();
+        if (this._dockSideOf("history") !== "left") this.dockPanelTo("history", "left");
+        if (this._dockSideOf("params") !== "right") this.dockPanelTo("params", "right");
+        this.dockPanelAsTab("browser", "history");
+        for (const id of ["browser", "history", "params"]) this.setPanelDocked(id,true);
+        this._wsDrawer = null;
+        this.syncWorkspaceRails();
         this.queuePersistViewerState && this.queuePersistViewerState();
         return true;
     },

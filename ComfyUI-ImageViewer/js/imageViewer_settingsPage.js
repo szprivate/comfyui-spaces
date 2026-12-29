@@ -25,7 +25,7 @@ export const LAYOUT = [
       rows: ["dropImage", "dropVideo", "sztoolset.CanvasTools.align", "sztoolset.CanvasTools.alignDuration",
              "sztoolset.CanvasTools.cut", "sztoolset.CanvasTools.multiConnect"] },
     { key: "layout", title: "Where the viewer sits", family: "integrations",
-      rows: ["dockSide", "undockAs", { id: "dockWidth", adv: true }, { id: "dockHeight", adv: true }] },
+      rows: ["density", "dockSide", "undockAs", { id: "dockWidth", adv: true }, { id: "dockHeight", adv: true }] },
     { key: "browser", title: "File browser", family: "connections",
       rows: ["browserKinds", "browserFold", "browserStart"] },
     { key: "colours", title: "Colours", family: "memory",

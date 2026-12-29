@@ -250,7 +250,8 @@ export const ParamsMixin = {
 
                 const label = document.createElement("div");
                 label.className  = "param-label";
-                label.innerText  = w.name;
+                label.title = w.name;
+                label.innerText = w.name.replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
                 row.appendChild(label);
 
                 const isConnected = node.inputs && node.inputs.some(i => i.name === w.name && i.link != null);
@@ -303,6 +304,7 @@ export const ParamsMixin = {
         this.paramAnimDecorate?.();
         // A padlock on every row; a locked one greyed out (imageViewer_paramLocks.js).
         this.paramLocksDecorate?.();
+        this.refreshInspector?.();
         this.keyBarSync?.();
         this.paramRefreshCurves?.();
     },

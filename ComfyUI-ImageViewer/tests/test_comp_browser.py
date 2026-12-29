@@ -2536,7 +2536,7 @@ class CompBrowserTests(unittest.TestCase):
             return {{ here: !!bar.querySelector('.cp-chan') && bar.parentNode === {self.ED}.stage.closest('.cp-root'),
                 row: Math.abs((r.top + r.bottom) / 2 - (p.top + p.bottom) / 2),
                 readout: bar.querySelector('.cp-exp-v').textContent,
-                atHome: c.parentNode === __panel.viewport, hidden: getComputedStyle(c).display === 'none' }}; }}""")
+                atHome: c.parentNode.matches(".ws-display"), hidden: getComputedStyle(c).display === 'none' }}; }}""")
         self.assertTrue(st["here"] and st["atHome"] and st["hidden"], st)
         self.assertLess(st["row"], 3, st)
         self.assertEqual(st["readout"], "0.0 EV")
@@ -2612,7 +2612,7 @@ class CompBrowserTests(unittest.TestCase):
         self.assertEqual(self.pixel(pg, 0.5, 0.5), before)
         self.assertEqual(pg.evaluate(f"() => {self.ED}.comp().nodes.find((n) => n.id === 'Constant1').color"), [0.1, 0.2, 0.05, 1])
         pg.evaluate("() => __panel.compTabLeave()")
-        self.assertTrue(pg.evaluate("() => __panel.exposureControl.parentNode === __panel.viewport"))
+        self.assertTrue(pg.evaluate("() => __panel.exposureControl.parentNode.matches('.ws-display')"))
         self.assertTrue(pg.evaluate("() => getComputedStyle(__panel.exposureControl).display !== 'none'"))
         self.assertEqual(self.errors, [])
 

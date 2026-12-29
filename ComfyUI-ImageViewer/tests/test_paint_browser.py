@@ -390,8 +390,8 @@ class PaintBrowserTests(unittest.TestCase):
         self.assertEqual((st["w"], st["h"], st["px"], st["empty"]), (1920, 1080, [255, 255, 255, 255], False))
         self.assertTrue(st["key"].startswith("paint:new-"), st)
         self.assertEqual(pg.locator(".paint-bar").count(), 0)
-        labels = ["File", "Edit", "Select", "Image", "Layer", "Filter", "View", "Generate", "Window"]
-        self.assertEqual(pg.locator(".space-menubar:visible button").all_text_contents(), labels)
+        labels = ["File", "Edit", "Select", "Image", "Layer", "Filter", "View", "Generate", "Window", "Tools", "Help"]
+        self.assertEqual(pg.locator(".space-menubar:visible [data-menu]").all_text_contents(), labels)
         for label in labels:
             pg.locator(".space-" + label.lower() + ":visible").click()
             rows = pg.locator(".previz-menu-item:visible").all_text_contents()

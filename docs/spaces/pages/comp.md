@@ -12,13 +12,13 @@ Combine images and effects in a node graph. Open **Spaces → Comp** at the top 
 | --- | --- |
 | **Node Graph** | Build the image from top to bottom. Press **Tab** to search for a node. |
 | **Viewer** | Select a node and press **1** to see its output. |
-| **Parameters** | Adjust the selected node at the current frame. |
+| **Inspector** | Adjust the selected node at the current frame. |
 | **Layers** | Inspect and arrange layer operations. |
 | **Dope Sheet and Curve Editor** | Move keys and shape how values change between them. |
 
 ## Preview a blur without changing the source
 
-1. In the Node Graph, press **Tab** and add **Read**. In Parameters, choose **Open** beside File and select an image.
+1. In the Node Graph, press **Tab** and add **Read**. In Inspector, choose **Open** beside File and select an image.
 2. Add **Blur**. If needed, drag the bottom output of Read to the top input of Blur.
 3. Select Blur, press **1** and increase its size. The Viewer should soften.
 4. Select Read and press **1** to compare the original. Return to Blur and press **1** again.

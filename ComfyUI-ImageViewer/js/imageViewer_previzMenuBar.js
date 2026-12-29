@@ -24,7 +24,7 @@ import { PREF, setPref } from "./imageViewer_settings.js";
 const WINDOWS = [
     ["Outliner", "previz", "View3DPrevizPanel"],
     // The Parameters panel: on a 3D tab it shows the channels (the Channel Box's rows).
-    ["Parameters", "params", "View3DChannelBox"],
+    ["Inspector", "params", "View3DChannelBox"],
     ["Curve Editor", "curves", "View3DCurvesPanel"],
     ["Dope Sheet", "dopeSheet", "View3DDopeSheet"],
     ["Anim Layers", "animLayers"],
@@ -44,7 +44,7 @@ const WINDOWS = [
 ];
 
 // [label, class (kept from the old Outliner buttons, so nothing that looks for them breaks), entries]
-const MENUS = [
+export const MENUS = [
     ["File", "previz-mb-file", (p) => p._previzFileMenuEntries()],
     ["Edit", "previz-mb-edit", (p) => p._previzEditBarEntries()],
     ["Create", "previz-mb-create", (p) => p._previzAddMenuEntries()],
@@ -98,7 +98,8 @@ export const PrevizMenuBarMixin = {
 
     /** Open (or with `toggle`, close again) one of the bar's menus by its name. */
     previzMenuBarOpen(name, anchor = null, toggle = false) {
-        const b = anchor || (this._previzMenuBtns && this._previzMenuBtns[name]);
+        const global = this._spaceBar?.dataset.space === "3d" && this._spaceBar.querySelector(`[data-menu="${name}"]`);
+        const b = anchor || global || this._previzMenuBtns?.[name];
         if (!b) return null;
         const open = this._previzAddMenu && this._previzBarMenu === b;
         if (this._previzBarMenu) this._previzBarMenu.classList.remove("open");

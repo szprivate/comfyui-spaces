@@ -122,16 +122,7 @@ export const LayoutMixin = {
         if (saved && typeof saved === "object") this.factoryDefaultLayout = saved;
         else console.log("imageViewer: no saved factory default layout found");
         if (!this.factoryDefaultLayout) {
-            this.factoryDefaultLayout = {
-                top: "60px", left: "60px",
-                width: "50vw", height: "50vh",
-                params: { visible: true, width: "300px", side: "right" },
-                history: { visible: false, width: "80px" },
-                browser: { visible: false, width: "300px" },
-                // Deliberately no `dock` key: the legacy block above is read
-                // through dockLayoutFromLegacy, which lands on the same
-                // arrangement and keeps one description of the default.
-            };
+            this.factoryDefaultLayout = { dock: this._defaultDockLayout() };
         }
     },
 
@@ -281,14 +272,14 @@ export const LayoutMixin = {
 
     applyLayout(mode) {
         // Only the panels of the space that is up; the viewer stays where it is.
-        if (mode === "__space_reset__") { if (this.dockSpaceReset) this.dockSpaceReset(); return; }
+        if (mode === "__space_reset__") { this._wsManualLayout = false; if (this.dockSpaceReset) this.dockSpaceReset(); return; }
         if (mode === "__state_export__") { if (this.exportViewerStateDialog) this.exportViewerStateDialog(); return; }
-        if (mode === "__factory__") { this.applyFactoryDefault(); return; }
+        if (mode === "__factory__") { this._wsManualLayout = false; this.applyFactoryDefault(); return; }
         if (mode === "__make_default__") { this.storeFactoryDefault(); return; }
 
         if (mode.startsWith("custom:")) {
             const data = this.customLayouts[mode.split(":")[1]];
-            if (data) this._applyLayoutData(data);
+            if (data) { this._wsManualLayout = true; this._applyLayoutData(data); }
             return;
         }
 

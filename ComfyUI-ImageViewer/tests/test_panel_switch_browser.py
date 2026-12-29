@@ -77,7 +77,7 @@ class PanelSwitchTests(unittest.TestCase):
         pg.goto(f"http://127.0.0.1:{self.port}/dock.html")
         pg.wait_for_function("window.__ready===true", timeout=20000)
         pg.evaluate("()=>{const all=document.querySelectorAll('comfyui-image-viewer-panel'); if(all[1]) all[1].style.display='none'}")
-        pg.evaluate("()=>{const P=__panel;P.setPanelDocked('history',true);P.setPanelDocked('browser',true);"
+        pg.evaluate("()=>{const P=__panel;P.dockPanelTo('browser','right');P.setPanelDocked('history',true);P.setPanelDocked('browser',true);"
                     "P.setPanelDocked('agentChat',false);P.applyDockLayout();}")
         pg.wait_for_timeout(300)
         return pg
@@ -87,7 +87,8 @@ class PanelSwitchTests(unittest.TestCase):
         return pg.locator("comfyui-image-viewer-panel").first      # the harness's setup() makes a second one
 
     def open_switch(self, pg, panel_id):
-        self.viewer(pg).locator(f"#{panel_id}-switch-btn").click()     # Playwright pierces the open shadow root
+        self.viewer(pg).locator(f"#{panel_id}-switch-btn").locator("..").locator(".ws-more").click(timeout=4000)
+        self.viewer(pg).locator(".ws-popup button", has_text="Change panel").click(timeout=4000)
         pg.wait_for_timeout(100)
         return pg.evaluate(MENU)
 
@@ -99,13 +100,13 @@ class PanelSwitchTests(unittest.TestCase):
         pg = self.page()
         info = pg.evaluate("""()=>{const sr=__panel.shadowRoot, el=sr.getElementById('params-panel');
             const bar=el.querySelector(':scope > .panel-titlebar'), cs=getComputedStyle(el);
-            const first=bar.firstElementChild;
+            const first=bar.querySelector(".ws-more");
             return {h: bar.getBoundingClientRect().height, radius: parseFloat(cs.borderTopLeftRadius),
                     border: cs.borderTopStyle, first: first.className, tag: first.tagName}}""")
         self.assertGreaterEqual(info["h"], 24)
-        self.assertGreater(info["radius"], 3)
+        self.assertLessEqual(info["radius"], 3)
         self.assertEqual(info["border"], "solid")
-        self.assertEqual((info["tag"], info["first"]), ("BUTTON", "pt-switch"), "the switch stands left of the name")
+        self.assertEqual((info["tag"], info["first"]), ("BUTTON", "ws-button ws-more"))
 
     def test_the_title_bar_wears_a_slight_accent_of_the_space(self):
         pg = self.page()
@@ -125,14 +126,13 @@ class PanelSwitchTests(unittest.TestCase):
         pg = self.page()
         items = self.open_switch(pg, "params")
         self.assertEqual(items[0], "# Viewer")
-        self.assertIn("\u2713  Parameters", pg.evaluate(
+        self.assertIn("\u2713  Inspector", pg.evaluate(
             "()=>[...__panel._previzAddMenu.querySelectorAll('.previz-menu-item')].map(e=>e.textContent)"))
         for name in ("History", "Files"):
             self.assertIn(name, items)
         self.assertFalse(any(i.startswith("# 3D") for i in items), "3D panels only on a 3D tab")
-        self.assertTrue(pg.evaluate("()=>__panel.shadowRoot.getElementById('params-switch-btn').classList.contains('open')"))
-        # a press on the button again closes it
-        self.viewer(pg).locator("#params-switch-btn").click()
+        self.assertTrue(pg.evaluate("()=>__panel.paramsPanel.querySelector('.ws-more').classList.contains('open')"))
+        pg.keyboard.press("Escape")
         pg.wait_for_timeout(100)
         self.assertIsNone(pg.evaluate(MENU))
 
@@ -146,9 +146,9 @@ class PanelSwitchTests(unittest.TestCase):
         after = pg.evaluate(LAYOUT)
         self.assertEqual(after["right"], ["browser"])
         self.assertFalse(pg.evaluate("()=>__panel.isPanelDocked('params')"))
-        # and back: Parameters comes up where Files is now
+        # and back: Inspector comes up where Files is now
         self.open_switch(pg, "browser")
-        self.pick(pg, "Parameters")
+        self.pick(pg, "Inspector")
         self.assertEqual(pg.evaluate(LAYOUT)["right"], ["params"])
 
     def test_a_panel_open_elsewhere_trades_places(self):
@@ -173,7 +173,7 @@ class PanelSwitchTests(unittest.TestCase):
         pg.wait_for_timeout(200)
         items = self.open_switch(pg, "curves")
         self.assertIn("# 3D", items)
-        self.assertIn("Parameters", items, "the channel box is the Parameters panel on a 3D tab, and is called that")
+        self.assertIn("Inspector", items, "the channel box is the Inspector panel on a 3D tab, and is called that")
         self.pick(pg, "Dope Sheet")
         L = pg.evaluate(LAYOUT)
         self.assertIn("dopeSheet", L["bottom"])

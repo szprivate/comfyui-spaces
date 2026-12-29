@@ -369,7 +369,7 @@ const ACTION_DEFS = [
     })),
     { key: "View3DClipsPanel", label: "3D View: Show / Hide Clip Sequencer",
       enabled: _previz, run: (p) => p.togglePanelDocked("clips") },
-    { key: "View3DChannelBox", label: "3D View: Show / Hide Parameters",
+    { key: "View3DChannelBox", label: "3D View: Show / Hide Inspector",
       enabled: _previz, run: (p) => p.togglePanelDocked("params") },
 
     // On a 3D tab F frames the selection (over the Outliner: shows it there) - imageViewer_previzHotkeys.js.
@@ -392,6 +392,8 @@ const ACTION_DEFS = [
       run: (p) => p.toggleFullscreen() },
     { key: "TogglePageDock", label: "Cycle Viewer Dock Position", combo: { key: "d", shift: true },
       run: (p) => p.togglePageDock() },
+    { key: "Commands", label: "Search commands", combo: { key: "k", ctrl: true },
+      run: (p) => p.openCommands() },
     { key: "ToggleHelp",   label: "Toggle Hotkey Help",      combo: { key: "?", shift: true },
       run: (p) => p.toggleHelpOverlay() },
 ];

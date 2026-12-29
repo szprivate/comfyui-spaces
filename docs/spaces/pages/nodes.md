@@ -6,7 +6,7 @@
 
 Shows images, masks, videos, sounds and 3D models in the viewer. Its output, `image`, is the input passed through.
 
-Its settings come in groups, in this order: **In the viewer** (group, label), **Save**, **Format**, **Image sequence** and **Destutter**. In the Parameters panel each group is a heading you can fold; what is folded is remembered.
+Its settings come in groups, in this order: **In the viewer** (group, label), **Save**, **Format**, **Image sequence** and **Destutter**. In the Inspector panel each group is a heading you can fold; what is folded is remembered.
 
 | Input | What it does |
 |---|---|
@@ -45,7 +45,7 @@ With a shot and `save_to_output` enabled, Send offers these controls.
 | `version` | The `v###` in the folder and the file name |
 | `suffix` | Added to the file name |
 
-The path is `<base>/<sequence>/<shot>/images/v001/<shot>_v001_<suffix>` under ComfyUI's output folder. From AYON the sequence and shot are the last two parts of the active instance's folder path (`/03_sequences/spec/spec_0210` gives `spec/spec_0210`). The Save heading in the Parameters panel shows the path before you run. An image sequence drops the trailing `_` (`spec_0210_v001.1001.exr`) and, like any sequence, moves to the next version rather than write over one. The node only reads the context; it changes nothing in AYON or agentY.
+The path is `<base>/<sequence>/<shot>/images/v001/<shot>_v001_<suffix>` under ComfyUI's output folder. From AYON the sequence and shot are the last two parts of the active instance's folder path (`/03_sequences/spec/spec_0210` gives `spec/spec_0210`). The Save heading in the Inspector panel shows the path before you run. An image sequence drops the trailing `_` (`spec_0210_v001.1001.exr`) and, like any sequence, moves to the next version rather than write over one. The node only reads the context; it changes nothing in AYON or agentY.
 
 API clients should pass the workflow in `extra_pnginfo.workflow` to include manual settings.
 

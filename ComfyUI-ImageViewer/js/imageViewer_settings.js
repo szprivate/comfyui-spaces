@@ -85,6 +85,7 @@ export const PREF = {
     showInfo:       P + "View.ShowInfo",
     hiddenOverlays: P + "View.HiddenOverlays",
     historyLimit:   P + "History.Limit",
+    density: P + "Dock.Density",
     dockSide:       P + "Dock.Side",
     dockLastSide:   P + "Dock.LastSide",
     dockWidth:      P + "Dock.Width",
@@ -346,6 +347,12 @@ function defs() {
             onChange: panelApply(PREF.historyLimit),
         },
         // ── Docking (the viewer as a panel of the page; imageViewer_mixinPageDock.js) ──
+        {
+            id: PREF.density, category: sec("Docking", "Density"),
+            name: "Interface density", type: "combo", defaultValue: "standard",
+            options: opts([["compact", "Compact"], ["standard", "Standard"], ["comfortable", "Comfortable"]]),
+            sortOrder: 671, onChange: panelApply(PREF.density),
+        },
         {
             id: PREF.dockSide, category: sec("Docking", "Side"),
             name: "Viewer placement",
@@ -751,6 +758,9 @@ export const PrefsMixin = {
                     this.browserKindSel.value = prefKinds();
                     this._browserFilterChanged({ now: true });
                 }
+                return;
+            case PREF.density:
+                if (this.container) this.container.dataset.density = value;
                 return;
             case PREF.dockSide:
                 if (this.setPageDock && String(value || "") !== this.pageDockSide()) {

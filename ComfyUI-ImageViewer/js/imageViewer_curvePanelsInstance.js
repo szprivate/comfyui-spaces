@@ -406,7 +406,7 @@ export function createParamCurvesInstance(v, host, st, saved) {
         bar.className = "curves-node-bar";
         nodeSel = doc.createElement("select");
         nodeSel.className = "curves-node-sel";
-        nodeSel.title = "Whose keyed parameters this panel shows — Follow Parameters tracks the Parameters panel";
+        nodeSel.title = "Whose keyed parameters this panel shows — Follow Inspector tracks the Inspector panel";
         nodeSel.onchange = () => {
             st._paramCurveNode = nodeSel.value || null;
             st._paramCurveKey = null;
@@ -477,7 +477,7 @@ export function createParamCurvesInstance(v, host, st, saved) {
             nodeSel.innerHTML = "";
             const follow = doc.createElement("option");
             follow.value = "";
-            follow.textContent = "Follow Parameters";
+            follow.textContent = "Follow Inspector";
             nodeSel.append(follow);
             for (const n of nodes) {
                 const o = doc.createElement("option");

@@ -4,7 +4,7 @@
 
 <img src="../images/history.png" alt="The History panel with three groups" width="220" align="right">
 
-The History panel (**ComfyUI ▸ History** in the lower bar) collects every render from every tab: 100 items by default, up to 500 (set at the bottom of the panel). It is kept across page reloads and ComfyUI restarts. Clicking a thumbnail shows it in the tab it was created in.
+The History panel (**Window → History**) collects every render from every tab: 100 items by default, up to 500 (set under History options **•••**). It is kept across page reloads and ComfyUI restarts. Clicking a thumbnail shows it in the tab it was created in.
 
 ### Where the History is saved
 
@@ -29,7 +29,7 @@ Thumbnails are sorted into groups. The group comes from the `group` input of the
 | Multi-select | <kbd>Ctrl</kbd>+click, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+click for a range |
 | Compare | <kbd>Shift</kbd>+click two items, or select several and press <kbd>C</kbd> ([Comparing](viewer.md#comparing)) |
 | Remove from History | <kbd>Shift</kbd>+<kbd>Delete</kbd> or right-click ▸ **Remove**; the file on disk is kept |
-| Clear | Trash button in the lower bar |
+| Clear | History options **••• → Clear History** |
 
 ## Thumbnail actions
 

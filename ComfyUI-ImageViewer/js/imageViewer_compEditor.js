@@ -4322,7 +4322,7 @@ export function createCompEditor(host, opts = {}) {
         // A pinned view (propsSel) does not mount the picture's tools: they draw on the first panel's top node,
         // and mounting them here would take them off it (and Paint's stroke list with it).
         if (n.type === "paint") {
-            if (propsSel) pane.append(el(doc, "div", "mg-empty", "Strokes are painted in the first Parameters panel."));
+            if (propsSel) pane.append(el(doc, "div", "mg-empty", "Strokes are painted in the first Inspector panel."));
             else paintTool.section(n, pane, first);
         }
         if (WUI.draws(n.type)) WUI.section(wctx(), n);
@@ -4345,7 +4345,7 @@ export function createCompEditor(host, opts = {}) {
         }
         if (n.type === "roto") {
             if (first && !propsSel) rotoSection(n);
-            else pane.append(el(doc, "div", "mg-empty", propsSel ? "The shapes are drawn in the first Parameters panel."
+            else pane.append(el(doc, "div", "mg-empty", propsSel ? "The shapes are drawn in the first Inspector panel."
                 : "The shapes are drawn in the panel on top: click this node in the graph to bring it there."));
         }
         if (first && !propsSel && n.type !== "roto" && o.roto && o.roto.unmount) o.roto.unmount();

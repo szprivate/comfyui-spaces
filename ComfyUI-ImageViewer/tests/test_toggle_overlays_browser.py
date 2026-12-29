@@ -33,7 +33,7 @@ SETUP = """async () => {
 
 # Each overlay: the element, and whether it shows (its computed display).
 SHOWN = """() => { const P = window.__panel, vp = P.viewport;
-  const q = (s) => vp.querySelector(s);
+  const q = (s) => P.container.querySelector(s);
   const on = (el) => !!el && getComputedStyle(el).display !== 'none';
   return { off: vp.classList.contains('overlays-off'), btn: P.overlaysBtn.classList.contains('active'),
     shape: on(q('#shape-overlay')), exposure: on(q('#exposure-control')), path: on(q('.path-bar')),

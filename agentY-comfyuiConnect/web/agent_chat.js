@@ -6125,6 +6125,13 @@ let _AGENTY_CHAT = null;
 // panel of its own (agent_panel_host.js). It exists from page load, before the
 // sidebar tab has ever been opened, and builds the panel on first use.
 window.agentYPanelHost = {
+  status() {
+    const chat = _AGENTY_CHAT;
+    if (!chat) return "inactive";
+    if (chat.activeAsk) return "waiting";
+    if (chat.streaming) return "working";
+    return chat._hostUp ? "connected" : "offline";
+  },
   version: 1,
   mountInto(elm, opts) {
     if (!_AGENTY_CHAT) _AGENTY_CHAT = new AgentChat();

@@ -8,29 +8,40 @@
 - Spaces opens docked on the right. Click the dock button in the tab bar or press <kbd>Shift</kbd>+<kbd>D</kbd> to cycle through right, left and bottom. Drag the edge beside the canvas to resize.
 - Click **Undock** to move Spaces to a separate window or tab. Dock it again to return to the same side.
 
-On the lower bar, click **Toggle overlays** to switch all overlays on or off. Click the arrow beside it to choose individual overlays. When the dock is too narrow, open **•••** (Viewer tools) for these controls and the other tools on the right.
+## Find your way around
+
+![Viewer with History on the left and Inspector on the right](../images/workspace-layout.jpg)
+
+[See History in a narrow dock](../images/workspace-drawer.jpg) · Sample images from scikit-image.
+
+- **Top left** — Open **Spaces** to start a new Viewer, 3D, Matchmove, Motion, Comp, Paint, Edit or Farm tab. **+** starts another tab in the current space. Use **File → Open recent** to return to a document.
+- **Menu bar** — The menus follow the active space. In a narrow dock, open the menu at the top left. **Window** lists available panels. **Tools** includes Queue prompt and Clear viewer temp files.
+- **Left** — Open [History](history.md) or Files to find media. Search History by name or group. Use the list button to switch between thumbnails and rows. Its **•••** menu shows tag filters, retention, thumbnail size and Clear History.
+- **Centre** — In Viewer, use the bar above the image for fit, zoom, channel, colour space, exposure, comparison, overlays and framing. The arrow beside Overlays controls individual items. Drawing tools sit beside the picture. Click the filename below it to copy the path or open its folder when an absolute path is available.
+- **Right** — Open Inspector for the current selection or **Agent** for chat. The dot shows connection and activity. An offline Agent offers **Start server** when opened.
+- **Bottom** — Scrub, step, play, change speed or set keys. On narrow docks, **•••** also offers layout, overlay, sound and framing options.
+
+Press **Ctrl+K** (**Cmd+K** on macOS) over Spaces to search commands, menus and panels. Use the arrow keys to select a result, **Enter** to run it and **Esc** to dismiss. Unavailable actions are dimmed. Change the shortcut in ComfyUI's keybinding settings.
 
 ## Panels
 
-Panels and the picture share the viewer's area, split side by side and one above the other as you like.
+- Drag a header to a panel edge to split the area. Drop it in the middle to stack panels as tabs. Drag the divider to resize.
+- Open **•••** in a header to change or add a panel, duplicate a supported panel beside or below, fold it, maximise it or close it. Double-click a header to maximise or restore. Double-click a folded header to expand it.
+- A duplicate has its own state. Closing a duplicate removes that instance. Closing the original puts it away until you reopen it from **Window**.
+- The main picture can also move. Drag its header to an edge or use **••• → Change panel** to show another document.
+- Use the layout button on the top bar or **Tools → Panel layout** to save an arrangement or restore a default. Each space remembers its panels. **Reset this space’s panels** affects the active space only.
 
-- Drag a panel by its title bar onto any edge of another panel, of the picture or of the whole area: that place splits in two, the panel on the side you dropped it. Drop it onto the middle of a panel to stack both as tabs.
-- Drag the gap between two places to share the room differently.
-- The button left of the panel name switches what that slot shows.
-- The buttons next to **✕** collapse the panel to its title bar or maximise it over the viewer. A collapsed panel keeps its width, also when every panel of a pane is collapsed.
-- **+** in a title bar adds a panel underneath: pick one from the menu and that place splits in two. Most panels can be open more than once (see below); picking one of those that is already open opens **another one of it**, with content of its own. The others move there. The main view has a **+** too.
-- **Panels come in instances.** History, Files, Parameters, the 3D panels and the comp Node Graph can be open as many times as you like: each instance keeps its own state — a folder of its own in Files, a pan and zoom of its own in an editor. A Parameters instance shows what the space shows (the selected item's channels in 3D, the comp's node properties in Comp, ComfyUI's node parameters in the Viewer), and its padlock pins it to the selection it had when locked. The Node Graph's instances are views of the **same** network: a move or a selection made in one shows in all, and each has the graph's own menus and button bar. The Edit, Paint and Motion panels, the comp's Layers and Curve Editor, and the Agent chat stay single. An instance's **✕** closes it for good; the first panel of a kind keeps its place, put away. Instances are saved with the layout, each space's, and come back with it.
-- Every space (Viewer, 3D, Comp, Edit, Paint, Motion, Farm) keeps a layout of its own: arrange the panels for 3D work once and they come back with every 3D tab. **Reset this space's panels** in the **layout** menu puts the space that is up back to how it shipped.
-- **The main view is a panel too.** Its title bar names the tab it shows; the switch button at its left picks another open tab, or trades places with a panel. Drag the bar to put the picture beside a panel, above or below it, or along an edge of the whole area; drop it on the middle of a panel to swap the two. The button at its right fills the viewer with it. Each space keeps where its main view is.
-- The **layout** menu saves the current arrangement, every space's, under a name and can set it as default.
+## Narrow docks and density
 
-Open **Spaces** at the top left of the viewer and choose a name to create a new tab. The button shows the current space’s icon. A coloured line marks each space with an open tab. Use **Window** to show or hide panels. **File → Open recent…** lists documents for the current space, History snapshots in Viewer and jobs in Farm. Choosing a job takes you to its queue entry without resubmitting it.
+Spaces measures the viewer width. Below 1200 px the left sidebar becomes a drawer. Below 900 px the right sidebar does too. Choose the side icons to open panels and click outside to dismiss. Use the pin at the foot of a rail to keep that side open. A named layout keeps its arrangement when you load it.
+
+Open **Tools → Workspace options** to choose Compact, Standard or Comfortable controls. You can also change the density in **Settings → Spaces Workspace**. Workspace options let you hide drawing tools, exposure controls, framing controls, media information, thumbnail badges or playback on stills. Sidebar pins and these visibility choices are local to the browser.
 
 ## File browser
 
 <img src="../images/file-browser.png" alt="The file browser on a project folder with a preview" width="300" align="right">
 
-Opened with the folder button in the lower bar.
+Open **Files** with the folder button on the left.
 
 - **Filter** accepts wildcards (`*.exr`, `hero_??.png`) and persists while you change folders; **Kind** limits the list to images, video, audio, 3D and so on.
 - Double-click opens a file. Rows can be dragged onto the picture, the canvas (creates a loader node), a cut or the Agent chat.
@@ -48,7 +59,9 @@ Every dialog that opens, saves or exports a file has the same folder browser at 
 
 Folders can only be picked inside ComfyUI's input, output and temp folders and the folders added under **Settings ▸ Spaces Workspace ▸ Folders**.
 
-## Parameters
+## Inspector
+
+Select a ComfyUI node to edit its inputs. Larger forms include a search field. Hover over a label to pin that input to the top of its group. The lock protects its value.
 
 Shows the widgets of the node selected on the canvas; the padlock pins it to one node. While a drawing tool is active it shows the tool's options instead, on a 3D tab the selected item's channels, and on a Comp tab the selected comp nodes. Each parameter row has a small padlock of its own (shown on hover): a locked parameter keeps its value. Its field and its widget on the canvas are greyed out, edits made with several nodes selected pass it by, and it cannot be keyed. The lock is saved with the workflow.
 
@@ -56,6 +69,6 @@ Shows the widgets of the node selected on the canvas; the padlock pins it to one
 
 Open **Settings ▸ Spaces Workspace**. Search by name or expand a section to change playback, comparison, folders, History, annotation, 3D, docking or canvas gestures. The reset arrow restores a changed value. See [Hotkeys](hotkeys.md) for keybindings.
 
-Under **Colours**, choose a preset or turn on **Show advanced settings** to edit individual colours. By default Spaces follows ComfyUI. With **Everywhere** selected, the Agent sidebar, workspace panels, Groups panel, menus and settings share your palette. Moving the Agent into a separate viewer window keeps the same colours. Select **On the Edit page** to limit the palette to that workspace and keep the sidebar’s original colours.
+Under **Colours**, choose a preset or turn on **Show advanced settings** to edit individual colours. Spaces follows ComfyUI’s active colour scheme by default. Choose **Neutral grey** for an optional grey interface. With **Everywhere** selected, the Agent sidebar, workspace panels, Groups panel, menus and settings share your palette. Moving the Agent into a separate viewer window keeps the same colours. Select **On the Edit page** to limit the palette to that workspace and keep the sidebar’s original colours.
 
 Viewer preferences follow your OS profile through `~/.comfyui_image_viewer/settings.json`. Canvas preferences use ComfyUI’s own settings. Changes to both apply immediately. In **Spaces Agent**, choose **Save Agent settings** before closing the page.

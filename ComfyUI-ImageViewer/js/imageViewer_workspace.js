@@ -1,0 +1,490 @@
+import { app } from "../../scripts/app.js";
+// The workspace owns presentation. The dock tree still owns panel placement,
+// and the commands below use the same handlers as menus and key bindings.
+import { VIEWER_ACTIONS, runViewerAction, viewerActionKeyLabel } from "./imageViewer_keymap.js";
+import { PREF, pref, setPref } from "./imageViewer_settings.js";
+import { notice } from "./imageViewer_exportUI.js";
+
+const paths = {
+    plus:"M12 5v14M5 12h14", search:"M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
+    sliders:"M3 7h6m4 0h8M3 17h10m4 0h4M9 4h4v6H9zM13 14h4v6h-4z",
+    history:"M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l4 2",
+    browser:"M3 6h7l2 2h9v12H3z", params:"M3 4h18v16H3zM14 4v16",
+    agentChat:"M4 4h16v13H9l-5 4zM8 9h8m-8 4h4",
+    compare:"M12 3v18M4 5h16v14H4zM7 8v8",
+    roto:"M5 18C5 7 11 5 19 5M3 16h4v4H3zM17 3h4v4h-4z",
+    sam3:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+    sam3box:"M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M10 12h4M12 10v4",
+    annotate:"M4 16 16 4l4 4L8 20H4zM14 6l4 4",
+    list:"M4 5h16M4 12h16M4 19h16", pin:"M8 3h8l-1 8 4 4H5l4-4zM12 15v6",
+    menu:"M3 6h18M3 12h18M3 18h18",
+};
+function el(parent, tag, cls, text = "") {
+    const node = parent.ownerDocument.createElement(tag);
+    node.className = cls;
+    node.textContent = text;
+    parent.append(node);
+    return node;
+}
+function drawIcon(b,icon) {
+    b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[icon]}"/></svg>`;
+}
+function button(parent, icon, title, action) {
+    const b = el(parent, "button", "ws-button ws-" + icon);
+    b.type = "button";
+    b.title = title;
+    b.setAttribute("aria-label", title);
+    if (paths[icon]) drawIcon(b,icon);
+    else b.textContent = "•••";
+    b.onclick = e => { e.stopPropagation(); action(b); };
+    return b;
+}
+function popup(panel, anchor, entries) {
+    const r = anchor.getBoundingClientRect();
+    return panel._previzOpenMenu(entries, r.left, r.bottom + 3, anchor, "ws-popup");
+}
+const settingsKey = "Spaces.workspace.controls";
+function preferences() {
+    try { return JSON.parse(localStorage.getItem(settingsKey)) || {}; } catch { return {}; }
+}
+function check(on, label) { return (on ? "✓ " : "") + label; }
+
+export const WorkspaceMixin = {
+    initWorkspace() {
+        const c = this.container;
+        this._workspacePrefs = preferences();
+        c.dataset.density = pref(PREF.density) || "standard";
+        const q = s => c.querySelector(s);
+        const top = q(".tab-buttons");
+        const actions = el(top, "div", "ws-actions");
+        q("#context-button").after(actions);
+        button(actions, "search", "Search commands", () => this.openCommands());
+        actions.append(q(".layout-picker-wrap"), q("#fullscreen-btn"));
+        button(actions, "sliders", "Workspace options", b => popup(this, b, this.workspaceOptions()));
+        this.tabBar.querySelector(".tabs-container").after(button(this.tabBar, "plus", "New tab in current space",
+            () => this.newSpaceTab(c.dataset.space || "viewer")));
+
+        // Reserve a strip next to the viewport so annotation controls never cover pixels.
+        this.dockViewBody.prepend(this._toolbar);
+        const display = el(this.dockViewEl, "div", "ws-display");
+        this.dockViewBody.before(display);
+        display.append(q("#fit-btn"), q("#zoom-sel"), this.exposureControl);
+        const modes = el(display, "div", "ws-modes");
+        for (const [tool,b] of Object.entries(this._toolBtns || {})) {
+            if (paths[tool]) drawIcon(b,tool);
+        }
+        button(modes,"compare","Cycle compare modes",() => this.cycleCompareMode());
+        for (const id of ["overlays-btn","overlays-more-btn","frame-mask-btn","frame-mask-more-btn"]) {
+            modes.append(q("#" + id));
+        }
+        const info = el(this.dockViewEl, "div", "ws-info");
+        info.append(this.shapeOverlay, this.pathBar);
+        this.pathBar.tabIndex = 0;
+        this.pathBar.setAttribute("role", "button");
+        this.pathBar.onclick = () => this.workspacePath();
+        this.pathBar.onkeydown = e => {
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); this.workspacePath(); }
+        };
+        // Keep original button handlers for shortcuts, plug-ins and secondary menus.
+        const secondary = el(c, "div", "ws-secondary");
+        secondary.hidden = true;
+        for (const id of ["help-btn","history-toggle-btn","browser-toggle-btn","clear-cache-btn","refresh"]) {
+            secondary.append(q("#" + id));
+        }
+        this.workspaceHistory();
+        this.workspaceInspector();
+        this.workspaceRails();
+        this.applyWorkspaceOptions();
+        this.barGroupsSync();
+    },
+
+    workspaceNavigation() {
+        const bar = this._spaceBar;
+        const buttons = [...bar.children];
+        const menu = button(bar, "menu", "Application menus", b => popup(this, b, buttons.map(item => ({
+            label: item.textContent, run: () => this.previzMenuBarOpen(item.dataset.menu,
+                Object.assign(b, { _entries: item._entries }), false),
+        }))));
+        bar.prepend(menu);
+        const agent = button(bar, "agentChat", "Agent", () => this.workspaceOpenPanel("agentChat"));
+        el(agent, "span", "ws-agent-label", "Agent");
+        this.workspaceAgentState();
+    },
+
+    workspaceAgentState() {
+        const agent = this._spaceBar?.querySelector(".ws-agentChat");
+        if (!agent) return;
+        const state = window.agentYPanelHost?.status?.() || "offline";
+        agent.dataset.status = state;
+        agent.title = "Agent · " + state;
+        agent.setAttribute("aria-label", agent.title);
+    },
+
+    workspaceView(a) {
+        return [
+            { label: "Project context…", run: () => this.container.querySelector("#context-button").click() },
+            { label: "Cycle compare modes", run: () => this.cycleCompareMode() },
+            { label: "Fit to screen", run: () => this.fitView() },
+            { label: check(this.showOverlays, "Overlays"), run: () => this.toggleOverlays() },
+            { label: "Overlay options…", run: () => this._overlaysMenu(null, a) },
+            { label: "Framing mask…", run: () => this._frameMaskMenu(null, a) },
+            { label: "Sound options…", run: () => this._viewerAudioMenu(a) },
+            { label: "Full screen", run: () => this.toggleFullscreen() },
+        ];
+    },
+
+    workspaceTools(a) {
+        return [
+            { label: "Search commands…", run: () => this.openCommands() },
+            { label: "Queue prompt", run: () => this.container.querySelector("#refresh").click() },
+            { label: "Panel layout…", run: () => this.selectMenuOpen(this.layoutSel, a) },
+            { label: "Workspace options…", run: () => popup(this, a, this.workspaceOptions()) },
+            { label: "Display controls", sub: this.workspaceView(a) },
+            "-", { label: "Clear viewer temp files", run: () => this.container.querySelector("#clear-cache-btn").click() },
+        ];
+    },
+
+    workspaceOptions() {
+        return [
+            { label: "ComfyUI settings…", run: () => {
+                if (app.extensionManager?.command?.execute) return app.extensionManager.command.execute("Comfy.ShowSettingsDialog");
+                if (app.ui?.settings?.show) return app.ui.settings.show();
+                notice("info","Settings","Open ComfyUI settings and select Spaces Workspace.");
+            }},
+            { head: "Interface density" },
+            ...["compact", "standard", "comfortable"].map(d => ({
+                label: check(this.container.dataset.density === d, d[0].toUpperCase() + d.slice(1)),
+                run: () => { this.container.dataset.density = d; setPref(PREF.density, d); },
+            })),
+            { head: "Workspace" },
+            { label: check(this._workspacePrefs.auto !== false && !this._wsManualLayout,"Adapt sidebars to width"),
+                run: () => {
+                    const value = this._wsManualLayout || this._workspacePrefs.auto === false;
+                    this._wsManualLayout = false;
+                    this.workspaceSet("auto",value);
+                }},
+            ...Object.entries({ playback: "Playback on stills", tools: "Drawing tools",
+                exposure: "Exposure and colour", masks: "Overlays and framing", info: "Media information",
+                badges: "Thumbnail badges" }).map(([key,label]) => ({
+                label: check(this._workspacePrefs[key] !== false, label),
+                run: () => this.workspaceSet(key, this._workspacePrefs[key] === false),
+            })),
+        ];
+    },
+
+    workspaceSet(key, value) {
+        this._workspacePrefs[key] = value;
+        try { localStorage.setItem(settingsKey, JSON.stringify(this._workspacePrefs)); } catch {}
+        this.applyWorkspaceOptions();
+    },
+
+    applyWorkspaceOptions() {
+        for (const key of ["playback","tools","exposure","masks","info","badges"]) {
+            this.container.classList.toggle("ws-hide-" + key, this._workspacePrefs[key] === false);
+        }
+        this.syncWorkspaceRails();
+    },
+
+    workspacePath() {
+        const path = this.pathBar.title;
+        const dialog = el(this.container, "dialog", "ws-dialog");
+        el(dialog, "strong", "", "Media location");
+        el(dialog, "p", "ws-path", path);
+        if (this.shapeOverlay.title && !this._modelMode) el(dialog,"p","",this.shapeOverlay.title);
+        const copy = el(dialog, "button", "", "Copy path");
+        copy.onclick = async () => {
+            try { await dialog.ownerDocument.defaultView.navigator.clipboard.writeText(path); dialog.close(); }
+            catch { copy.textContent = "Select the path above to copy"; }
+        };
+        if (/^(?:[A-Za-z]:[\\/]|[\\/])/.test(path)) {
+            el(dialog,"button","","Show folder").onclick = () => {
+                dialog.close();
+                this.setPanelDocked("browser",true);
+                this.browseTo(path.slice(0,Math.max(path.lastIndexOf("/"),path.lastIndexOf("\\"))+1));
+            };
+        }
+        el(dialog, "button", "", "Close").onclick = () => dialog.close();
+        dialog.onclose = () => dialog.remove();
+        dialog.onclick = e => { if (e.target === dialog) dialog.close(); };
+        dialog.showModal();
+    },
+
+    workspacePanelMenu(bar, id) {
+        const more = button(bar, "more", "Panel options", b => {
+            if (b.classList.contains("open") && this._previzAddMenu) {
+                this._previzCloseAddMenu();
+                return;
+            }
+            const control = cls => bar.querySelector(".pt-" + cls);
+            const items = [];
+            for (const [key,label] of [["switch","Change panel…"],["add","Add panel…"],["max","Maximise / restore"],
+                ["fold","Collapse / expand"],["close","Close panel"]]) {
+                const target = control(key);
+                if (!target || target.disabled) continue;
+                items.push({label, run: () => {
+                    if (key === "add") this._dockAddMenu(id,b);
+                    else if (key === "switch") {
+                        if (bar.classList.contains("view-titlebar")) this._dockViewMenu(b);
+                        else this._dockSwitchMenu(id,b);
+                    } else target.click();
+                }});
+            }
+            const base = id.split("@")[0];
+            if (this._dockCanMulti(base)) {
+                for (const [side,label] of [["bottom","Duplicate below"],["right","Duplicate beside"]]) {
+                    items.splice(2,0,{label,run: () => this.dockNewInstance(base,id,side)});
+                }
+            }
+            popup(this,b,items);
+        });
+        more.onpointerdown = e => e.stopPropagation();
+    },
+
+    workspaceRails() {
+        const main = this.container.querySelector(".main-area");
+        this._wsRails = {};
+        for (const [side,ids] of [["left",["history","browser"]],["right",["params","agentChat"]]]) {
+            const rail = this._wsRails[side] = el(main,"div","ws-rail ws-" + side);
+            // Any space-specific panels in the rail remain reachable as a group.
+            button(rail,"menu","Show " + side + " panels", () => {
+                const group = this.railEl[side];
+                this._wsDrawer = group === this._wsDrawer ? null : group;
+                this.syncWorkspaceRails();
+            });
+            for (const id of ids) {
+                const b = button(rail,id,({history:"History",browser:"Files",params:"Inspector",agentChat:"Agent"})[id],
+                    () => this.workspaceOpenPanel(id));
+                b.dataset.panel = id;
+            }
+            button(rail,"pin","Pin or unpin " + side + " sidebar", () => {
+                this.workspaceSet(side, !this._workspacePrefs[side]);
+            });
+        }
+        main.addEventListener("pointerdown", e => {
+            if (this._wsDrawer && !e.target.closest(".ws-drawer,.ws-rail,.stack-splitter")) {
+                this._wsDrawer = null;
+                this.syncWorkspaceRails();
+            }
+        });
+        this._wsResize = new ResizeObserver(() => this.syncWorkspaceRails());
+        this._wsResize.observe(main);
+        // The Agent extension mounts lazily and can run in ComfyUI's sidebar.
+        this.watchWorkspaceStatus();
+    },
+
+    watchWorkspaceStatus() {
+        clearInterval(this._wsStatusTimer);
+        this._wsStatusTimer = setInterval(() => {
+            if (this.container.isConnected && this.container.clientWidth) this.workspaceAgentState();
+        }, 2000);
+    },
+
+    workspaceOpenPanel(id) {
+        const node = this._dockPanelEl(id);
+        const drawer = node?.closest(".ws-auto");
+        const close = this.isPanelFront(id) && (!drawer || drawer.classList.contains("ws-drawer"));
+        if (close && drawer) {
+            this._wsDrawer = null;
+        } else if (close) {
+            this.setPanelDocked(id,false);
+        } else {
+            if (id === "agentChat") this.agentPanelOpen();
+            else if (!this.isPanelDocked(id)) this.setPanelDocked(id,true);
+            else this.dockTabFront(id);
+            this._wsDrawer = node?.closest(".ws-auto");
+        }
+        this.syncWorkspaceRails();
+    },
+
+    syncWorkspaceRails() {
+        if (!this._wsRails || !this.railEl) return;
+        const width = this.container.clientWidth;
+        if (!width) return;
+        const prefs = this._workspacePrefs;
+        // A maximised panel must not be hidden with its usual rail.
+        const maximised = this.container.querySelector(".dock-max");
+        if (this._wsDrawer && !this._wsDrawer.isConnected) this._wsDrawer = null;
+        const compact = width < 900;
+        this.container.classList.toggle("compact-workspace",compact);
+        this.container.querySelector(".transport")?.classList.toggle("compact-tools",compact);
+        for (const side of ["left","right"]) {
+            const rail = this.railEl[side];
+            const buttons = this._wsRails[side];
+            buttons.querySelector(".ws-pin").setAttribute("aria-pressed",!!prefs[side]);
+            // Custom splits containing the picture must always stay on screen.
+            const auto = rail && !rail.contains(maximised) && !rail.contains(this.dockViewEl) && prefs.auto !== false &&
+                !this._wsManualLayout && !prefs[side] && width < (side === "left" ? 1200 : 900);
+            // Only show a group shortcut for panels without their own button.
+            buttons.querySelector(".ws-menu").hidden = !auto || !this.dockPanelEntries().some(entry =>
+                !entry.hidden && !entry.behind && rail.contains(this._dockPanelEl(entry.id)) &&
+                ![...buttons.querySelectorAll("[data-panel]")].some(b => b.dataset.panel === entry.id));
+            if (rail) {
+                if (!auto && this._wsDrawer === rail) this._wsDrawer = null;
+                rail.classList.toggle("ws-auto",!!auto);
+                rail.classList.toggle("ws-drawer",!!auto && rail === this._wsDrawer);
+                rail.dataset.wsSide = side;
+            }
+            for (const b of buttons.querySelectorAll("[data-panel]")) {
+                const panel = this._dockPanelEl(b.dataset.panel);
+                const visible = this.isPanelFront(b.dataset.panel) && !panel?.closest(".ws-auto:not(.ws-drawer)");
+                b.setAttribute("aria-pressed",!!visible);
+            }
+        }
+    },
+
+    workspaceHistory() {
+        const strip = this.historyStrip;
+        const controls = el(this.historyPanel,"div","ws-history");
+        strip.before(controls);
+        controls.onclick = e => e.stopPropagation();
+        const search = el(controls,"input","ws-filter");
+        search.type = "search";
+        search.placeholder = "Search history";
+        search.setAttribute("aria-label",search.placeholder);
+        const footer = this.historyPanel.querySelector(".history-footer");
+        const count = el(controls,"span","ws-count");
+        const toggle = button(controls,"list","Toggle list or grid", b => {
+            const list = strip.classList.toggle("ws-list");
+            b.setAttribute("aria-pressed",list);
+            this.workspaceSet("list",list);
+        });
+        if (this._workspacePrefs.list) toggle.click();
+        button(controls,"more","History options", () => footer.classList.toggle("ws-expanded"));
+        const size = el(footer,"input","ws-size");
+        size.type = "range";
+        size.min = 60; size.max = 240; size.value = this._workspacePrefs.thumb || 110;
+        size.title = "Thumbnail size";
+        const resize = () => strip.style.setProperty("--ws-thumb",size.value + "px");
+        resize();
+        size.oninput = resize;
+        size.onchange = () => this.workspaceSet("thumb",size.value);
+        footer.onclick = e => e.stopPropagation();
+        const filter = () => {
+            const query = search.value.toLowerCase().trim();
+            let matches = 0;
+            for (const t of strip.querySelectorAll(".history-thumb")) {
+                const hit = !query || (t.title.split("\n")[0] + " " + t.dataset.caption).toLowerCase().includes(query);
+                t.classList.toggle("ws-filtered",!hit);
+                if (hit) matches++;
+            }
+            count.textContent = matches;
+        };
+        search.oninput = filter;
+        this._wsHistoryWatch = new MutationObserver(filter);
+        this._wsHistoryWatch.observe(strip,{childList:true,subtree:true,attributes:true,attributeFilter:["title"]});
+        filter();
+    },
+
+    workspaceInspector() {
+        const field = this._wsFilter = el(this.paramsPanel,"input","ws-filter");
+        this.paramsContent.before(field);
+        field.type = "search";
+        field.placeholder = "Find a parameter";
+        field.setAttribute("aria-label",field.placeholder);
+        field.oninput = () => this.refreshInspector();
+        this.refreshInspector();
+    },
+
+    refreshInspector() {
+        if (!this._wsFilter) return;
+        const root = this.paramsContent;
+        const query = this._wsFilter.value.trim().toLowerCase().replaceAll("_"," ");
+        const pins = new Set(this._workspacePrefs.pins || []);
+        const node = this.currentParamNodeId;
+        if (node !== this._wsNode) {
+            this._wsNode = node;
+            this._wsFilter.value = "";
+            if (query) return this.refreshInspector();
+        }
+        const rows = [...root.querySelectorAll(".param-row")];
+        this._wsFilter.hidden = rows.length < 5 && !query;
+        for (const row of rows) {
+            const name = row.dataset.paramName;
+            const label = row.querySelector(".param-label");
+            if (!label || !name) continue;
+            const pin = label.querySelector(".ws-pin") || button(label,"pin","Pin parameter", () => {
+                const next = new Set(this._workspacePrefs.pins || []);
+                if (next.has(name)) next.delete(name); else next.add(name);
+                this.workspaceSet("pins",[...next]);
+                this.refreshInspector();
+            });
+            pin.setAttribute("aria-pressed",pins.has(name));
+            row.classList.toggle("ws-pinned",pins.has(name));
+            row.classList.toggle("ws-filtered",!label.textContent.toLowerCase().includes(query));
+        }
+        for (const group of root.querySelectorAll(".param-group")) {
+            group.classList.toggle("ws-filtered",!!query && !group.querySelector(".param-row:not(.ws-filtered)"));
+            group.classList.toggle("ws-searching",!!query);
+        }
+    },
+
+    openCommands() {
+        const c = this.container;
+        if (c.querySelector(".ws-commands[open]")) return;
+        const dialog = el(c,"dialog","ws-dialog ws-commands");
+        dialog.setAttribute("aria-label","Search commands");
+        const search = el(dialog,"input","ws-filter");
+        search.placeholder = "Search commands and panels…";
+        search.setAttribute("aria-label","Search commands");
+        const list = el(dialog,"div","ws-results");
+        const commands = VIEWER_ACTIONS.filter(a => a.key !== "Commands").map(a => ({
+            label:a.label, key:viewerActionKeyLabel(a.key), disabled:a.enabled && !a.enabled(this),
+            run:() => runViewerAction(a,this),
+        }));
+        const add = (group,entries) => {
+            for (const e of entries || []) {
+                if (!e?.label || e.label === "Search commands…") continue;
+                const label = group + " › " + e.label.replace(/^✓\s*/,"");
+                if (typeof e.sub === "function") add(label,e.sub());
+                else if (Array.isArray(e.sub)) add(label,e.sub);
+                else if (e.run) commands.push({...e,label});
+            }
+        };
+        for (const b of this._spaceBar.querySelectorAll("[data-menu]")) {
+            try { add(b.textContent,b._entries(this,b)); }
+            catch (err) { console.warn("Spaces menu unavailable", b.dataset.menu,err); }
+        }
+        for (const b of this._spacePicker.querySelectorAll("button")) {
+            commands.push({label:"New tab › "+b.textContent,run:() => this.newSpaceTab(b.dataset.space)});
+        }
+        let index = 0, items = [];
+        const select = n => {
+            if (!items.length) return;
+            items[index]?.classList.remove("current");
+            index = (n + items.length) % items.length;
+            items[index].classList.add("current");
+            items[index].scrollIntoView({block:"nearest"});
+        };
+        search.oninput = () => {
+            list.replaceChildren();
+            const terms = search.value.toLowerCase().trim().split(/\s+/);
+            items = [];
+            for (const cmd of commands) {
+                if (!terms.every(t => cmd.label.toLowerCase().includes(t))) continue;
+                const b = el(list,"button","",cmd.label);
+                if (cmd.key) el(b,"kbd","",cmd.key);
+                b.disabled = !!cmd.disabled;
+                if (cmd.title) b.title = cmd.title;
+                b.onclick = () => {
+                    dialog.close();
+                    Promise.resolve().then(cmd.run).catch(err => notice("error","Command failed",err.message));
+                };
+                if (!b.disabled) items.push(b);
+            }
+            if (!list.children.length) el(list,"p","","No matching commands");
+            select(0);
+        };
+        search.onkeydown = e => {
+            if (e.key === "Enter") items[index]?.click();
+            else if (e.key === "ArrowUp") select(index-1);
+            else if (e.key === "ArrowDown") select(index+1);
+            else return;
+            e.preventDefault();
+        };
+        dialog.onclose = () => dialog.remove();
+        dialog.onclick = e => { if (e.target === dialog) dialog.close(); };
+        dialog.showModal();
+        search.focus();
+        search.oninput();
+    },
+};

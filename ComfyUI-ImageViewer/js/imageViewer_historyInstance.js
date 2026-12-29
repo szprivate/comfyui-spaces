@@ -667,6 +667,13 @@ export function createHistoryInstance(v, host, st, saved) {
             const what = imgObj && imgObj.label ? ` - ${imgObj.label}` : '';
             const from = snapshotTab(snapshot);
             const fromWords = from ? `, from ${v._historyTabLabel(from)}` : '';
+            thumb.dataset.caption = imgObj?.label || imgObj?.filename || from || ("Snapshot " + (idx + 1));
+            const badge = snapshot.length > 1 ? snapshot.length + " frames" : (imgObj?.type === "video" || /\.(mp4|mov|webm|mkv)$/i.test(imgObj?.filename || "")) ? "Video" : "";
+            if (badge) {
+                const tag = thumb.querySelector(".ws-badge") || thumb.appendChild(thumb.ownerDocument.createElement("span"));
+                tag.className = "ws-badge";
+                tag.textContent = badge;
+            } else thumb.querySelector(".ws-badge")?.remove();
             const groupWords = snapshotGroup(snapshot) ? ` (group ${snapshotGroup(snapshot)})` : '';
             thumb.title = borrowed
                 ? `History ${idx + 1}${what}${fromWords}${groupWords}\n` +

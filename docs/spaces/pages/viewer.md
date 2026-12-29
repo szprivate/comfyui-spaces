@@ -75,7 +75,7 @@ Audio files show their waveform; click it to seek.
 
 ## Drawing tools
 
-The toolbar at the top left of the image holds **Roto** (writes mattes to a Roto node), **SAM3 points / boxes** (writes prompts to a SAM3 Collector node) and **Annotate** (text, arrows, boxes and strokes, stored next to the file as `<name>.annotations.json`). Tool options appear in the Parameters panel. See [Nodes](nodes.md#roto-and-sam3-collector).
+The toolbar at the top left of the image holds **Roto** (writes mattes to a Roto node), **SAM3 points / boxes** (writes prompts to a SAM3 Collector node) and **Annotate** (text, arrows, boxes and strokes, stored next to the file as `<name>.annotations.json`). Tool options appear in the Inspector panel. See [Nodes](nodes.md#roto-and-sam3-collector).
 
 ### Drawing masks
 

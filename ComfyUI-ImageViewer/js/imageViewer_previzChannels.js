@@ -147,7 +147,7 @@ export const PrevizChannelsMixin = {
 
     _cbParamsTitle() {
         if (!this._cbParamsMode || !this.paramsTitle) return;
-        const t = "Parameters";
+        const t = "Inspector";
         if (this.paramsTitle.innerText !== t) this.paramsTitle.innerText = t;
     },
 

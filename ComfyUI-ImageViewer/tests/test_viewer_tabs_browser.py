@@ -292,13 +292,14 @@ class ViewTabTests(unittest.TestCase):
 
     def test_a_panel_folds_to_its_title_bar_and_fills_the_viewer_from_two_buttons(self):
         pg = self.page()
-        pg.evaluate("()=>{__panel.setPanelDocked('params', true); __panel.setPanelDocked('browser', true)}")
+        pg.evaluate("()=>{__panel.dockPanelTo('browser','right'); __panel.setPanelDocked('params', true); __panel.setPanelDocked('browser', true)}")
         pg.wait_for_timeout(200)
         box = lambda: pg.evaluate("()=>{const r=__panel.paramsPanel.getBoundingClientRect(); return [r.width, r.height]}")
         h0 = box()[1]
         sr = "comfyui-image-viewer-panel >> nth=0 >> "
         # Fold: the real button at the right of the title bar.
-        pg.locator(sr + "#params-fold-btn").click()
+        pg.locator(sr + "#params-panel .ws-more").click()
+        pg.locator(".ws-popup button", has_text="Collapse").click()
         self.assertTrue(pg.evaluate("()=>__panel.isPanelCollapsed('params')"))
         self.assertLess(box()[1], 34)        # the title bar (26 px since 2026-11-12) and the outline
         self.assertGreater(pg.evaluate("()=>__panel.browserPanel.getBoundingClientRect().height"), h0)   # the other takes the room

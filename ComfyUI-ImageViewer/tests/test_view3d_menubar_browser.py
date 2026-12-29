@@ -98,16 +98,16 @@ class MenuBarPaneTests(unittest.TestCase):
     def test_the_menu_bar_and_the_tool_column(self):
         pg = self._page()
         try:
-            labels = pg.evaluate("() => [...window.__panel._modelView().root.querySelectorAll('.model-mb-menus > button')].map((b) => b.textContent)")
+            labels = pg.evaluate("() => [...window.__panel._spaceBar.querySelectorAll('[data-menu]')].map((b) => b.textContent)")
             right = pg.evaluate("() => window.__panel._modelView().root.querySelectorAll('.model-mb-right select, .model-mb-right button').length")
             # Everything at the bar's right stays inside the bar (not over the stage and its pane frames).
             inside = pg.evaluate("""() => { const r = window.__panel._modelView().root; const bar = r.querySelector('.model-menubar').getBoundingClientRect();
-                return [...r.querySelectorAll('.model-mb-right select, .model-mb-right button, .model-mb-menus button')]
+                return [...r.querySelectorAll('.model-mb-right select, .model-mb-right button')]
                   .every((b) => { const x = b.getBoundingClientRect(); return x.top >= bar.top && x.bottom <= bar.bottom; }); }""")
             tools = pg.evaluate("() => [...window.__panel._modelView().root.querySelectorAll('.model-toolcol [data-tool]')].map((b) => b.dataset.tool)")
             outliner_bar = pg.evaluate("() => !!window.__panel.previzPanel && !!window.__panel.previzPanel.querySelector('.previz-actions, .previz-bar')")
             # A real click opens File; moving onto Edit opens Edit in its place.
-            bar = "window.__panel._modelView().root.querySelector('.model-mb-menus')"
+            bar = "window.__panel._spaceBar"
             file_btn = pg.evaluate_handle(f"() => {bar}.querySelector('[data-menu=file]')").as_element()
             edit_btn = pg.evaluate_handle(f"() => {bar}.querySelector('[data-menu=edit]')").as_element()
             file_btn.click()
@@ -126,7 +126,7 @@ class MenuBarPaneTests(unittest.TestCase):
             mode = pg.evaluate("() => window.__panel._modelView().gizmoMode")
         finally:
             pg.close()
-        self.assertEqual(labels, ["File", "Edit", "Create", "Mesh", "Rig", "Animate", "Constrain", "World", "Terrain", "Matchmove", "View", "Window"])
+        self.assertEqual(labels, ["File", "Edit", "Create", "Mesh", "Rig", "Animate", "Constrain", "World", "Terrain", "Matchmove", "View", "Window", "Tools", "Help"])
         self.assertGreaterEqual(right, 3)
         self.assertTrue(inside)
         self.assertEqual(tools[:4], ["select", "translate", "rotate", "scale"])
@@ -274,8 +274,8 @@ class MenuBarPaneTests(unittest.TestCase):
                          widgets: vis(pp.querySelector('.params-content')), title: P.paramsTitle.innerText,
                          ids: P.dockPanelEntries().map((x) => x.id),
                          alias: P.isPanelDocked('channels') === P.isPanelDocked('params') }; }""")
-            # The Windows menu's Parameters puts the panel away and back.
-            pg.evaluate("() => { const P = window.__panel; P.previzMenuBarOpen('window'); [...P.shadowRoot.querySelectorAll('button.previz-menu-item')].find((b) => /Parameters/.test(b.textContent)).click(); }")
+            # The Windows menu's Inspector puts the panel away and back.
+            pg.evaluate("() => { const P = window.__panel; P.previzMenuBarOpen('window'); [...P.shadowRoot.querySelectorAll('button.previz-menu-item')].find((b) => /Inspector/.test(b.textContent)).click(); }")
             off = pg.evaluate("() => window.__panel.isPanelDocked('params')")
             pg.evaluate("() => window.__panel.togglePanelDocked('channels')")
             on = pg.evaluate("() => window.__panel.isPanelDocked('params')")
@@ -288,7 +288,7 @@ class MenuBarPaneTests(unittest.TestCase):
             pg.close()
         self.assertTrue(st["docked"] and st["mode"] and st["box"], st)
         self.assertFalse(st["widgets"])
-        self.assertEqual(st["title"], "Parameters")
+        self.assertEqual(st["title"], "Inspector")
         self.assertTrue(st["name"])
         self.assertGreater(st["rows"], 5)
         self.assertNotIn("channels", st["ids"])

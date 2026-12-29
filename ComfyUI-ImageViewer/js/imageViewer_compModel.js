@@ -298,7 +298,7 @@ export const NODE_TYPES = {
         premult: { kind: "enum", def: "off", choices: ["on", "off"], help: "on: what comes in is multiplied by the matte (cut out); off (the default): the white shape is drawn over it, into the channels output picks" },
     } },
     paint: { label: "Paint", cat: "Draw", inputs: ["src", "reveal"], params: {
-        strokes: { kind: "strokes", def: [], help: "The strokes: painted on the picture while this node is in the Parameters panel" },
+        strokes: { kind: "strokes", def: [], help: "The strokes: painted on the picture while this node is in the Inspector panel" },
     } },
     vectors: { label: "Vectors", cat: "Time", inputs: ["src"], params: {
         smoothness: { kind: "num", def: 0.04, min: 0.001, max: 1, step: 0.005, help: "Higher: smoother, less detailed motion" },

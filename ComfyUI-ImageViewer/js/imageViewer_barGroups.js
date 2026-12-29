@@ -1,4 +1,5 @@
 // Space launchers and the shared File, Edit and Window menus.
+import { MENUS } from "./imageViewer_previzMenuBar.js";
 import { notice } from "./imageViewer_exportUI.js";
 import { recentDocs } from "./imageViewer_recentDocs.js";
 import { makeScene } from "./imageViewer_scene3d.js";
@@ -26,7 +27,7 @@ const GROUPS = [
     { id: "comfy", title: "Viewer", icon: "viewer", items: [] },
     { id: "3d", title: "3D", icon: "box", items: [
         { label: "Outliner", id: "previz" },
-        { label: "Parameters", id: "params" },
+        { label: "Inspector", id: "params" },
         { label: "Anim Layers", id: "animLayers" },
         { label: "Curve Editor", id: "curves" },
         { label: "Layers", id: "layers3d" },
@@ -47,7 +48,7 @@ const GROUPS = [
     ] },
     { id: "comp", title: "Comp", icon: "comp", items: [
         { label: "Node Graph", id: "compGraph" },
-        { label: "Parameters", id: "params" },
+        { label: "Inspector", id: "params" },
         { label: "Layers", id: "compLayers" },
         { label: "Curve Editor", id: "compCurves" },
         { label: "Dope Sheet", id: "compDope" },
@@ -174,22 +175,6 @@ export const BarGroupsMixin = {
         trigger.textContent = "•••";
         trigger.onclick = () => this._openTransportTools(trigger);
         bar.append(trigger);
-
-        // Measure the actual row, including optional keying controls, at its
-        // current zoom. A wrapped clear button means the right group won't fit.
-        const end = bar.querySelector("#clear-cache-btn");
-        const fit = () => {
-            if (!bar.clientWidth) return;
-            bar.classList.remove("compact-tools");
-            if (this.pageDockSide() && !this.popoutWindow &&
-                end.getBoundingClientRect().top >= bar.getBoundingClientRect().top + end.getBoundingClientRect().height) {
-                bar.classList.add("compact-tools");
-            }
-        };
-        this._transportObserver = new ResizeObserver(fit);
-        this._transportObserver.observe(bar);
-        this._transportObserver.observe(this.previzEnsureKeyBar().bar);
-        fit();
     },
 
     _openTransportTools(trigger) {
@@ -212,11 +197,15 @@ export const BarGroupsMixin = {
             { label: "Sound options…", run: () => this._viewerAudioMenu(trigger) },
             "-",
             action("fullscreen-btn", "Full screen"),
-            action("browser-toggle-btn", "File browser"),
-            action("history-toggle-btn", "History"),
+            { label:"File browser", run:() => this.workspaceOpenPanel("browser") },
+            { label:"History", run:() => this.workspaceOpenPanel("history") },
             action("refresh", "Queue prompt"),
             action("clear-cache-btn", "Clear viewer temp files"),
         ];
+        for (const [id,label] of [["speed-sel","Playback speed"],["loop-sel","Loop mode"]]) {
+            const select = this.container.querySelector("#" + id);
+            if (!select.offsetWidth) rows.unshift({ label: label + "…", run: () => this.selectMenuOpen(select,trigger) });
+        }
         const rect = trigger.getBoundingClientRect();
         this._previzOpenMenu(rows, rect.left, rect.top - 4, trigger, "transport-menu");
     },
@@ -323,7 +312,7 @@ export const BarGroupsMixin = {
             if (list.length) out.push({ title, items: list });
         };
         add("Viewer", [{ id: "history", label: "History" }, { id: "browser", label: "Files" },
-                       { id: "params", label: "Parameters" }, { id: "agentChat", label: "Agent" }]);
+                       { id: "params", label: "Inspector" }, { id: "agentChat", label: "Agent" }]);
         const kind = this._tabSpaceKind(this.activeTab);
         for (const g of GROUPS) {
             if (ICON_SPACE[g.icon] === kind) add(g.title, g.items);
@@ -437,7 +426,8 @@ export const BarGroupsMixin = {
         for (const { items } of this.panelSwitchGroups()) {
             for (const { label, id } of items) {
                 entries.push({ label: (this.isPanelDocked(id) ? "✓ " : "") + label, run: () => {
-                    if (this.isPanelDocked(id) && !this.isPanelFront(id)) this.dockTabFront(id);
+                    if (["history","browser","params","agentChat"].includes(id)) this.workspaceOpenPanel(id);
+                    else if (this.isPanelDocked(id) && !this.isPanelFront(id)) this.dockTabFront(id);
                     else if (id.startsWith("edit")) this.editTlPanelToggle(id);
                     else this.togglePanelDocked(id);
                 }});
@@ -459,14 +449,11 @@ export const BarGroupsMixin = {
             this._spaceBar = this.dockViewBody.ownerDocument.createElement("div");
             this._spaceBar.className = "space-menubar model-mb-menus";
         }
-        // Keep the menus with the main panel, above its viewport and optional Source view.
-        if (this._spaceBar.nextElementSibling !== this.dockViewBody) {
-            this.dockViewBody.before(this._spaceBar);
-        }
+        if (this._spaceBar.parentNode !== this.container) this.tabBar.after(this._spaceBar);
         if (this._spaceBar.dataset.space === kind) return;
         this._spaceBar.dataset.space = kind;
-        this._spaceBar.style.display = kind === "3d" ? "none" : "flex";
-        if (kind !== "3d") this.previzBuildMenuBar(this._spaceBar, [
+        this.container.dataset.space = kind;
+        const menus = kind === "3d" ? MENUS : [
             ["File", "space-file", (p, anchor) => p._spaceFile(kind, anchor)],
             ["Edit", "space-edit", p => p._spaceEdit(kind)],
             ...(kind === "paint" ? ["Select", "Image", "Layer", "Filter", "View", "Generate"].map(label => {
@@ -474,8 +461,19 @@ export const BarGroupsMixin = {
                 return [label, "space-" + name, p => p._paintActive()?.editor?.["_" + name + "Menu"]()
                     || [{ label: "No picture open", disabled: true }]];
             }) : []),
+            ...(kind === "paint" ? [] : [["View", "space-view", (p, a) => p.workspaceView(a)]]),
             ["Window", "space-window", p => p._spaceWindows(kind)],
+        ];
+        this.previzBuildMenuBar(this._spaceBar, [
+            ...menus,
+            ["Tools", "space-tools", (p, a) => p.workspaceTools(a)],
+            ["Help", "space-help", p => [
+                { label: "Search commands…", run: () => p.openCommands() },
+                { label: "Keyboard shortcuts", run: () => p.toggleHelpOverlay(true) },
+            ]],
         ]);
+        this.workspaceNavigation();
+
     },
 
     /** Light each group whose panel is up. Called whenever the dock layout is applied. */
