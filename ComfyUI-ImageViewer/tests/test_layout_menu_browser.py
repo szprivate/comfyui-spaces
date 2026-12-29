@@ -34,8 +34,41 @@ class LayoutMenuBrowserTests(_Base):
     def test_the_menu_has_its_items_with_no_layouts_file(self):
         pg = self.page_with({})
         vals = pg.evaluate(OPTIONS)
-        for v in ("__factory__", "__make_default__", "__dock__:right", "__dock__:", "__manage__", "__store__"):
+        for v in ("__factory__", "__make_default__", "__dock__:right", "__dock__:left", "__dock__:bottom", "__manage__", "__store__"):
             self.assertIn(v, vals)
+        self.assertNotIn("__dock__:", vals)
+        self.assertEqual(self.errors, [])
+
+    def test_dock_tools_collapse_and_restore(self):
+        pg = self.page_with({})
+        pg.set_default_timeout(4000)
+        pg.evaluate("""() => {
+            for (const side of ["right", "left", "bottom"]) {
+                const cell = document.createElement("div");
+                cell.id = "comfyui-body-" + side;
+                cell.style.cssText = "position:fixed;right:0;bottom:0;width:1500px;height:900px";
+                document.body.append(cell);
+            }
+            __panel.setPageDock("");
+            __panel.setViewerToggleState(true);
+        }""")
+        self.assertEqual(pg.evaluate("__panel.pageDockSide()"), "right")
+        for label, selector in [("Overlay options", "#overlays-menu"),
+                                ("Framing mask options", "#frame-mask-menu"),
+                                ("Sound options", ".previz-menu-item:text('Audio scrubbing')"),
+                                ("Panel layout", ".iv-select-menu")]:
+            pg.locator(".transport-tools:visible").click()
+            pg.locator(".transport-menu button", has_text=label).click()
+            pg.wait_for_selector(selector)
+            pg.keyboard.press("Escape")
+        pg.evaluate("() => { __panel.applyLayout('__factory__'); }")
+        for side in ["right", "left", "bottom"]:
+            self.assertEqual(pg.evaluate("__panel.pageDockSide()"), side)
+            if side != "bottom":
+                pg.locator("#pagedock-btn:visible").click()
+        pg.locator("#overlays-more-btn:visible").click()
+        pg.wait_for_selector("#overlays-menu")
+        self.assertFalse(pg.locator(".transport-tools").first.is_visible())
         self.assertEqual(self.errors, [])
 
     def test_layouts_saved_under_the_old_name_are_listed(self):

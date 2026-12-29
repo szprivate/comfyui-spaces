@@ -236,7 +236,7 @@ export const UIMixin = {
     },
 
     /** Right-click on Toggle Overlays: a switch for all of them, then one per overlay. */
-    _overlaysMenu(ev) {
+    _overlaysMenu(ev, anchor = this.overlaysBtn) {
         if (ev) { ev.preventDefault(); ev.stopPropagation(); }
         const host = this.container;
         if (!host) return null;
@@ -280,7 +280,7 @@ export const UIMixin = {
         host.appendChild(menu);
         // Above the button, inside the panel.
         const r = host.getBoundingClientRect();
-        const b = (this.overlaysBtn || ev.target).getBoundingClientRect();
+        const b = anchor.getBoundingClientRect();
         const w = menu.offsetWidth, h = menu.offsetHeight;
         // Inside what shows of the panel: it may run past the window's edge.
         const view = doc.defaultView || window;
@@ -487,6 +487,7 @@ export const UIMixin = {
             this.container.style.height = "100vh";
             this._setIcon(this.undockBtn, 'icon-dock');
             this.undockBtn.title        = "Dock to main window";
+            this._pageDockSyncButton?.();
             this.style.display          = 'none';
 
             this.popoutWindow.onbeforeunload = () => this.restoreDock();
@@ -520,6 +521,7 @@ export const UIMixin = {
         this.container.style.height     = "";
         this.container.style.fontFamily = "";
         this.style.display              = 'flex';
+        this._pageDockSyncButton?.();
         this.bindClearButton();
         this._watchViewportResize && this._watchViewportResize();
         this._afterViewportMoved && this._afterViewportMoved();
@@ -1441,57 +1443,4 @@ export const UIMixin = {
         };
     },
 
-    // ── Panel resize handles ─────────────────────────────────────────────────
-
-    setupResizing() {
-        let activeR = null;
-        this.shadowRoot.querySelectorAll('.resizer').forEach(r => {
-            r.onmousedown = (e) => { activeR = e.target.className; e.preventDefault(); };
-        });
-        window.addEventListener('mousemove', (e) => {
-            if (!activeR) return;
-            const rect = this.getBoundingClientRect();
-            if (activeR.includes('r-right')  || activeR.includes('r-br') || activeR.includes('r-tr')) { const w = e.clientX - rect.left;   if (w > 200) this.style.width  = `${w}px`; }
-            if (activeR.includes('r-bottom') || activeR.includes('r-br') || activeR.includes('r-bl')) { const h = e.clientY - rect.top;    if (h > 200) this.style.height = `${h}px`; }
-            if (activeR.includes('r-left')   || activeR.includes('r-bl') || activeR.includes('r-tl')) { const delta = rect.left - e.clientX; const nw = rect.width  + delta; if (nw > 200) { this.style.left = `${e.clientX}px`; this.style.width  = `${nw}px`; } }
-            if (activeR.includes('r-top')    || activeR.includes('r-tr') || activeR.includes('r-tl')) { const delta = rect.top  - e.clientY; const nh = rect.height + delta; if (nh > 200) { this.style.top  = `${e.clientY}px`; this.style.height = `${nh}px`; } }
-        });
-        window.addEventListener('mouseup', () => { activeR = null; });
-    },
-
-    // ── History panel resize ─────────────────────────────────────────────────
-
-
-    // ── Panel dragging ────────────────────────────────────────────────────────
-
-    setupPanelDragging() {
-        const startDrag = (e) => {
-            if (this.pageDockSide && this.pageDockSide()) return;   // docked: the page places it
-            if (e.target.closest('.tab'))                return;
-            if (e.target.closest('button, select, input')) return;
-            const rect = this.getBoundingClientRect();
-            if (e.clientY - rect.top > 40)               return;
-
-            this.isDraggingPanel = true;
-            this.dragStartX      = e.clientX - rect.left;
-            this.dragStartY      = e.clientY - rect.top;
-
-            this.style.bottom = "auto"; this.style.right  = "auto";
-            this.style.width  = `${rect.width}px`;
-            this.style.height = `${rect.height}px`;
-            this.style.left   = `${rect.left}px`;
-            this.style.top    = `${rect.top}px`;
-            e.preventDefault();
-        };
-
-        this.tabBar.onmousedown       = startDrag;
-        this.container.onmousedown    = startDrag;
-
-        window.addEventListener('mousemove', (e) => {
-            if (!this.isDraggingPanel) return;
-            this.style.left = `${e.clientX - this.dragStartX}px`;
-            this.style.top  = `${e.clientY - this.dragStartY}px`;
-        });
-        window.addEventListener('mouseup', () => { this.isDraggingPanel = false; });
-    },
 };

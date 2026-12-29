@@ -53,18 +53,20 @@ export const ViewerAudioMixin = {
             }
         }
         btn.onclick = () => this.viewerAudioToggle("play");
-        more.onclick = () => {
-            const st = this._viewerAudio();
-            const tick = (on, label) => (on ? "✓ " : "  ") + label;
-            const r = more.getBoundingClientRect();
-            const rows = [{ label: tick(st.play, "Audio playback"), run: () => this.viewerAudioToggle("play") },
-                          { label: tick(st.scrub, "Audio scrubbing"), disabled: !st.play, run: () => this.viewerAudioToggle("scrub") }];
-            // Below the caret; the menu turns upwards itself where the viewer ends.
-            this._previzOpenMenu?.(rows, r.left, r.bottom + 2, more);
-        };
+        more.onclick = () => this._viewerAudioMenu(more);
         this.audioBtn = btn;
         this.audioMoreBtn = more;
         this._viewerAudioDraw();
+    },
+
+    _viewerAudioMenu(anchor) {
+        const st = this._viewerAudio();
+        const tick = (on, label) => (on ? "✓ " : "  ") + label;
+        const r = anchor.getBoundingClientRect();
+        const rows = [{ label: tick(st.play, "Audio playback"), run: () => this.viewerAudioToggle("play") },
+                      { label: tick(st.scrub, "Audio scrubbing"), disabled: !st.play, run: () => this.viewerAudioToggle("scrub") }];
+        // Below the caret; the menu turns upwards itself where the viewer ends.
+        this._previzOpenMenu?.(rows, r.left, r.bottom + 2, anchor);
     },
 
     /** "play" or "scrub" switched (or set to `on`); what is playing is heard, or not, at once. */

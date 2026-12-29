@@ -1,6 +1,5 @@
 // imageViewer_mixinPageDock.js    The viewer as a panel of the ComfyUI page
 //
-// Floating, the viewer sits over the canvas and covers whatever is under it.
 // Docked to the page, it is a panel of its own beside the canvas: the canvas —
 // and ComfyUI's sidebar, bottom panel and menus with it — get the rest of the
 // window, so nothing is covered and every ComfyUI side panel still opens.
@@ -17,9 +16,6 @@
 // over the placeholder. Re-parenting it would pause a playing video (a media
 // element is paused when it leaves the document) and re-run connectedCallback.
 //
-// Those cells are ComfyUI's page structure rather than an extension API. If one
-// is missing — another frontend, a future redesign — docking is refused and the
-// viewer simply stays floating.
 import { PREF, pref, setPref } from "./imageViewer_settings.js";
 
 const CELLS = { right: "comfyui-body-right", left: "comfyui-body-left", bottom: "comfyui-body-bottom" };
@@ -27,14 +23,14 @@ const SLOT_ID = "comfyui-image-viewer-pagedock-slot";
 const MIN_SIZE = 240;
 // The resize handle that faces the canvas, per side: the only edge that moves.
 const HANDLE = { right: "r-left", left: "r-right", bottom: "r-top" };
-const FLOAT_KEYS = ["left", "top", "right", "bottom", "width", "height"];
+const POSITION_KEYS = ["left", "top", "right", "bottom", "width", "height"];
 
 export const PAGE_DOCK_SIDES = Object.keys(CELLS);
 
 export const PageDockMixin = {
 
     _initPageDock() {
-        this._pageDock = { side: "", float: null, drag: null, lastVisible: null };
+        this._pageDock = { side: "", drag: null, lastVisible: null };
 
         // The viewer is shown and hidden from many places (the toggle, the close
         // button, the popout); watching its own style is what catches them all.
@@ -55,53 +51,37 @@ export const PageDockMixin = {
         } catch (e) { /* resize events will do */ }
 
         // Docked, one edge resizes — and it resizes the cell, not the viewer.
-        // Captured ahead of the floating resizers' own handler.
         this.shadowRoot.addEventListener("mousedown", (e) => this._pageDockGrab(e), true);
         window.addEventListener("mousemove", (e) => this._pageDockDrag(e));
         window.addEventListener("mouseup", () => this._pageDockDrop());
 
-        const saved = String(pref(PREF.dockSide) || "");
-        if (PAGE_DOCK_SIDES.includes(saved)) this.setPageDock(saved, { save: false });
+        if (!this._viewerOnly) this.setPageDock(pref(PREF.dockSide), { save: false });
         this._pageDockSyncButton();
     },
 
-    /** "" while floating, else the side the viewer is docked to. */
     pageDockSide() {
-        return (this._pageDock && this._pageDock.side) || "";
+        return this._pageDock?.side || "";
     },
 
-    /** Dock to the last side used (right, the first time), or float again. */
+    // Keep the existing command ID and shortcut, cycling the three dock positions.
     togglePageDock() {
-        if (this.pageDockSide()) return this.setPageDock("");
-        const last = String(pref(PREF.dockLastSide) || "right");
-        return this.setPageDock(PAGE_DOCK_SIDES.includes(last) ? last : "right");
+        const index = PAGE_DOCK_SIDES.indexOf(this.pageDockSide());
+        return this.setPageDock(PAGE_DOCK_SIDES[(index + 1) % PAGE_DOCK_SIDES.length]);
     },
 
-    /** Dock to `side` ("right" | "left" | "bottom"), or float with "". */
     setPageDock(side, { save = true } = {}) {
         const st = this._pageDock;
-        if (!st) return false;
-        side = PAGE_DOCK_SIDES.includes(side) ? side : "";
-        if (side && !document.getElementById(CELLS[side])) {
-            console.warn(`[ImageViewer] this ComfyUI page has no #${CELLS[side]} to dock into; staying floating.`);
-            side = "";
+        if (!st || this._viewerOnly) return false;
+        if (!PAGE_DOCK_SIDES.includes(side)) side = "right";
+        if (!document.getElementById(CELLS[side])) {
+            side = PAGE_DOCK_SIDES.find(key => document.getElementById(CELLS[key]));
         }
-        if (side === st.side) return true;
-
-        if (side && !st.side) {
-            // Where it floated, to go back to.
-            st.float = Object.fromEntries(FLOAT_KEYS.map((k) => [k, this.style[k]]));
-        }
+        // Standalone hosts do not have a ComfyUI page grid.
+        if (!side) return false;
         st.side = side;
-        this.classList.toggle("page-docked", !!side);
-        if (side) this.dataset.pageDock = side; else delete this.dataset.pageDock;
-
-        if (!side) {
-            this._pageDockRemoveSlot();
-            this._pageDockStack(null);
-            if (st.float) for (const k of FLOAT_KEYS) this.style[k] = st.float[k] || "";
-            st.float = null;
-        }
+        st.drag = null;
+        this.classList.add("page-docked");
+        this.dataset.pageDock = side;
         this._pageDockSync();
         this._pageDockSyncButton();
         if (save) {
@@ -168,13 +148,13 @@ export const PageDockMixin = {
         st.lastVisible = visible;
         if (!visible) { this._pageDockRemoveSlot(); return; }
         const slot = this._pageDockSlot(st.side, st.drag ? st.drag.size : null);
-        if (!slot) { this.setPageDock("", { save: false }); return; }
+        if (!slot) return;
         const r = slot.getBoundingClientRect();
         const want = { left: `${Math.round(r.left)}px`, top: `${Math.round(r.top)}px`,
                        width: `${Math.round(r.width)}px`, height: `${Math.round(r.height)}px`,
                        right: "auto", bottom: "auto" };
         // Only what differs: every write here wakes the style watcher above.
-        for (const k of FLOAT_KEYS) if (this.style[k] !== want[k]) this.style[k] = want[k];
+        for (const k of POSITION_KEYS) if (this.style[k] !== want[k]) this.style[k] = want[k];
         this._pageDockStack(slot.parentElement);
     },
 
@@ -209,8 +189,7 @@ export const PageDockMixin = {
         if (!side) return;
         const handle = e.target && e.target.closest && e.target.closest(".resizer");
         if (!handle) return;
-        // A docked panel has one edge; the others are hidden, and none of them
-        // may start the floating resize.
+        // Only the edge facing the canvas can resize the panel.
         e.stopPropagation();
         e.preventDefault();
         if (!handle.classList.contains(HANDLE[side])) return;
@@ -249,8 +228,9 @@ export const PageDockMixin = {
         const btn = this.pageDockBtn;
         if (!btn) return;
         const side = this.pageDockSide();
-        btn.classList.toggle("active", !!side);
-        btn.title = side ? "Float the viewer over the canvas again"
-                         : "Dock the viewer as a panel beside the canvas";
+        btn.hidden = !side || !!this.popoutWindow;
+        btn.style.display = btn.hidden ? "none" : "";
+        const next = PAGE_DOCK_SIDES[(PAGE_DOCK_SIDES.indexOf(side) + 1) % PAGE_DOCK_SIDES.length];
+        btn.title = "Dock " + next + " (Shift+D)";
     },
 };

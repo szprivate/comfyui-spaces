@@ -694,7 +694,6 @@ class ViewerPanel extends HTMLElement {
         await this.loadFactoryDefault();
         await this.loadLayouts();
         this.applyFactoryDefault();
-        // After the floating layout is in place: docking remembers it to go back to.
         try { this._initPageDock(); }
         catch (e) { console.warn('imageViewer: page docking failed to start', e); }
         // Layout menu population can mutate nearby controls in some browsers,
@@ -711,10 +710,9 @@ class ViewerPanel extends HTMLElement {
         try { this._initFrameMasks(); }
         catch (e) { console.warn('imageViewer: the framing masks failed to start', e); }
 
+        this._initTransportTools();
         this.setupZoomAndPan();
-        this.setupResizing();
         this.setupCompareSlider();
-        this.setupPanelDragging();
         this.setupTimelineEvents();
         this._initTools();
         this.setupExplorerDrop();      // OS files → viewport
@@ -1145,7 +1143,7 @@ class ViewerPanel extends HTMLElement {
         // Open cut... lives on the Edit panel's bar (imageViewer_editOpen.js), not up here.
         sr.getElementById('open-cut-btn')?.remove();
 
-        // Dock to the page / float (imageViewer_mixinPageDock.js). Made here, not
+        // Cycle the page dock position (imageViewer_mixinPageDock.js). Made here, not
         // in the markup, like the buttons below: a cached copy of the markup from
         // before it existed would otherwise simply not have it.
         this.pageDockBtn = sr.getElementById('pagedock-btn');

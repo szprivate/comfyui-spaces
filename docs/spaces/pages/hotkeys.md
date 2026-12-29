@@ -20,7 +20,7 @@ Hotkeys are active while the pointer is over the viewer and no text field has fo
 | <kbd>R</kbd> <kbd>G</kbd> <kbd>B</kbd> | One channel (again for RGB) |
 | <kbd>E</kbd> + drag | Exposure |
 | <kbd>Shift</kbd>+<kbd>Delete</kbd> | Remove the selected snapshots |
-| <kbd>Shift</kbd>+<kbd>D</kbd> | Dock / float the viewer |
+| <kbd>Shift</kbd>+<kbd>D</kbd> | Cycle the dock between right, left and bottom |
 | <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Queue the workflow (also from the undocked window) |
 | <kbd>?</kbd> | Show the keys |
 

@@ -390,7 +390,7 @@ const ACTION_DEFS = [
       run: (p) => p.frameMaskToggle() },
     { key: "ToggleFullscreen", label: "Full Screen / Back", combo: { key: "F", shift: true },
       run: (p) => p.toggleFullscreen() },
-    { key: "TogglePageDock", label: "Dock Viewer as a Panel / Float", combo: { key: "d", shift: true },
+    { key: "TogglePageDock", label: "Cycle Viewer Dock Position", combo: { key: "d", shift: true },
       run: (p) => p.togglePageDock() },
     { key: "ToggleHelp",   label: "Toggle Hotkey Help",      combo: { key: "?", shift: true },
       run: (p) => p.toggleHelpOverlay() },

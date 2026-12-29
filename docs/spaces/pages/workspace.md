@@ -5,9 +5,10 @@
 ## The viewer window
 
 - Click **Spaces** in the ComfyUI action bar to show or hide the workspace.
-- **Floating**: drag the tab bar to move it, the edges to resize.
-- **Docked** (<kbd>Shift</kbd>+<kbd>D</kbd>): attached to the left, right or bottom of the ComfyUI page; the canvas shrinks to make room.
-- **Undocked**: opens in a separate browser window or tab, e.g. for a second monitor. All hotkeys work there.
+- Spaces opens docked on the right. Click the dock button in the tab bar or press <kbd>Shift</kbd>+<kbd>D</kbd> to cycle through right, left and bottom. Drag the edge beside the canvas to resize.
+- Click **Undock** to move Spaces to a separate window or tab. Dock it again to return to the same side.
+
+On the lower bar, click **Toggle overlays** to switch all overlays on or off. Click the arrow beside it to choose individual overlays. When the dock is too narrow, open **•••** (Viewer tools) for these controls and the other tools on the right.
 
 ## Panels
 

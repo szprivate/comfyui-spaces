@@ -143,6 +143,7 @@ const DEFAULTS = {};          // id → defaultValue, filled from the table belo
 export function pref(id) {
     try {
         const v = app.extensionManager.setting.get(id);
+        if (id === PREF.dockSide && !["right", "left", "bottom"].includes(v)) return "right";
         if (v !== undefined && v !== null) return v;
     } catch (e) { /* settings store not ready */ }
     return DEFAULTS[id];
@@ -348,12 +349,9 @@ function defs() {
         {
             id: PREF.dockSide, category: sec("Docking", "Side"),
             name: "Viewer placement",
-            tooltip: "Floating: the viewer sits over the canvas. Docked: it is a panel of its own " +
-                     "beside the canvas, which gets the rest of the window, so ComfyUI's side panels " +
-                     "still open next to it. Also switched from the viewer's header button and its " +
-                     "layout menu.",
-            type: "combo", defaultValue: "",
-            options: opts([["", "Floating"], ["right", "Docked right"], ["left", "Docked left"],
+            tooltip: "Dock beside or below the canvas. Use the undock button to open a separate window or tab.",
+            type: "combo", defaultValue: "right",
+            options: opts([["right", "Docked right"], ["left", "Docked left"],
                            ["bottom", "Docked bottom"]]),
             sortOrder: 670, onChange: panelApply(PREF.dockSide),
         },

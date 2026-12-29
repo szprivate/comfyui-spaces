@@ -154,6 +154,73 @@ export const BarGroupsMixin = {
         return true;
     },
 
+    _initTransportTools() {
+        const bar = this.container.querySelector(".transport");
+        const doc = bar.ownerDocument;
+        const arrow = doc.createElement("button");
+        arrow.id = "overlays-more-btn";
+        arrow.className = "audio-caret";
+        arrow.title = "Overlay options";
+        arrow.setAttribute("aria-label", arrow.title);
+        arrow.textContent = "▾";
+        arrow.onclick = e => this._overlaysMenu(e);
+        this.overlaysBtn.after(arrow);
+
+        const trigger = doc.createElement("button");
+        trigger.className = "transport-tools";
+        trigger.title = "Viewer tools";
+        trigger.setAttribute("aria-label", trigger.title);
+        trigger.setAttribute("aria-haspopup", "menu");
+        trigger.textContent = "•••";
+        trigger.onclick = () => this._openTransportTools(trigger);
+        bar.append(trigger);
+
+        // Measure the actual row, including optional keying controls, at its
+        // current zoom. A wrapped clear button means the right group won't fit.
+        const end = bar.querySelector("#clear-cache-btn");
+        const fit = () => {
+            if (!bar.clientWidth) return;
+            bar.classList.remove("compact-tools");
+            if (this.pageDockSide() && !this.popoutWindow &&
+                end.getBoundingClientRect().top >= bar.getBoundingClientRect().top + end.getBoundingClientRect().height) {
+                bar.classList.add("compact-tools");
+            }
+        };
+        this._transportObserver = new ResizeObserver(fit);
+        this._transportObserver.observe(bar);
+        this._transportObserver.observe(this.previzEnsureKeyBar().bar);
+        fit();
+    },
+
+    _openTransportTools(trigger) {
+        if (this._previzAddMenu?.classList.contains("transport-menu")) {
+            this._previzCloseAddMenu();
+            return;
+        }
+        const action = (id, label) => {
+            const button = this.container.querySelector("#" + id);
+            const on = button.classList.contains("active") || button.classList.contains("on");
+            return { label: (on ? "✓ " : "") + label, run: () => button.click(), disabled: button.disabled };
+        };
+        const rows = [
+            { label: "Panel layout…", run: () => this.selectMenuOpen(this.layoutSel, trigger) },
+            action("overlays-btn", "Toggle overlays"),
+            { label: "Overlay options…", run: () => this._overlaysMenu(null, trigger) },
+            action("frame-mask-btn", "Framing mask"),
+            { label: "Framing mask options…", run: () => this._frameMaskMenu(null, trigger) },
+            action("audio-btn", "Audio playback"),
+            { label: "Sound options…", run: () => this._viewerAudioMenu(trigger) },
+            "-",
+            action("fullscreen-btn", "Full screen"),
+            action("browser-toggle-btn", "File browser"),
+            action("history-toggle-btn", "History"),
+            action("refresh", "Queue prompt"),
+            action("clear-cache-btn", "Clear viewer temp files"),
+        ];
+        const rect = trigger.getBoundingClientRect();
+        this._previzOpenMenu(rows, rect.left, rect.top - 4, trigger, "transport-menu");
+    },
+
     /** One launcher for all spaces. Keep the popover outside the zoomed
      * transport so the menu is readable at any viewer width. */
     _barGroupsBuild() {

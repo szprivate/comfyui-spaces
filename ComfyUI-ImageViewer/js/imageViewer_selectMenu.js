@@ -110,7 +110,7 @@ export const SelectMenuMixin = {
     },
 
     /** The list of `sel` under it, inside the viewer. Answers the menu element. */
-    selectMenuOpen(sel) {
+    selectMenuOpen(sel, anchor = sel) {
         this._selMenuClose();
         const host = this.container;
         if (!host || !sel || !sel.isConnected) return null;
@@ -146,7 +146,7 @@ export const SelectMenuMixin = {
 
         // Under the select (above it when there is no room), at least as wide, kept inside the viewer.
         const h = host.getBoundingClientRect();
-        const s = sel.getBoundingClientRect();
+        const s = anchor.getBoundingClientRect();
         menu.style.minWidth = `${Math.max(80, Math.round(s.width))}px`;
         const room = Math.max(120, h.height - 16);
         if (menu.scrollHeight > room) { menu.style.maxHeight = `${room}px`; menu.classList.add("scroll"); }

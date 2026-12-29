@@ -71,12 +71,11 @@ export const LayoutMixin = {
             customKeys.forEach(k => frag.appendChild(mkOpt(`custom:${k}`, k)));
         }
 
-        // The viewer as a panel of the page, or floating (imageViewer_mixinPageDock.js).
+        // The viewer as a panel of the page (imageViewer_mixinPageDock.js).
         frag.appendChild(mkOpt("", "──────────", true));
         frag.appendChild(mkOpt("__dock__:right", "Dock right"));
         frag.appendChild(mkOpt("__dock__:left", "Dock left"));
         frag.appendChild(mkOpt("__dock__:bottom", "Dock bottom"));
-        frag.appendChild(mkOpt("__dock__:", "Float"));
 
         frag.appendChild(mkOpt("", "──────────", true));
         frag.appendChild(mkOpt("__manage__", "⚙️ Manage Layouts…"));
@@ -284,12 +283,6 @@ export const LayoutMixin = {
         // Only the panels of the space that is up; the viewer stays where it is.
         if (mode === "__space_reset__") { if (this.dockSpaceReset) this.dockSpaceReset(); return; }
         if (mode === "__state_export__") { if (this.exportViewerStateDialog) this.exportViewerStateDialog(); return; }
-        // A layout says where the FLOATING viewer goes; docked, the page decides.
-        if (mode !== "__make_default__" && this.pageDockSide && this.pageDockSide()) this.setPageDock("");
-        this.style.bottom = "auto"; this.style.right = "auto";
-        this.style.top = "auto"; this.style.left = "auto";
-        this.style.transform = "none";
-
         if (mode === "__factory__") { this.applyFactoryDefault(); return; }
         if (mode === "__make_default__") { this.storeFactoryDefault(); return; }
 
@@ -299,37 +292,13 @@ export const LayoutMixin = {
             return;
         }
 
-        // legacy built-in presets
-        switch (mode) {
-            case "top":
-                this.style.top = "60px"; this.style.left = "0";
-                this.style.width = "calc(100vw - 60px)"; this.style.height = "35vh";
-                break;
-            case "bottom":
-                this.style.bottom = "0"; this.style.left = "0";
-                this.style.width = "calc(100vw - 60px)"; this.style.height = "35vh";
-                break;
-            case "left":
-                this.style.top = "60px"; this.style.left = "0";
-                this.style.width = "35vw"; this.style.height = "calc(100vh - 60px)";
-                break;
-            case "right":
-                this.style.top = "60px"; this.style.right = "60px";
-                this.style.width = "35vw"; this.style.height = "calc(100vh - 60px)";
-                break;
-        }
+        if (["left", "right", "bottom"].includes(mode)) this.setPageDock(mode);
     },
 
     // ── Internal helper shared by applyFactoryDefault + applyLayout ──────────
 
     _applyLayoutData(data) {
-        if (data.top) this.style.top = data.top;
-        if (data.left) this.style.left = data.left;
-        if (data.right && data.right !== "auto") this.style.right = data.right;
-        if (data.bottom && data.bottom !== "auto") this.style.bottom = data.bottom;
-        if (data.width) this.style.width = data.width;
-        if (data.height) this.style.height = data.height;
-
+        // A saved layout controls the inner panels, never the outer viewer.
         try {
             // Layouts saved before docking existed carry params/history/browser
             // blocks instead; those are converted rather than dropped, because

@@ -1355,7 +1355,7 @@ export const PrevizMixin = {
      * `anchor`, when given, is the button that opened it: a press on it closes
      * the menu rather than immediately reopening it.
      */
-    _previzOpenMenu(entries, x, y, anchor = null) {
+    _previzOpenMenu(entries, x, y, anchor = null, menuClass = "") {
         this._previzCloseAddMenu();
         const host = this._previzMenuHost();
         if (!host) return null;
@@ -1441,6 +1441,7 @@ export const PrevizMixin = {
                 box.append(b);
             }
         };
+        if (menuClass) menu.classList.add(menuClass);
         fill(menu, entries);
         host.appendChild(menu);
 

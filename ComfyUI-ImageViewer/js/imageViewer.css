@@ -35,10 +35,10 @@
 /* The viewer's sound switch (imageViewer_viewerAudio.js): the Edit page's speaker and caret, in the bar's size. */
 #audio-btn:not(.on) { color: #ff8a7a; }
 #audio-btn > svg { width: 18px; height: 18px; display: block; pointer-events: none; }
-#audio-btn { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.transport > #audio-more-btn { height: 32px; min-width: 0; width: 14px; padding: 0; margin-left: -4px; font-size: 9px; color: #999;
+#overlays-btn, #audio-btn { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.transport > #overlays-more-btn, .transport > #audio-more-btn { height: 32px; min-width: 0; width: 14px; padding: 0; margin-left: -4px; font-size: 9px; color: #999;
     border-left-color: #333; border-top-left-radius: 0; border-bottom-left-radius: 0; }
-#audio-more-btn:hover { color: #eee; }
+#overlays-more-btn:hover, #audio-more-btn:hover { color: #eee; }
 /* The framing mask's button and caret (imageViewer_frameMasks.js), the sound switch's shape. */
 #frame-mask-btn.active { color: #f60; }
 #frame-mask-btn > svg { width: 18px; height: 18px; display: block; pointer-events: none; }
@@ -343,7 +343,7 @@
     .transport.keying select { padding-inline: 3px; }
     .transport.keying .bar-spacer { display: none; }
     .transport.keying > #play { width: 36px; min-width: 36px; }
-    .transport.keying > #audio-more-btn, .transport.keying > #frame-mask-more-btn { margin-left: -2px; }
+    .transport.keying > #overlays-more-btn, .transport.keying > #audio-more-btn, .transport.keying > #frame-mask-more-btn { margin-left: -2px; }
 }
 /* remove drop shadow from timeline button row */
 .transport button, .transport select { box-shadow: none; }
@@ -1831,8 +1831,18 @@ textarea.param-input {
 .space-picker .bar-group.active { background: #333; }
 .space-picker .bar-group.has-tab { box-shadow: inset 3px 0 var(--space-color); }
 .transport > .bar-spacer { order: 6; flex: 1 1 8px; min-width: 8px; }
-.transport > .layout-picker-wrap, .transport > #layout-btn, .transport > #overlays-btn, .transport > #audio-btn, .transport > #audio-more-btn, .transport > #frame-mask-btn, .transport > #frame-mask-more-btn, .transport > #fullscreen-btn, .transport > #pagedock-btn,
-.transport > #browser-toggle-btn, .transport > #history-toggle-btn, .transport > #refresh, .transport > #clear-cache-btn { order: 7; }
+.previz-menu.transport-menu { min-width: 180px; }
+.transport-menu .previz-menu-item { font-size: 12px; padding: 6px 10px; }
+.transport-tools { display: none; order: 7; padding: 0 8px; letter-spacing: 1px; }
+.transport.compact-tools > .transport-tools { display: inline-block; }
+.transport > :is(.layout-picker-wrap, #layout-btn, #overlays-btn, #overlays-more-btn,
+    #audio-btn, #audio-more-btn, #frame-mask-btn, #frame-mask-more-btn, #fullscreen-btn,
+    #browser-toggle-btn, #history-toggle-btn, #refresh, #clear-cache-btn) {
+    order: 7;
+    display: var(--tool-display, inline-flex);
+    align-items: center; justify-content: center;
+}
+.transport.compact-tools { --tool-display: none; }
 .previz-menu.bar-menu .previz-menu-item { white-space: pre; }
 
 /* The Edit panel's tracks: a column of headers that stays, and beside it a
