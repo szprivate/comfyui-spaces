@@ -1,4 +1,4 @@
-"""Run with ComfyUI's Python and ffmpeg on PATH."""
+"""Run with ComfyUI on PYTHONPATH and ffmpeg on PATH."""
 import importlib
 import io
 import json
@@ -44,9 +44,13 @@ class MediaTests(unittest.TestCase):
         cls.node = cls.mod.SZImageLoad()
 
     def test_video_audio_and_info(self):
-        image, mask, n, fps, audio, info, latent, text = self.node.load(
+        video, mask, n, fps, audio, info, latent, text, image = self.node.load(
             "example.mov", False, custom_width=32, skip_first_frames=2,
             select_every_nth=2, frame_load_cap=3, force_rate=10)
+        components = video.get_components()
+        self.assertIs(components.images, image)
+        self.assertIs(components.audio, audio)
+        self.assertEqual(components.frame_rate, fps)
         self.assertEqual((n, fps, tuple(image.shape), tuple(mask.shape)), (3, 5, (3,16,32,3), (3,16,32)))
         self.assertEqual(info["source_frame_count"], 12)
         self.assertEqual(info["source_width"], 64)
@@ -65,9 +69,9 @@ class MediaTests(unittest.TestCase):
         tags.add_itxt("title", "Café 🌸")
         Image.new("RGB", (20, 10)).save(self.root / "art.png", pnginfo=tags)
         result = self.node.load("art.png", custom_width=10)
-        self.assertEqual(self.node.RETURN_NAMES[5:], ("video_info", "latent", "metadata"))
-        self.assertEqual(self.node.RETURN_TYPES[-1], "STRING")
-        meta = json.loads(result[-1])
+        self.assertEqual(self.node.RETURN_NAMES[5:], ("video_info", "latent", "metadata", "frames"))
+        self.assertEqual(self.node.RETURN_TYPES[7], "STRING")
+        meta = json.loads(result[7])
         self.assertEqual(meta["source"], {"width": 20, "height": 10})
         self.assertEqual(meta["loaded"], {"width": 10, "height": 5})
         self.assertEqual(meta["tags"]["prompt"], '{"seed": 123}')
@@ -76,10 +80,12 @@ class MediaTests(unittest.TestCase):
 
     def test_sequence_and_still(self):
         result = self.node.load("a.0000.png", True, 1, 2, 25.0)
+        self.assertIs(result[0], result[8])
         self.assertEqual(result[2:4], (2, 25.0))
-        self.assertEqual(json.loads(result[-1])["first_frame"], "a.0001.png")
+        self.assertEqual(json.loads(result[7])["first_frame"], "a.0001.png")
         single = self.node.load("a.0000.png", False, custom_height=4,
                                 mask_mode="Inverted alpha (VHS)", vae=SimpleNamespace(encode=lambda x: x))
+        self.assertIs(single[0], single[8])
         self.assertEqual(tuple(single[6]["samples"].shape), (1,4,8,3))
         self.assertAlmostEqual(single[1].mean().item(), 127/255, places=5)
 

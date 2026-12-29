@@ -1670,8 +1670,8 @@ class SZImageLoad:
             "hidden": {"unique_id": "UNIQUE_ID"},
         }
 
-    RETURN_TYPES = ("IMAGE", "MASK", "INT", "FLOAT", "AUDIO", "VHS_VIDEOINFO", "LATENT", "STRING")
-    RETURN_NAMES = ("image", "mask", "frame_count", "fps", "audio", "video_info", "latent", "metadata")
+    RETURN_TYPES = ("IMAGE,VIDEO", "MASK", "INT", "FLOAT", "AUDIO", "VHS_VIDEOINFO", "LATENT", "STRING", "IMAGE")
+    RETURN_NAMES = ("media", "mask", "frame_count", "fps", "audio", "video_info", "latent", "metadata", "frames")
     FUNCTION = "load"
     CATEGORY = "Spaces/Tools/Image"
 
@@ -1788,7 +1788,15 @@ class SZImageLoad:
             mask = 1 - mask
         latent = {"samples": vae.encode(image)} if vae is not None else None
         text = sz_media.metadata_text(path, info, metadata, load_sequence)
-        return image, mask, image.shape[0], float(info["loaded_fps"]), audio, info, latent, text
+        rate = float(info["loaded_fps"])
+        media = image
+        if sz_media.is_video(path):
+            from fractions import Fraction
+            from comfy_api.latest import InputImpl, Types
+
+            media = InputImpl.VideoFromComponents(Types.VideoComponents(
+                images=image, audio=audio, frame_rate=Fraction(rate).limit_denominator(1000000)))
+        return media, mask, image.shape[0], rate, audio, info, latent, text, image
 
     def _images(self, image_path, load_sequence, frame_start, frame_end, metadata):
         try:

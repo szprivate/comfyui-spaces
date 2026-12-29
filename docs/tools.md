@@ -22,9 +22,9 @@ Enable gestures under **Settings → Spaces Workspace → Canvas tools**. Search
 Drag a file from Spaces onto empty canvas to create **SZ Image Load (OIIO)**. Drop another file onto the node to replace it. You can also enter a local path on the ComfyUI machine in **image_path**. Relative paths start in ComfyUI’s input folder.
 
 - **Stills** load as a single image. For a numbered sequence, turn on **load_sequence** and optionally set the first and last frame numbers. Set **fps** for sequence playback.
-- **Video** loads as a batch of images. Set **force_rate** to resample before skipping frames, **skip_first_frames** to move the start, **select_every_nth** to sample at intervals and **frame_load_cap** to limit memory use. A cap of zero loads the whole clip. Start with a small cap for long videos.
+- **Video** switches the first output to **VIDEO**. Connect it directly to **Save Video** or **Get Video Components**. The clip includes the selected frames, playback rate and available audio. Set **force_rate** to resample before skipping frames, **skip_first_frames** to move the start, **select_every_nth** to sample at intervals and **frame_load_cap** to limit memory use. A cap of zero loads the whole clip. Start with a small cap for long videos.
 - **Size** follows the original when both dimensions are zero. Set one dimension to keep the aspect ratio or both for a specific size.
-- **Outputs** include image, mask, frame count, fps, audio when present and VHS-compatible video information. Choose **Inverted alpha (VHS)** for a mask that marks transparent pixels. Connect a VAE to use the latent output.
+- Use **frames** for an IMAGE batch with any source. Other outputs include mask, frame count, fps, audio when present and VHS-compatible video information. Choose **Inverted alpha (VHS)** for a mask that marks transparent pixels. Connect a VAE to use the latent output.
 
 Connect **metadata** to a text display to read formatted JSON. It includes the filename, original and loaded dimensions, and embedded tags such as ComfyUI prompts when available. Videos also include codec, timing and audio details. Sequences use tags from the first loaded frame and list the first and last filenames. Review tags before sharing them, since they may contain prompts or camera location data.
 

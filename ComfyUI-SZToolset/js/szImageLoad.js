@@ -13,6 +13,33 @@ const PREVIEW_MIN_H = 60;
 const PREVIEW_MAX_H = 400;
 const DEBOUNCE_MS = 300;
 
+// Narrow the server's union for LiteGraph. Keep old IMAGE consumers of
+// video batches working by moving those links to the dedicated frames slot.
+function syncMediaOutput(node, video) {
+    const main = node.outputs?.[0];
+    if (!main) return;
+    const driven = node.inputs?.some(input => input.name === "image_path" && input.link != null);
+    const type = driven ? "IMAGE,VIDEO" : video ? "VIDEO" : "IMAGE";
+    main.type = type;
+    main.name = driven ? "media" : video ? "video" : "image";
+    main.label = main.name;
+    if (driven || !node.graph || !main.links?.length) return;
+    const frames = node.outputs.findIndex(slot => slot.name === "frames");
+    for (const id of [...main.links]) {
+        const link = node.graph.links[id];
+        const target = link && node.graph.getNodeById(link.target_id);
+        const input = target?.inputs?.[link.target_slot];
+        if (!input || input.link !== id) continue;
+        if (LiteGraph.isValidConnection(type, input.type)) {
+            link.type = type;
+        } else if (video && frames >= 0 && LiteGraph.isValidConnection("IMAGE", input.type)) {
+            node.connect(frames, target, link.target_slot);
+        } else {
+            node.graph.removeLink(id);
+        }
+    }
+}
+
 app.registerExtension({
     name: "sztoolset.ImageLoad",
     async beforeRegisterNodeDef(nodeType, nodeData) {
@@ -22,9 +49,19 @@ app.registerExtension({
         const onConfigure = nodeType.prototype.onConfigure;
         nodeType.prototype.onConfigure = function () {
             const r = onConfigure?.apply(this, arguments);
-            this._szSyncSeqWidgets?.();
+            // Links may still be restoring while the node is configured.
+            queueMicrotask(() => this._szSyncSeqWidgets?.());
             this._szUpdatePreview?.();
             return r;
+        };
+
+        const onConnectionsChange = nodeType.prototype.onConnectionsChange;
+        nodeType.prototype.onConnectionsChange = function (side, index, ...args) {
+            const result = onConnectionsChange?.call(this, side, index, ...args);
+            if (side === LiteGraph.INPUT && this.inputs?.[index]?.name === "image_path") {
+                queueMicrotask(() => this._szSyncSeqWidgets?.());
+            }
+            return result;
         };
 
         const onNodeCreated = nodeType.prototype.onNodeCreated;
@@ -142,6 +179,7 @@ app.registerExtension({
             // shown only while load_sequence is on.
             const syncSeqWidgets = () => {
                 const video = videoPath();
+                syncMediaOutput(node, video);
                 const on = !video && !!seqWidget?.value;
                 if (seqWidget) seqWidget.hidden = video;
                 for (const key of [...videoControls, "format"]) {
