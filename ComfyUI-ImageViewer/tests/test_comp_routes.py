@@ -283,6 +283,9 @@ class CompRoutes(unittest.TestCase):
             self.assertTrue(res["isSequence"])
             self.assertEqual(len(res["paths"]), 3)
             self.assertTrue(all(os.path.isfile(p) for p in res["paths"]))
+            st, graph = await self.j(c, "/imageviewer/deps", {"path": res["paths"][-1]})
+            self.assertEqual(st, 200, graph)
+            self.assertIn(path, [n["id"] for n in graph["nodes"] if n.get("document") == "comp"])
             px = np.asarray(Image.open(res["paths"][0]).convert("RGBA"))
             self.assertEqual(tuple(px[5, 5]), (255, 0, 0, 255))       # the plate over
             self.assertEqual(tuple(px[5, 50]), (0, 0, 255, 255))      # the blue under it

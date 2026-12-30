@@ -62,7 +62,60 @@ class DepsRoute(unittest.TestCase):
             await self._render(call)
             await self._refusals(call)
             await self._workflow(call)
+            await self._documents(call)
         self.run_with(both)
+
+    async def _documents(self, call):
+        import base64
+        from pathlib import Path
+        from unittest.mock import patch
+
+        root = Path(self.dirs["output"])
+        scene, ref, comp = root / "shot.usda", root / "ref.json", root / "shot.comp.json"
+        for p in (scene, ref, comp):
+            p.write_text("{}")
+        origin = {"scene": str(scene), "references": [str(ref), "/outside/test.usda"]}
+        png = (Path(self.dirs["input"]) / "plate.png").read_bytes()
+        url = "data:image/png;base64," + base64.b64encode(png).decode()
+
+        async def post(route, **body):
+            st, result = await call("POST", "/imageviewer/" + route, json=body)
+            self.assertEqual(st, 200, result)
+            return result
+
+        beauty = await post("save_annotation", dataurl=url, name="beauty", origin=origin)
+        for fmt in ("png", "mp4"):
+            take = None
+            for i in range(2):
+                frame = await post("previz_frame", name="demo", format=fmt, first=i == 0,
+                                   index=i, rule=True, take=take, dataurl=url)
+                take = frame["take"]
+            if fmt == "png":
+                result = await post("previz_publish", name="demo", take=take, origin=origin)
+                outputs = result["paths"] + [beauty["path"]]
+            else:
+                def encode(*args, out, **kwargs):
+                    Path(out).write_bytes(b"movie")
+                    return out
+                with patch.object(sys.modules[self.pkg + ".previz"], "encode_render", encode):
+                    movie = await post("previz_encode", name="demo", take=take, format=fmt,
+                                       origin={**origin, "playblast": True})
+                outputs = [movie["path"]]
+            for path in outputs:
+                deps = self.dg.recorded_deps(path)
+                self.assertEqual(deps["kind"], "3d" if fmt == "png" else "playblast")
+                self.assertEqual([i["path"] for i in deps["inputs"]], [str(scene), str(ref)])
+                graph = await post("deps", path=path)
+                self.assertEqual({n["id"] for n in graph["nodes"] if n.get("document") == "3d"
+                                  and n.get("openable")}, {str(scene), str(ref)})
+        self.assertEqual(len(self.dg.derived_of(scene)), 3)
+        dw = sys.modules[self.pkg + ".deps_write"]
+        dw.record([beauty["path"]], [str(comp)], "comp", "Comp Write1")
+        graph = await post("deps", path=beauty["path"])
+        doc = next(n for n in graph["nodes"] if n["id"] == str(comp))
+        self.assertEqual(doc["document"], "comp")
+        self.assertTrue(doc["openable"])
+        self.assertFalse(doc["viewable"])
 
     async def _render(self, call):
         """A render saved by Save Image reads back to its plate, prompts and all."""

@@ -2138,7 +2138,18 @@ try:
                     except Exception:  # noqa: BLE001
                         pass
                 g = deps_graph.graph(path, up=up, down=down, limit=200)
+                # Documents open through their editors. Do not grant JSON files media access.
+                scenes = set()
+                for item in g["nodes"]:
+                    if item.get("kind") in ("3d", "playblast", "comp"):
+                        for src in deps_graph.recorded_deps(item["id"]).get("inputs") or []:
+                            if isinstance(src, dict) and src.get("input") in ("scene", "scenefile3d") and isinstance(src.get("path"), str):
+                                scenes.add(src.get("path"))
                 for n in g.get("nodes") or []:
+                    nid = n["id"]
+                    if nid.lower().endswith(".comp.json") or nid in scenes:
+                        n["document"] = "comp" if nid.lower().endswith(".comp.json") else "3d"
+                        n["openable"] = bool(n.get("exists")) and path_access.is_allowed(nid)
                     n["viewable"] = bool(n.get("exists")) and path_access.may_serve(str(n.get("id") or ""))
                     if n["viewable"] and not n.get("fold"):
                         nid = str(n.get("id") or "")
@@ -2907,6 +2918,29 @@ try:
             """
             raise web.HTTPFound('/?image_viewer_only=1')
 
+        async def _record_3d(request, data, files):
+            origin = data.get("origin")
+            if not isinstance(origin, dict) or not path_access.same_origin(request)[0]:
+                return
+
+            def store():
+                from . import deps_write
+                refs = origin.get("references")
+                paths = [origin.get("scene")] + (refs if isinstance(refs, list) else [])
+                inputs = [{"path": path, "input": "scene", "node": "Reference" if i else "Scene"}
+                          for i, path in enumerate(paths)
+                          if isinstance(path, str) and os.path.isabs(path)
+                          and path.lower().endswith((".usda", ".usdc", ".usd", ".usdz", ".abc", ".json"))
+                          and path_access.is_allowed(path)]
+                blast = origin.get("playblast") is True
+                deps_write.record(files, inputs, "playblast" if blast else "3d",
+                                  "Playblast" if blast else "3D render")
+
+            try:
+                await _off_loop(store)
+            except Exception:  # Metadata must never discard a completed render.
+                traceback.print_exc()
+
         async def _imageviewer_save_annotation(request):
             """Save a PNG produced by the in-viewer Annotation tool to ./output.
 
@@ -2961,6 +2995,7 @@ try:
                 traceback.print_exc()
                 return web.json_response({"error": str(e)}, status=500)
 
+            await _record_3d(request, data, [fpath])
             return web.json_response({
                 "filename": fname,
                 "subfolder": subfolder or "",
@@ -3570,6 +3605,7 @@ try:
                 return web.json_response({"error": str(e)}, status=400)
             except Exception as e:
                 return web.json_response({"error": str(e)}, status=500)
+            await _record_3d(request, data, [path])
             return web.json_response({"ok": True, "path": path,
                                       "name": previz._safe_name(name),
                                       "relative": where["relative"] if where else
@@ -3602,6 +3638,7 @@ try:
                 return web.json_response({"error": str(e)}, status=400)
             except OSError as e:
                 return web.json_response({"error": str(e)}, status=500)
+            await _record_3d(request, data, paths)
             return web.json_response({"ok": True, "dir": seq["folder"], "path": paths[0],
                                       "paths": paths, "count": len(paths), "relative": seq["relative"],
                                       "version": seq["version"]})

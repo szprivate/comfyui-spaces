@@ -85,7 +85,10 @@ export const PrevizMixin = {
 
     _setScene(key, scene, keepFile = false) {
         this._sceneFiles ??= new Map();
-        if (!keepFile) this._sceneFiles.delete(key);
+        if (!keepFile) {
+            this._sceneFiles.delete(key);
+            this._sceneOrigins?.delete(key);
+        }
         if (!this._scenes) this._scenes = {};
         if (scene) this._scenes[key] = scene;
         else delete this._scenes[key];
@@ -2186,6 +2189,7 @@ export const PrevizMixin = {
         if (this.previzScene(key) === scene && data.path) {
             this._sceneFiles ??= new Map();
             this._sceneFiles.set(key, data.path);
+            this.queuePersistViewerState?.();
             addRecentDoc("3d", data.path);
         }
         const notes = [...(data.notes || []), ...extra.skipped.map((n) => `${n}: too big to send, kept as a path only`)];
@@ -2260,14 +2264,16 @@ export const PrevizMixin = {
         });
     },
 
-    async previzOpenScenePath(path) {
+    async previzOpenScenePath(path, { newTab = false } = {}) {
         const file = { path, name: path.split(/[\\/]/).pop() };
-        if (/\.(usdz|abc)$/i.test(file.path)) return this._previzOpenStage(file);
+        if (/\.(usdz|abc)$/i.test(file.path)) return this._previzOpenStage(file, newTab);
         const res = await fetch(api.apiURL(`/imageviewer/scene?path=${encodeURIComponent(file.path)}`));
         const data = await res.json().catch(() => ({}));
         if (!res.ok) return { ok: false, message: `Could not open ${file.name}: ${data.error || res.status}` };
+        if (newTab) this.previzNewTab(file.name);
         this._previzOpenScene(data.scene);
         if (data.editable) this._sceneFiles.set(this.activeTab, data.path);
+        else (this._sceneOrigins ??= new Map()).set(this.activeTab, data.path || path);
         this.previzChanged({ reload: true });
         addRecentDoc("3d", file.path);
         notice("info", "Scene opened", file.name);
@@ -2275,11 +2281,13 @@ export const PrevizMixin = {
     },
 
     /** A packed .usdz or an Alembic cache, opened from File > Open scene… as the scene of this tab. */
-    async _previzOpenStage(file) {
+    async _previzOpenStage(file, newTab = false) {
         const res = await fetch(api.apiURL(`/imageviewer/usd_import?path=${encodeURIComponent(file.path)}`));
         const data = await res.json().catch(() => ({}));
         if (!res.ok) return { ok: false, message: `Could not open ${file.name}: ${data.error || res.status}` };
+        if (newTab) this.previzNewTab(file.name);
         const scene = this._previzOpenScene(data.scene);
+        (this._sceneOrigins ??= new Map()).set(this.activeTab, file.path);
         await this.previzChanged({ reload: true });
         if (this._model3d) this._model3d.resetView();
         addRecentDoc("3d", file.path);

@@ -914,6 +914,7 @@ export const PrevizRenderPanelMixin = {
         const scene = this.previzScene();
         const view = this._modelView && this._modelView();
         if (!scene || !view || this._previzRendering) return false;
+        const origin = this._renderOrigin(scene);
         view._keepFrame = true;       // the viewport's last frame stands in for the canvas while a render owns it
         const s = S.renderSettings(scene);
         const camera = this._renderCameraId(s, scene);
@@ -989,9 +990,10 @@ export const PrevizRenderPanelMixin = {
                 if (!preview) st.depthRange = range;
             }
             if (preview) out.preview = true;
-            else this._r3History(st, "Beauty", out.beauty);
             st.passes = out;
             st.frame = f;
+            st.origin = origin;
+            if (!preview) this._r3History(st, "Beauty", out.beauty);
             st.camera = camera;
             st.size = { w, h };
             if (!st.pass || (!st.pass.startsWith("ai"))) st.pass = st.pass || "beauty";
@@ -1019,6 +1021,7 @@ export const PrevizRenderPanelMixin = {
      */
     async _r3History(st, label, url) {
         if (!url) return;
+        const { origin, frame } = st;
         try {
             const doc = this.container.ownerDocument;
             let data = url;
@@ -1032,12 +1035,12 @@ export const PrevizRenderPanelMixin = {
             const name = `${(this.previzRenderName && this.previzRenderName()) || "render"}_${label.toLowerCase()}`;
             const res = await api.fetchApi("/imageviewer/save_annotation", {
                 method: "POST", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ dataurl: data, name, context: exportContext("previz") }),
+                body: JSON.stringify({ dataurl: data, name, origin, context: exportContext("previz") }),
             });
             const saved = await res.json().catch(() => ({}));
             if (!res.ok || !saved.path) throw new Error(saved.error || `HTTP ${res.status}`);
             await post("/imageviewer/push", { paths: [saved.path], tab_name: "3D renders", group: "3D renders",
-                                              label: `${label} · frame ${st.frame}`, focus: false });
+                                              label: `${label} · frame ${frame}`, focus: false });
         } catch (e) {
             console.warn("[ImageViewer] Render panel: the render did not reach the History", e);
         }

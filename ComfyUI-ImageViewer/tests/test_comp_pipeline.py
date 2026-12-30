@@ -74,6 +74,8 @@ class PythonApi(unittest.TestCase):
         self.assertEqual([os.path.basename(f) for f in got[0]["files"]], ["main.1001.exr", "main.1002.exr", "main.1003.exr"])
         files = again.render_output(os.path.join(self.tmp, "o", "o.####.png"), frames=[1])
         self.assertEqual([os.path.basename(f) for f in files], ["o.1002.png"])
+        dg = importlib.import_module("_cpl.deps_graph")
+        self.assertEqual(dg.recorded_deps(files[0])["inputs"][0]["path"], path)
 
     def test_ops_are_all_or_nothing_and_name_what_they_made(self):
         c = A.Comp.new(24, 16)
@@ -322,6 +324,9 @@ class Routes(unittest.TestCase):
             [w] = s["result"]["writes"]
             self.assertEqual([os.path.basename(f) for f in w["files"]], ["comp.1001.exr"])
             self.assertEqual(CW.exr_header(w["files"][0])["shot"], "sh020")
+            st, graph = await self.j(c, "/imageviewer/deps", {"path": w["files"][0]})
+            self.assertEqual(st, 200, graph)
+            self.assertIn(path, [n["id"] for n in graph["nodes"] if n.get("document") == "comp"])
             # a Write outside the allowed folders is refused before anything is written
             bad = self.comp(file=os.path.join(self.outside, "x.####.exr"))
             await self.j(c, "/imageviewer/comp", {"path": path, "comp": bad})

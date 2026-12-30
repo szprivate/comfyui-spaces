@@ -295,6 +295,7 @@ class DopeSheetTests(unittest.TestCase):
             pg.evaluate("() => window.__panel._pbDlg.remove()")
             res = pg.evaluate("""async () => {
               const P = window.__panel;
+              P._sceneFiles.set(P.activeTab, '/out/shot_v003.usda');
               const r = await P.previzPlayblast({ start: 0, end: 3, scale: 25, note: 'blocking pass' });
               return { ok: r.ok, frames: r.frames, where: r.where, landed: P._landed };
             }""")
@@ -317,6 +318,8 @@ class DopeSheetTests(unittest.TestCase):
         self.assertEqual([f["index"] for f in frames], [0, 1, 2, 3])
         self.assertTrue(all(f["name"].endswith("_playblast") for f in frames))
         self.assertEqual(len(encoded), 1)
+        self.assertEqual(encoded[0]["origin"]["scene"], "/out/shot_v003.usda")
+        self.assertTrue(encoded[0]["origin"]["playblast"])
         self.assertEqual(res["landed"], ["/out/shot_playblast_v001.mp4"])
         self.assertGreater(dark["bright"], 150, "the HUD's white text is in the top band")
         self.assertEqual(self.errors, [])

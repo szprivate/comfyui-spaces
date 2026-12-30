@@ -1,4 +1,4 @@
-"""Dependency records for files the viewer itself writes: Paint saves and exports, Comp renders and saves.
+"""Dependency records for files the viewer itself writes: Paint, Comp and 3D outputs.
 
 The Send to Image Viewer node records what a file was made from out of the ComfyUI graph that made it
 (``provenance_write`` -> ``deps_graph.record``). Paint and Comp have no ComfyUI graph: they know the files
@@ -9,11 +9,11 @@ code (``deps_graph._store``), so the Dependencies tab reads both alike:
   ``{"v", "kind", "pass_class", "params", "inputs": [{"path", "fp", "node", "input"}]}``;
 * the output in each input's ``agent_metadata/<input>.derived.json``.
 
-``kind`` is ``"paint"`` or ``"comp"``; ``pass_class`` is what the Dependencies tab writes on the edge
+``kind`` identifies the producing tool; ``pass_class`` is what the Dependencies tab writes on the edge
 ("Paint", "Comp Write1" ...); ``node`` names the layer / node that read the file, ``input`` what it was
 (``layer``, ``document``, ``read``, ``comp`` ...).
 
-A sequence: every frame gets the sidecar (up to ``MAX_FILES``), only the first frame is put into the
+A sequence: every frame gets the sidecar, only the first frame is put into the
 inputs' ``.derived.json`` - a 1000-frame render would otherwise push everything else out of an input's
 list (it keeps its newest 500). A sequence read as an input is named by its first frame on disk.
 
@@ -28,8 +28,6 @@ try:
     from . import deps_graph as dg
 except ImportError:  # loaded on its own (tests)
     import deps_graph as dg  # type: ignore[no-redef]
-
-MAX_FILES = 512
 
 
 def _input(path, node="", what=""):
@@ -62,18 +60,18 @@ def record(outputs, inputs, kind, label="", params=None, created=""):
     """Write the dependency record of every file of *outputs* (the files one save / render wrote, in order:
     a sequence's frames, a film, a picture): made from *inputs*. Returns how many files got a record."""
     try:
-        files = []
+        files = {}
         for o in outputs or []:
             o = os.path.abspath(str(o or ""))
             if o and o not in files and os.path.isfile(o):
-                files.append(o)
+                files[o] = None
         if not files:
             return 0
         deps = {"v": dg.VERSION, "kind": str(kind or ""), "pass_class": str(label or ""),
                 "params": dict(params or {}), "inputs": clean_inputs(inputs, files)}
         created = created or time.strftime("%Y-%m-%dT%H:%M:%S")
         done = 0
-        for n, path in enumerate(files[:MAX_FILES]):
+        for n, path in enumerate(files):
             try:
                 if n == 0:
                     dg._store(path, deps, created=created)  # noqa: SLF001 - the one writer, so the formats agree

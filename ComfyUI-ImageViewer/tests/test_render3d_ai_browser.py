@@ -44,7 +44,7 @@ OPEN = """async () => {
     inPanel: !!h.querySelector('.r3-fold-settings'),
     shotBtn: (P.container.querySelector('.r3-setwin .rd-go') || {}).textContent || '',
     renderBtn: !!h.querySelector('.r3-render'),
-    passes: [...h.querySelectorAll('.r3-pass-select option')].map((b) => b.value),
+    passes: [...h.querySelectorAll('.r3-pass-select:not(.r3-cam-select) option')].map((b) => b.value),
     bar: [...h.querySelectorAll('.r3-bar > button')].map((b) => b.textContent),
     stackPanel: !!P.renderStackPanel,
     noPromptInRender: !h.querySelector('.r3-prompt-in'),
@@ -57,9 +57,10 @@ RENDER = """async () => {
   const st = P._r3St;
   const vw = P._modelView();
   const hist = [];
+  P._sceneFiles.set(P.activeTab, '/o/shot_v001.usda');
   const fa0 = window.__fetchApi;
   window.__fetchApi = async (path, opts) => {
-    if (String(path).startsWith('/imageviewer/save_annotation')) { hist.push('save'); return { ok: true, status: 200, json: async () => ({ path: '/o/render_beauty_v001.png' }) }; }
+    if (String(path).startsWith('/imageviewer/save_annotation')) { hist.push(JSON.parse(opts.body).origin); return { ok: true, status: 200, json: async () => ({ path: '/o/render_beauty_v001.png' }) }; }
     if (String(path).startsWith('/imageviewer/push')) { hist.push(JSON.parse(opts.body)); return { ok: true, status: 200, json: async () => ({ shown: true }) }; }
     return fa0(path, opts);
   };
@@ -87,8 +88,8 @@ RENDER = """async () => {
   for (const k of ['beauty', 'depth', 'normals', 'mask']) out[k] = st.passes && st.passes[k] ? await read(st.passes[k]) : null;
   out.dbg = { pass: st.pass, src: (P.render3dPanel.querySelector(".r3-a").getAttribute("src")||"").slice(0,30), conn: P.render3dPanel.isConnected, n: P.render3dPanel.querySelectorAll(".r3-a").length };
   out.shown = P.render3dPanel.querySelector('.r3-a').getAttribute('src') === st.passes.beauty;
-  out.passBtns = [...P.render3dPanel.querySelectorAll('.r3-pass-select option')].filter((b) => !b.disabled).map((b) => b.value);
-  const sel = P.render3dPanel.querySelector('.r3-pass-select');
+  out.passBtns = [...P.render3dPanel.querySelectorAll('.r3-pass-select:not(.r3-cam-select) option')].filter((b) => !b.disabled).map((b) => b.value);
+  const sel = P.render3dPanel.querySelector('.r3-pass-select:not(.r3-cam-select)');
   sel.value = 'depth'; sel.dispatchEvent(new Event('change'));
   out.depthShown = P.render3dPanel.querySelector('.r3-a').getAttribute('src') === st.passes.depth;
   return out;
@@ -132,7 +133,7 @@ AI = """async () => {
   const s0 = sent[0] || {};
   const out = { ans, takes, inFold, placeholder, sentPasses: Object.keys(s0.passes || {}).sort(), sentValues: s0.values, sentFrame: s0.frame,
                 pass: st.pass, aiUrl: st.ai && st.ai.url, more: Object.keys((st.ai && st.ai.more) || {}),
-                passBtns: [...h.querySelectorAll('.r3-pass-select option')].map((b) => b.value),
+                passBtns: [...h.querySelectorAll('.r3-pass-select:not(.r3-cam-select) option')].map((b) => b.value),
                 kept: JSON.parse(JSON.stringify(P.previzScene().renderAi || {})) };
   h.querySelector('.r3-wipe-btn').click();
   out.wipe = { on: h.querySelector('.r3-stage').classList.contains('wipe'), a: h.querySelector('.r3-a').getAttribute('src') === st.passes.beauty,
@@ -236,7 +237,7 @@ AGENT = """async () => {
   const info = await P.previzSceneAgent('render_panel_info', {});
   P._r3StackPrimary().build();
   const fc = P.renderStackPanel.querySelector('.r3-stack-row .r3-caret');
-  if (fc) fc.click();
+  if (fc && !P.renderStackPanel.querySelector('.r3-prompt-in')) fc.click();
   const field = (P.renderStackPanel.querySelector('.r3-prompt-in') || { value: '' }).value;
   const state = P.agentViewerState ? P.agentViewerState() : null;
   const r = await P.previzSceneAgent('render_panel_render', { ai: false });
@@ -269,7 +270,7 @@ REFS = """async () => {
     outputs: [{ name: 'out', node: '9', kind: 'picture' }], params: [] });
   P._r3StackPrimary().build();
   const rc = P.renderStackPanel.querySelector('.r3-stack-row .r3-caret');
-  if (rc) rc.click();
+  if (rc && !P.renderStackPanel.querySelector('.r3-ref-hint')) rc.click();
   const S = P.renderStackPanel;
   const emptyHint = S.querySelector('.r3-ref-hint').textContent;
   const takes = (S.querySelector('.r3-takes') || { textContent: '' }).textContent;
@@ -287,6 +288,7 @@ REFS = """async () => {
   const afterRemove = (P.previzScene().renderAi.render3d.refs || []).map((r) => r.filename);
   const info = await P.previzSceneAgent('render_panel_info', {});
   const cleared = await P.previzSceneAgent('render_panel_set', { refs: [] });
+  P._r3StackPrimary().build();  // Refresh the standalone stack just as after add and remove.
   return { emptyHint, takes, thumbs, unused, ok: ans && ans.ok, sent: refs.length, png: refs.every((r) => r.startsWith('data:image/png;base64,')),
            afterRemove, infoRefs: info.refs, slots: info.ref_slots, cleared: cleared.refs, left: S.querySelectorAll('.r3-refs .r3-ref').length };
 }"""
@@ -419,7 +421,7 @@ class RenderPanelBrowserTests(unittest.TestCase):
         self.assertTrue(r["ok"], r["error"])
         self.assertEqual(r["hiddenDuring"], "hidden", "the viewport canvas is taken off screen while a render owns it")
         self.assertEqual(r["visibleAfter"], "", "and is back afterwards")
-        self.assertEqual(r["hist"][0], "save", "the render is saved...")
+        self.assertEqual(r["hist"][0]["scene"], "/o/shot_v001.usda")
         self.assertEqual(r["hist"][1]["group"], "3D renders", "...and goes into the History")
         for k in ("beauty", "depth", "normals", "mask"):
             self.assertIsNotNone(r[k], k)

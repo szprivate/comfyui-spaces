@@ -456,6 +456,7 @@ class ViewerPanel extends HTMLElement {
                 // node is also kept there, but a scene built on a plain model
                 // tab has nowhere else to live.
                 scenes: pick(this._scenes || {}),
+                sceneOrigins: pick(Object.fromEntries([...(this._sceneOrigins || []), ...(this._sceneFiles || [])])),
                 dock: this.serializeDock ? this.serializeDock() : null,
                 historyLimit: clampHistoryLimit(this.historyLimit),
                 // The viewer context this state belongs to (null: the shared state).
@@ -557,8 +558,13 @@ class ViewerPanel extends HTMLElement {
             this.tabLabels = JSON.parse(JSON.stringify(restoredLabels));
             this.tabColors = JSON.parse(JSON.stringify(restoredColors));
             this._scenes = {};
+            // Restored origins are for provenance only, never automatic overwrite targets.
+            this._sceneFiles = new Map();
+            this._sceneOrigins = new Map();
             for (const [k, raw] of Object.entries(restoredScenes)) {
                 const scene = parseScene(raw);
+                const origin = parsed.sceneOrigins?.[k];
+                if (typeof origin === "string") this._sceneOrigins.set(k, origin);
                 // A 3D tab opened empty from the bar ("Open 3D…") is a scene with nothing in it yet.
                 if (scene.items.length || String(k).startsWith("previz:new-")) this._scenes[k] = scene;
             }

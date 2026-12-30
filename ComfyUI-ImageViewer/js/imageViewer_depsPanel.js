@@ -160,7 +160,9 @@ export const DepsPanelMixin = {
         rec.graph = data;
         if (!rec.path && data.root) rec.path = data.root;
         const lone = (data.nodes || []).length <= 1;
-        ui.note.textContent = lone
+        ui.note.textContent = lone && ["3d", "playblast"].includes(data.nodes?.[0]?.kind)
+            ? "No scene file linked. Save the 3D scene in an allowed folder before rendering."
+            : lone
             ? "Nothing recorded for this file: no inputs, and nothing made from it yet. A file says what it was made "
               + "from when the Send node or agentY saved it, or when its node put the workflow into it (Save Image, "
               + "Save Video). What was made from it is known once those have been looked at; “Look in folder” "
@@ -317,6 +319,8 @@ export const DepsPanelMixin = {
         thumb.className = "dp-thumb";
         if (n.fold) {
             thumb.textContent = `${KIND_ICON[n.kind] || ""} ${n.count}`;
+        } else if (n.document) {
+            thumb.textContent = n.document === "comp" ? "Comp" : "3D scene";
         } else if (n.viewable) {
             const img = doc.createElement("img");
             img.loading = "lazy";
@@ -371,7 +375,9 @@ export const DepsPanelMixin = {
             e.stopPropagation();
             if (rec.ui && rec.ui.dragged) return;
             if (n.fold) { rec.open.add(n.id); this._depsRender(rec); return; }
-            if (n.viewable) this._depsShowFile(n.id);
+            if (n.document) {
+                if (n.openable) this._depsOpenDocument(n);
+            } else if (n.viewable) this._depsShowFile(n.id);
         });
         el.addEventListener("contextmenu", (e) => {
             if (n.fold) return;
@@ -381,7 +387,7 @@ export const DepsPanelMixin = {
         });
         el.addEventListener("dblclick", (e) => {
             e.stopPropagation();
-            if (n.fold || !n.exists) return;
+            if (n.fold || n.document || !n.exists) return;
             rec.path = n.id;
             rec.query = null;
             rec.open = new Set();
@@ -446,14 +452,18 @@ export const DepsPanelMixin = {
             menu.append(el);
             return el;
         };
-        const media = depsMediaOf(n.file || n.id);
-        const can = !!(n.viewable && n.exists);
-        row("⤵ Drop into canvas", can
-            ? `A loader node for this ${media || "file"} on the ComfyUI graph, as dragging it from the History does`
-            : "The file is gone, or the viewer may not read it", can, () => this._depsDropOnCanvas(n.id));
-        row("\u{1F9E9} Open its workflow", can
-            ? "Load the workflow this file was made with into a new tab of the ComfyUI canvas"
-            : "The file is gone, or the viewer may not read it", can, () => this._depsOpenWorkflow(n.id));
+        if (n.document) {
+            row(n.document === "3d" ? "Open in 3D" : "Open in Comp", n.id, n.openable, () => this._depsOpenDocument(n));
+        } else {
+            const media = depsMediaOf(n.file || n.id);
+            const can = !!(n.viewable && n.exists);
+            row("⤵ Drop into canvas", can
+                ? `A loader node for this ${media || "file"} on the ComfyUI graph, as dragging it from the History does`
+                : "The file is gone, or the viewer may not read it", can, () => this._depsDropOnCanvas(n.id));
+            row("\u{1F9E9} Open its workflow", can
+                ? "Load the workflow this file was made with into a new tab of the ComfyUI canvas"
+                : "The file is gone, or the viewer may not read it", can, () => this._depsOpenWorkflow(n.id));
+        }
         const r = host.getBoundingClientRect();
         menu.style.left = `${ev.clientX - r.left}px`;
         menu.style.top = `${ev.clientY - r.top}px`;
@@ -528,6 +538,16 @@ export const DepsPanelMixin = {
         } catch (e) {
             console.warn("imageViewer: could not load the workflow of", path, e);
             notice("error", "Dependencies", `Could not load the workflow of ${baseOf(path)}.`);
+        }
+    },
+
+    async _depsOpenDocument(n) {
+        try {
+            if (n.document === "comp") return await this.compOpenFile(n.id);
+            const result = await this.previzOpenScenePath(n.id, { newTab: true });
+            if (!result.ok) notice("error", "Cannot open scene", result.message);
+        } catch (e) {
+            notice("error", "Cannot open document", String(e.message || e));
         }
     },
 

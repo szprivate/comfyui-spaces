@@ -141,6 +141,16 @@ class CompDeps(Base):
         made = {os.path.basename(i["path"]) for i in DG.derived_of(self.extra)}
         self.assertEqual(made, {os.path.basename(main[0])})
 
+    def test_every_frame_of_a_long_render_identifies_the_comp(self):
+        from pathlib import Path
+        comp, path = self.comp()
+        frames = [Path(self.tmp) / f"long.{i:04d}.png" for i in range(513)]
+        for frame in frames:
+            frame.touch()
+        CW.record_deps(comp, path, [{"id": comp["output"], "files": frames}])
+        self.assertEqual(DG.recorded_deps(frames[-1])["inputs"][0]["path"], path)
+        self.assertEqual([r["path"] for r in DG.derived_of(path)], [str(frames[0])])
+
     def test_a_sequence_read_is_named_by_its_first_frame_and_the_comp_file_by_its_reads(self):
         for n in (7, 8):
             save_png(os.path.join(self.tmp, f"seq.{n:04d}.png"), 50)

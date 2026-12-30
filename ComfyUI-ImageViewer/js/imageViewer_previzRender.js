@@ -483,6 +483,15 @@ export const PrevizRenderMixin = {
         return { root: box, read, sync, refresh, scene };
     },
 
+    // Capture the source before rendering. The user can change tabs during a long take.
+    _renderOrigin(scene, playblast = false) {
+        return {
+            scene: this._sceneFiles?.get(this.activeTab) || this._sceneOrigins?.get(this.activeTab) || "",
+            references: (scene.references || []).filter(r => r.path && !r._error).map(r => r.path),
+            playblast,
+        };
+    },
+
     // ── The render ───────────────────────────────────────────────────────────
 
     /**
@@ -490,7 +499,7 @@ export const PrevizRenderMixin = {
      * from the scene's saved ones). Returns { ok, frames, stopped, error,
      * message }. `onProgress(done, total)` is told as each frame goes up.
      */
-    async previzRender(settings = {}, { workerCount = 0, onProgress = null, frameFilter = null, label = "Shot rendered" } = {}) {
+    async previzRender(settings = {}, { playblast = false, workerCount = 0, onProgress = null, frameFilter = null, label = "Shot rendered" } = {}) {
         const scene = this.previzScene();
         if (!scene || this._previzRendering) return null;
         const st = { ...S.renderSettings(scene), ...settings };
@@ -500,6 +509,7 @@ export const PrevizRenderMixin = {
         const cameraId = this._renderCameraId(st, scene);
         const { w, h } = this._renderSize(st, scene);
         const { start, end, count } = this._renderRange({ ...st, end: Number.isFinite(st.end) ? st.end : null }, scene);
+        const origin = this._renderOrigin(scene, playblast);
         const isVideo = st.format !== "png";
         const fps = Number(st.fps) || scene.fps || 24;
         const context = exportContext("previz");
@@ -570,7 +580,7 @@ export const PrevizRenderMixin = {
                     const pub = await fetch(api.apiURL("/imageviewer/previz_publish"), {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ name, context, take }),
+                        body: JSON.stringify({ name, context, take, origin }),
                     });
                     const info = await pub.json().catch(() => ({}));
                     if (!pub.ok && take) throw new Error(info.error || "Could not publish frames");
@@ -592,7 +602,7 @@ export const PrevizRenderMixin = {
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ name, fps, format: st.format, quality: st.quality,
                                            codec: st.format === "mov" ? (st.codec || "prores") : "",
-                                           rule: true, context, take }),
+                                           rule: true, context, take, origin }),
                 });
                 const encData = await enc.json().catch(() => ({}));
                 if (!enc.ok) throw new Error(encData.error || `the server answered ${enc.status}`);

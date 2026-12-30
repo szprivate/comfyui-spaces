@@ -450,6 +450,7 @@ class Comp:
             if writer is not None:
                 writer.close(False)
             src.close()
+        CW.record_deps(self.data, self.path, [{"id": self.output, "name": "render", "files": out}])
         return out
 
 

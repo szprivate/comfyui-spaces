@@ -482,6 +482,7 @@ def upstream_files(comp, comp_path, root=None, view=None):
     """The files the picture of node *root* (the comp's Output when None; every file node when "all") reads:
     ``[{"path", "node", "input"}]`` - its Reads, SceneFiles and DeepReads up the wires (a sequence by its first
     frame on disk), and the comp file itself first. For ``deps_write.record``."""
+    out = [{"path": os.path.abspath(comp_path), "node": "", "input": "comp"}] if comp_path else []
     try:
         flat = M.G.flatten(comp)
         nodes = {n.get("id"): n for n in flat.get("nodes") or []}
@@ -497,7 +498,6 @@ def upstream_files(comp, comp_path, root=None, view=None):
                     continue
                 ids.append(nid)
                 todo.extend(x for x in nodes[nid].get("inputs") or [] if isinstance(x, str))
-        out = [{"path": os.path.abspath(comp_path), "node": "", "input": "comp"}] if comp_path else []
         for nid in ids:
             n = M.view_node(nodes[nid], view) if view else nodes[nid]
             if n.get("type") not in FILE_NODES or n.get("disable") or not n.get("file"):
@@ -506,9 +506,9 @@ def upstream_files(comp, comp_path, root=None, view=None):
             p = deps_write.first_frame(comp_io.resolve_file(n["file"], comp_path))
             if p:
                 out.append({"path": p, "node": str(n.get("name") or nid), "input": n["type"]})
-        return out
-    except Exception:  # noqa: BLE001 - only ever a record
-        return []
+    except Exception:  # noqa: BLE001 - retain the source comp even if a Read cannot resolve
+        pass
+    return out
 
 
 def record_deps(comp, comp_path, written, view=None):

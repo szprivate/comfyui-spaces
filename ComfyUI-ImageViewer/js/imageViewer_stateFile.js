@@ -246,6 +246,8 @@ export const StateFileMixin = {
         this.tabColors = {};
         this.tabOrder = [];
         this._scenes = {};
+        this._sceneOrigins?.clear();
+        this._sceneFiles?.clear();
         this.activeTab = null;
         this.isViewingHistory = false;
         this.currentHistoryKey = null;

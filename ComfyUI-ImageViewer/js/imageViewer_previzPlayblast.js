@@ -75,7 +75,7 @@ export const PrevizPlayblastMixin = {
         };
         const filter = st.hud ? (dataurl, frame, ctx) => this._pbBurn(dataurl, frame,
             { ...ctx, cam, viewFov, info: { ...info, width: ctx.w, height: ctx.h } }) : null;
-        return this.previzRender(settings, { onProgress: opts.onProgress || null, frameFilter: filter, label: "Playblast" });
+        return this.previzRender(settings, { playblast: true, onProgress: opts.onProgress || null, frameFilter: filter, label: "Playblast" });
     },
 
     previzPlayblastDialog() {

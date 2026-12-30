@@ -133,6 +133,22 @@ class DepsTabBrowserTests(unittest.TestCase):
         self.assertEqual(sum(1 for x in labels if x.startswith("mask_")), 6)
         self.assertEqual(self.errors, [])
 
+    def test_document_nodes_open_in_their_own_spaces(self):
+        pg = self.page()
+        opened = pg.evaluate("""async () => {
+          const p = window.__panel, calls = [];
+          p.compOpenFile = path => calls.push(['comp',path]);
+          p.previzOpenScenePath = (path, opts) => { calls.push(['3d',path,opts.newTab]); return {ok:true}; };
+          for (const [document, id] of [['comp','shot.comp.json'], ['3d','scene.usda']]) {
+            const box = p._depsNodeBox({}, {document,id,openable:true,exists:true}, p.container.ownerDocument);
+            if (box.querySelector('img')) throw Error('A document cannot use a media thumbnail');
+            box.click();
+          }
+          return calls;
+        }""")
+        self.assertEqual(opened, [["comp", "shot.comp.json"], ["3d", "scene.usda", True]])
+        self.assertEqual(self.errors, [])
+
     def test_right_click_menu_drops_and_opens_workflow(self):
         pg = self.page()
         pg.evaluate("""() => {
