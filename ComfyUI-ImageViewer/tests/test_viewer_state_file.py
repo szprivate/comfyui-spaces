@@ -146,6 +146,21 @@ class StateFileRouteTests(unittest.TestCase):
         self.assertEqual(okj["file"], os.path.join(dirs["user"], "default", "imageviewer", "viewer_state.json"))
         self.assertEqual((back, backj), (200, STATE))
 
+    def test_list_ayon_tasks(self):
+        app, dirs = _load(tempfile.mkdtemp())
+        where = viewer_state.folder(dirs["user"])
+        keys = ["ayon:Reel|/03_sequences/rel/rel_0050|" + t for t in ("ai", "comp")]
+        for key in keys + ["agenty:rel|rel_0050"]:
+            state = json.dumps(dict(STATE, padding="x"*20000, context={"key":key}))
+            viewer_state.save(where, state, key)
+            viewer_state.save(where, state, key)
+
+        async def go():
+            async with TestClient(TestServer(app)) as c:
+                result = await c.get("/imageviewer/ayon_contexts")
+                self.assertEqual(await result.json(), keys)
+        asyncio.run(go())
+
     def test_a_context_is_named_on_the_route(self):
         app, dirs = _load(tempfile.mkdtemp())
         key = "agenty:characters|male lead"

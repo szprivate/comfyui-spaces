@@ -2,7 +2,7 @@
 // Run: node --test tests/test_state_context.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { stateContextFromNodes, contextQuery, contextStorageKey, stateHasContent } from "../js/imageViewer_stateContext.js";
+import { viewerContext, stateContextFromNodes, contextQuery, contextStorageKey, stateHasContent } from "../js/imageViewer_stateContext.js";
 
 // What the AYON add-on writes into an "AYON Context" node (as in agentY's tests/test_output_context.py).
 const ayonInfo = (extra = {}) => JSON.stringify({
@@ -47,4 +47,19 @@ test("whether a state holds anything", () => {
     assert.equal(stateHasContent(null), false);
     assert.equal(stateHasContent({ history: { all: [] }, allTabs: {} }), false);
     assert.equal(stateHasContent({ history: { all: [[{}]] } }), true);
+});
+
+test("workflow task persists and reopens the original AYON key without a live node", () => {
+    const manual = {sequence:"rel", shot:"rel_0050"};
+    const graph = {extra:{imageViewerContext: manual}};
+    assert.equal(viewerContext(graph).key, "agenty:rel|rel_0050");
+    manual.task = "ai";
+    assert.equal(viewerContext(graph).key, "agenty:rel|rel_0050|ai");
+    manual.ayonKey = "ayon:Reel|/03_sequences/rel/rel_0050|ai";
+    const reopened = viewerContext(JSON.parse(JSON.stringify(graph)));
+    assert.equal(reopened.key, manual.ayonKey);
+    assert.equal(reopened.label, "Reel · rel / rel_0050 · ai");
+    manual.taskOverride = {key:manual.ayonKey, task:"lighting"};
+    graph._nodes = [{type:"AYON Context",widgets_values:[ayonInfo()]}];
+    assert.equal(viewerContext(graph).parts.task, "comp");
 });

@@ -34,7 +34,7 @@ Workflows saved with the old `tab_name` field still load; its value is used as t
 
 ### Saving into the shot
 
-Click **Set context** in the top bar. Enter a shot, an optional sequence and an optional base folder relative to ComfyUI's output directory. Apply saves these settings with the workflow. Clear both sequence and shot to return to shared history. An active AYON context supplies both fields while leaving the base editable. Muting or bypassing AYON restores the manual selection.
+Click **Set context** in the top bar. Enter a shot, an optional sequence and task, and an optional base folder relative to ComfyUI's output directory. To reuse an AYON History, select it from **Saved AYON History**. Apply saves these settings with the workflow. Clear sequence, shot and task to return to shared history. An active AYON context supplies sequence and shot. Task separates histories without changing the output path. Muting or bypassing AYON restores the manual selection.
 
 With a shot and `save_to_output` enabled, Send offers these controls.
 

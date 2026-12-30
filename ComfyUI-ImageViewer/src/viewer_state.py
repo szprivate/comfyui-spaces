@@ -64,6 +64,36 @@ def names(context=None):
     return f"{stem}.json", f"{stem}.prev.json"
 
 
+def ayon_keys(where):
+    """List this profile's saved AYON contexts without transferring histories."""
+    keys = []
+    if not os.path.isdir(where):
+        return keys
+    with os.scandir(where) as entries:
+        for entry in entries:
+            if not entry.name.startswith("viewer_state.ayon_") or not entry.name.endswith(".json"):
+                continue
+            if entry.name.endswith(".prev.json") or not entry.is_file(follow_symlinks=False):
+                continue
+            try:
+                # The viewer writes context immediately before savedAt. Read
+                # only the tail of large histories in the usual case.
+                with open(entry.path, "rb") as f:
+                    f.seek(max(0, entry.stat().st_size - 16384))
+                    tail = f.read(16384).decode("utf-8", errors="ignore")
+                _, marker, suffix = tail.rpartition('"context"')
+                if marker and suffix.lstrip().startswith(":"):
+                    context, _ = json.JSONDecoder().raw_decode(suffix.lstrip()[1:].lstrip())
+                else:
+                    context = json.loads(_read(entry.path)).get("context")
+                key = context.get("key") if isinstance(context, dict) else None
+                if isinstance(key, str) and key.startswith("ayon:") and names(key)[0] == entry.name:
+                    keys.append(key)
+            except (OSError, ValueError, RecursionError):
+                continue
+    return sorted(keys)
+
+
 def _read(path):
     with open(path, "rb") as fh:
         raw = fh.read(MAX_BYTES + 1)

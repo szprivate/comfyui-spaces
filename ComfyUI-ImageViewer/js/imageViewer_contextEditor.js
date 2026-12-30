@@ -1,12 +1,60 @@
-import { viewerContext } from "./imageViewer_stateContext.js";
+import { api } from "../../scripts/api.js";
+import { savedAyon, viewerContext } from "./imageViewer_stateContext.js";
 import { shotOf } from "./imageViewer_sendGroups.js";
 
 export function installContextEditor(panel, app) {
     const button = panel.container.querySelector("#context-button");
     const form = panel.container.querySelector("#context-editor");
-    const { base, sequence, shot } = form.elements;
+    const { base, sequence, shot, task, saved } = form.elements;
     const source = form.querySelector("strong");
-    let editing, origin;
+    let editing, origin, live, request = 0;
+    const showFields = ctx => {
+        const values = shotOf(ctx) || {};
+        sequence.value = values.sequence || "";
+        shot.value = values.shot || "";
+        task.value = ctx?.parts.task || "";
+    };
+    const addHistory = ctx => {
+        const { project, folder, task } = ctx.parts;
+        const option = document.createElement("option");
+        option.value = ctx.key;
+        option.textContent = [task, project, folder].filter(Boolean).join(" · ");
+        saved.append(option);
+    };
+    const loadHistories = async ctx => {
+        const id = ++request;
+        const initial = document.createElement("option");
+        initial.value = "";
+        initial.textContent = live ? ["Follow AYON task", live.parts.task].filter(Boolean).join(" · ") : "Manual context";
+        saved.replaceChildren(initial);
+        if (ctx?.parts.folder && ctx.key !== live?.key) {
+            addHistory(ctx);
+            saved.value = ctx.key;
+        }
+        try {
+            const response = await api.fetchApi("/imageviewer/ayon_contexts", {cache:"no-store"});
+            const keys = response.ok && await response.json();
+            if (request !== id || form.hidden) return;
+            if (!Array.isArray(keys)) throw new Error("Missing AYON history list");
+            for (const key of keys) {
+                const item = savedAyon(key);
+                if (!item || key === ctx?.key || key === live?.key) continue;
+                if (live && (item.parts.project !== live.parts.project || item.parts.folder !== live.parts.folder)) continue;
+                addHistory(item);
+            }
+        } catch (_) {
+            if (request !== id || form.hidden) return;
+            const unavailable = document.createElement("option");
+            unavailable.disabled = true;
+            unavailable.textContent = "Saved histories unavailable";
+            saved.append(unavailable);
+        }
+    };
+    saved.onchange = () => {
+        const item = savedAyon(saved.value) || live;
+        if (item) showFields(item);
+        for (const field of [sequence, shot, task]) field.setCustomValidity("");
+    };
     const close = () => {
         form.hidden = true;
         button.setAttribute("aria-expanded", "false");
@@ -33,16 +81,15 @@ export function installContextEditor(panel, app) {
         if (!editing) return;
         const ctx = viewerContext(editing);
         origin = ctx?.key;
-        const ayon = !!ctx?.parts.folder;
-        const values = shotOf(ctx) || {};
-        source.textContent = ayon ? "Shot from AYON" : "Shot context";
+        live = savedAyon(ctx?.liveKey);
+        source.textContent = live ? "Shot from AYON" : "Shot context";
         base.value = editing.extra?.imageViewerContext?.base || "";
-        sequence.value = values.sequence || "";
-        shot.value = values.shot || "";
-        sequence.readOnly = shot.readOnly = ayon;
+        showFields(ctx);
+        sequence.readOnly = shot.readOnly = !!live;
+        loadHistories(ctx);
         form.hidden = false;
         button.setAttribute("aria-expanded", "true");
-        (ayon ? base : sequence).focus();
+        (live ? task : sequence).focus();
     };
     panel.container.addEventListener("pointerdown", e => {
         if (!form.contains(e.target) && e.target !== button) close();
@@ -52,13 +99,16 @@ export function installContextEditor(panel, app) {
         if (e.key === "Escape") { close(); button.focus(); }
     };
     form.querySelector("button[type=button]").onclick = close;
-    form.oninput = () => { for (const field of [base, sequence, shot]) field.setCustomValidity(""); };
+    form.oninput = e => {
+        if (e.target === sequence || e.target === shot) saved.value = "";
+        for (const field of [base, sequence, shot, task]) field.setCustomValidity("");
+    };
     form.onsubmit = e => {
         e.preventDefault();
         panel.refreshContext();
         if (form.hidden) return;
         const settings = { ...editing.extra?.imageViewerContext };
-        for (const field of [base, sequence, shot]) {
+        for (const field of [base, sequence, shot, task]) {
             if (field.readOnly) continue;
             const value = field.value.trim().replaceAll("\\", "/");
             if (value && ((field !== base && value.includes("/")) ||
@@ -66,10 +116,17 @@ export function installContextEditor(panel, app) {
                 field.setCustomValidity(field === base ? "Use a relative folder such as show/render" : "Use a single folder name");
                 return field.reportValidity();
             }
-            settings[field.name] = value;
+            if (field === task && live) {
+                if (!value || value === live.parts.task) delete settings.taskOverride;
+                else settings.taskOverride = {key: live.key, task: value};
+            } else settings[field.name] = value;
         }
-        if (!shot.readOnly && settings.sequence && !settings.shot) {
-            shot.setCustomValidity("Enter a shot or clear both fields");
+        if (!live) {
+            if (saved.value) settings.ayonKey = saved.value;
+            else delete settings.ayonKey;
+        }
+        if (!shot.readOnly && (settings.sequence || settings.task) && !settings.shot) {
+            shot.setCustomValidity("Enter a shot or clear sequence and task");
             return shot.reportValidity();
         }
         editing.beforeChange?.();

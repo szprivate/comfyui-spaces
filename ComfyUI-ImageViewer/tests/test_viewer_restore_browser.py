@@ -366,6 +366,45 @@ class ViewerRestoreTests(unittest.TestCase):
                                                for shot in ("rel_0050", "rel_0060", "rel_0050")])
         self.assertEqual(self.errors, [])
 
+    def test_saved_ayon_task_picker(self):
+        pg = self.new_page()
+        pg.add_init_script("""window.spacesDesktopHost = true;
+            window.__fetchApi = async (path,opts) => {
+                const keys = ['ai','comp'].map(task=>'ayon:Reel|/03_sequences/rel/rel_0050|'+task);
+                if (path.endsWith('/ayon_contexts')) return new Response(JSON.stringify(keys));
+                if (!path.includes('viewer_state')) return {ok:false,status:404};
+                if (opts?.method === 'POST') return new Response('{}');
+                const key = new URL(path,location.href).searchParams.get('context');
+                if (!keys.includes(key)) return new Response(null,{status:204});
+                return new Response(JSON.stringify({version:1,context:{key},
+                    history:{all:[[{filename:key.split('|').pop()+'.png',type:'output'}]]}}));
+            };""")
+        pg.goto(f"http://127.0.0.1:{self.port}/restore.html")
+        pg.wait_for_function("!!window.__panel && __panel._viewerStateRestored")
+        key = "ayon:Reel|/03_sequences/rel/rel_0050|ai"
+        button = pg.locator("#context-button")
+        form = pg.locator("#context-editor")
+        button.click()
+        form.locator("select").select_option(key)
+        self.assertEqual(form.locator("[name=task]").input_value(), "ai")
+        form.locator("button[type=submit]").click()
+        pg.wait_for_function("__panel.history.all?.[0]?.[0]?.filename === 'ai.png'", timeout=6000)
+        self.assertEqual(pg.evaluate("__panel._stateContext.key"), key)
+        pg.evaluate("""async () => {
+            const {app} = await import('/scripts/app.js');
+            app.graph._nodes = [{type:'AYON Context', widgets_values:[{context:{
+                projectName:'Reel', folderPath:'/03_sequences/rel/rel_0050',task:'ai'}}]}];
+        }""")
+        button.click()
+        form.locator("[name=task]").fill("comp")
+        form.locator("button[type=submit]").click()
+        pg.wait_for_function("__panel.history.all?.[0]?.[0]?.filename === 'comp.png'", timeout=6000)
+        button.click()
+        form.locator("select").select_option("")
+        form.locator("button[type=submit]").click()
+        pg.wait_for_function("__panel.history.all?.[0]?.[0]?.filename === 'ai.png'", timeout=6000)
+        self.assertEqual(self.errors, [])
+
     def test_ayon_editor_keeps_manual_settings(self):
         pg = self.new_page()
         self.open_viewer(pg)

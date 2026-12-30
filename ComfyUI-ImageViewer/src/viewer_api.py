@@ -3883,6 +3883,14 @@ try:
                     user = "default"
             return viewer_state.folder(folder_paths.get_user_directory(), user)
 
+        async def _imageviewer_ayon_contexts(request):
+            try:
+                where = _viewer_state_folder(request)
+            except ValueError as e:
+                return web.json_response({"error": str(e)}, status=400)
+            keys = await _off_loop(viewer_state.ayon_keys, where)
+            return web.json_response(keys, headers={"Cache-Control": "no-store"})
+
         async def _imageviewer_viewer_state(request):
             """The viewer's saved state (History, tabs, layout) from the ComfyUI user folder:
             the JSON the page wrote, or 204 when there is none yet. `?context=` names an AYON /
@@ -4120,6 +4128,8 @@ try:
         _safe_add("GET", "/api/imageviewer/viewer", _image_viewer_page)
         _safe_add("GET", "/imageviewer", _image_viewer_page)
         _safe_add("GET", "/api/imageviewer", _image_viewer_page)
+        _safe_add("GET", "/imageviewer/ayon_contexts", _imageviewer_ayon_contexts)
+        _safe_add("GET", "/api/imageviewer/ayon_contexts", _imageviewer_ayon_contexts)
         _safe_add("GET", "/imageviewer/viewer_state", _imageviewer_viewer_state)
         _safe_add("GET", "/api/imageviewer/viewer_state", _imageviewer_viewer_state)
         _safe_add("POST", "/imageviewer/viewer_state", _imageviewer_viewer_state_save)

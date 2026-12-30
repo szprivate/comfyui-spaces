@@ -27,7 +27,7 @@ export function ayonContextParts(ctx) {
         project: first(inst.projectName, inst.project_name, inst.project, c.projectName, c.project_name,
                        c.project, ctx.projectName, ctx.project_name, ctx.project),
         folder,
-        task: first(inst.task, inst.taskName, inst.task_name, c.task, c.taskName, c.task_name, ctx.task),
+        task: first(inst.task, inst.taskName, inst.task_name, c.task, c.taskName, c.task_name, ctx.task, ctx.taskName, ctx.task_name),
     };
 }
 
@@ -52,9 +52,7 @@ export function stateContextFromNodes(nodes) {
             }
             const p = ayonContextParts(parsed);
             if (!p) continue;
-            const segs = p.folder.split("/").filter(Boolean);
-            const label = [p.project, segs.slice(-2).join(" / "), p.task].filter(Boolean).join(" · ");
-            return made("AYON Context", p, `ayon:${p.project}|${p.folder}|${p.task}`, label);
+            return ayonContext(p);
         }
     }
     for (const n of live) {
@@ -98,14 +96,40 @@ export function stateHasContent(state) {
     return any || Object.keys(state.allTabs || {}).length > 0;
 }
 
-// Keep manual settings on the workflow, including while AYON overrides the shot.
+function ayonContext(parts) {
+    const { project, folder, task } = parts;
+    const label = [project, folder.split("/").filter(Boolean).slice(-2).join(" / "), task].filter(Boolean).join(" · ");
+    return made("AYON Context", parts, `ayon:${project}|${folder}|${task}`, label);
+}
+
+export function savedAyon(key) {
+    if (typeof key !== "string" || !key.startsWith("ayon:")) return null;
+    const fields = key.slice(5).split("|");
+    if (fields.length !== 3 || !fields[1]) return null;
+    const [project, folder, task] = fields;
+    return ayonContext({ project, folder, task });
+}
+
 export function viewerContext(graph) {
     const manual = graph?.extra?.imageViewerContext || {};
     const base = str(manual.base);
     const ctx = stateContextFromNodes(canvasStateNodes(graph));
-    if (ctx && (ctx.parts.folder || !graph?.extra?.imageViewerContext)) return { ...ctx, parts: { ...ctx.parts, base } };
-    const sequence = str(manual.sequence), shot = str(manual.shot);
+    if (ctx?.parts.folder) {
+        const override = manual.taskOverride;
+        const task = override?.key === ctx.key ? str(override.task) : ctx.parts.task;
+        return { ...ayonContext({ ...ctx.parts, task, base }), liveKey: ctx.key };
+    }
+    if (ctx && !graph?.extra?.imageViewerContext) return { ...ctx, parts: { ...ctx.parts, base } };
+    const sequence = str(manual.sequence), shot = str(manual.shot), task = str(manual.task);
     if (!shot) return null;
-    return made("Viewer", { sequence, shot, base }, `agenty:${sequence}|${shot}`,
-                [sequence, shot].filter(Boolean).join(" / "));
+    const saved = savedAyon(manual.ayonKey);
+    if (saved) {
+        const segments = saved.parts.folder.split("/").filter(Boolean);
+        if (segments.at(-1) === shot && (segments.at(-2) || "") === sequence) {
+            return ayonContext({ ...saved.parts, task, base });
+        }
+    }
+    const key = `agenty:${sequence}|${shot}` + (task ? "|" + task : "");
+    const label = [sequence, shot].filter(Boolean).join(" / ");
+    return made("Viewer", { sequence, shot, task, base }, key, task ? label + " · " + task : label);
 }
