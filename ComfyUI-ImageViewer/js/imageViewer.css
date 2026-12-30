@@ -3308,6 +3308,7 @@ audio.src-media { width: 90%; }
 #context-button { max-width:min(28vw,240px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 #context-button:hover, #context-editor button:hover { background:#404040; }
 #context-editor { max-height:calc(100% - 50px); overflow:auto; box-sizing:border-box; position:absolute; top:39px; right:12px; z-index:10000; width:min(270px,85%); padding:14px; background:#212121; color:#eee; border:1px solid #494949; border-radius:8px; box-shadow:0 6px 24px #0009; font:13px system-ui; }
+#history-source:not([hidden]) { display:block; margin:8px 0; overflow-wrap:anywhere; white-space:pre-line; color:#ccc; }
 #context-editor label { display:grid; gap:4px; margin:10px 0; color:#ccc; }
 #context-editor select, #context-editor input { min-width:0; color:white; background:#141414; border:1px solid #555; padding:6px; border-radius:4px; }
 #context-editor input:read-only { color:#aaa; background:#303030; }

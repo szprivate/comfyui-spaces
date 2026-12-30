@@ -8,7 +8,9 @@ The History panel (**Window → History**) collects every render from every tab:
 
 ### Where the History is saved
 
-The History, its groups and their order (with the open tabs and the panel layout) are saved in two places: in the browser, and as a file in ComfyUI's user folder, `user/<user>/imageviewer/viewer_state.json` (`default` unless ComfyUI runs with several users). At start the viewer takes whichever copy is newer. The file is what brings the History back when ComfyUI comes up on another address or port, or in another browser; a launcher that gives each project its own user folder (`--user-directory`) gets a History per project. The file is written about once a second while you work, atomically, and the copy before it is kept as `viewer_state.prev.json`.
+The History, its groups and their order (with the open tabs and the panel layout) are saved in two places: in the browser, and as a file in ComfyUI's user folder, `user/<user>/imageviewer/viewer_state.json` (`default` unless ComfyUI runs with several users). Normally the viewer opens the newer copy. For AYON shots, Spaces Desktop opens the ComfyUI file whenever available. The file is what brings the History back when ComfyUI comes up on another address or port, or in another browser; a launcher that gives each project its own user folder (`--user-directory`) gets a History per project. The file is written about once a second while you work, atomically, and the copy before it is kept as `viewer_state.prev.json`.
+
+Open the context menu to see the restore source, server and filename. If a newer Electron copy conflicts with an AYON file, **Download local History copy** saves that copy as JSON. For AYON shots, repeated autosaves with an empty or unchanged History preserve an existing `.prev.json` backup.
 
 Spaces Desktop follows the active workflow. Each AYON project, folder and task has its own History, tabs and layout in a `viewer_state.ayon_…json` file. Hover over the context button to see which History is open and its filename. A warning appears if unsaved changes block the switch. Save or close those tabs to continue.
 

@@ -137,6 +137,17 @@ def check(text):
     return data
 
 
+def _rotate_ayon_backup(path, data):
+    """Keep the last distinct nonempty History through autosaves and restarts."""
+    try:
+        with open(path, "rb") as fh:
+            previous = json.loads(fh.read(MAX_BYTES + 1))
+        history = previous.get("history") if isinstance(previous, dict) else None
+        return isinstance(history, dict) and any(history.values()) and history != data.get("history")
+    except (OSError, ValueError, RecursionError):
+        return False
+
+
 def save(where, text, context=None):
     """Write the page's state (JSON text) atomically; the file before becomes the .prev.json.
     `context`: a context key (see names) for that context's own file. Returns the file's path."""
@@ -160,9 +171,11 @@ def save(where, text, context=None):
                     os.fsync(fh.fileno())
                 except OSError:
                     pass
-            if os.path.isfile(path):
+            backup = os.path.join(where, prev)
+            rotate = not (context or "").startswith("ayon:") or not os.path.isfile(backup)
+            if os.path.isfile(path) and (rotate or _rotate_ayon_backup(path, data)):
                 try:
-                    os.replace(path, os.path.join(where, prev))
+                    os.replace(path, backup)
                 except OSError:
                     pass
             os.replace(tmp, path)

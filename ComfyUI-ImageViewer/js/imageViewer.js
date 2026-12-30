@@ -500,7 +500,10 @@ class ViewerPanel extends HTMLElement {
             this._lastStateText = text;
             // Two copies: the browser's (per origin - a launcher that changes the port starts
             // with an empty one) and a file in ComfyUI's user folder (imageViewer_stateFile.js).
-            try { window.localStorage.setItem(this._getViewerStateStorageKey(), text); }
+            try {
+                const key = this._getViewerStateStorageKey();
+                if (key !== this._protectedCacheKey) window.localStorage.setItem(key, text);
+            }
             catch (e) { console.warn('imageViewer persist state (browser storage) failed', e); }
             this._stateFileQueue(text);
         } catch (e) {
@@ -509,15 +512,37 @@ class ViewerPanel extends HTMLElement {
     }
 
     // `fileState`: the copy kept in ComfyUI's user folder (imageViewer_stateFile.js), read by init.
-    // The newer of it and the browser's copy is restored; `_restoredFrom` says which.
+    // Desktop shares AYON files with ComfyUI. A newer Electron timestamp
+    // alone must never replace a saved shot with a stale local workspace.
     restoreViewerState(fileState = null) {
         let local = null;
+        this._protectedCacheKey = null;
+        this._recoveryKey = null;
+        const key = this._getViewerStateStorageKey();
+        const desktopAyon = this.panelWindows && this._stateContext?.key.startsWith("ayon:");
         try {
-            const raw = window.localStorage.getItem(this._getViewerStateStorageKey());
+            const raw = window.localStorage.getItem(key);
             if (raw) local = JSON.parse(raw);
             if (this.panelWindows && local && local.context?.key !== this._stateContext?.key) local = null;
         } catch (e) {
             console.warn('imageViewer restore state parse failed', e);
+        }
+        if (desktopAyon) {
+            const recovery = "spaces:history-recovery:" + key;
+            try {
+                if (window.localStorage.getItem(recovery)) this._recoveryKey = recovery;
+                if (fileState && Number(local?.savedAt) > (Number(fileState.savedAt) || 0)) {
+                    // Keep the first conflict intact. If storage is full, leave
+                    // the original cache entry in place while saving to disk.
+                    this._protectedCacheKey = this._recoveryKey = key;
+                    if (!window.localStorage.getItem(recovery)) {
+                        window.localStorage.setItem(recovery, JSON.stringify(local));
+                        this._recoveryKey = recovery;
+                        this._protectedCacheKey = null;
+                    }
+                }
+            } catch (e) { console.warn("Spaces: could not archive local History", e); }
+            if (fileState) local = null;
         }
         const { state: parsed, from } = pickNewerState(local, fileState);
         this._restoredFrom = from;

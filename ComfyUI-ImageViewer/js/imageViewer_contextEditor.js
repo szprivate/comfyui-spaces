@@ -7,6 +7,18 @@ export function installContextEditor(panel, app) {
     const form = panel.container.querySelector("#context-editor");
     const { base, sequence, shot, task, saved } = form.elements;
     const source = form.querySelector("strong");
+    const historySource = form.querySelector("#history-source");
+    const recovery = form.querySelector("#history-recovery");
+    recovery.onclick = () => {
+        if (!panel._recoveryKey) return;
+        const raw = localStorage.getItem(panel._recoveryKey);
+        if (!raw) return;
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(new Blob([raw], {type:"application/json"}));
+        link.download = "spaces-local-history.json";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    };
     let editing, origin, live, request = 0;
     const showFields = ctx => {
         const values = shotOf(ctx) || {};
@@ -79,8 +91,16 @@ export function installContextEditor(panel, app) {
         button.textContent = (held || ctx?.ambiguous || panel._stateFileError ? "⚠ " : pending ? "… " : "") + label + " ▾";
         button.title = [(ctx ? ctx.source + " · " : "") + label, status,
             "History · " + (panel._stateContext?.label || "Shared"),
-            panel._restoredFrom === "local" ? "Restored from browser storage" : "",
+            panel._restoredFrom === "local" ? "Restored from browser storage"
+                : panel._restoredFrom === "file" ? "Restored from ComfyUI file" : "",
             panel._stateFileName].filter(Boolean).join("\n");
+        historySource.hidden = !panel.panelWindows;
+        if (panel.panelWindows) {
+            const restored = panel._restoredFrom === "local" ? "Electron storage"
+                : panel._restoredFrom === "file" ? "ComfyUI file" : "No saved state";
+            historySource.textContent = [status, restored + " · " + location.host, panel._stateFileName].filter(Boolean).join("\n");
+        }
+        recovery.hidden = !panel._recoveryKey || pending;
         if (!form.hidden && (editing !== app.graph || origin !== ctx?.key)) close();
     };
     panel.refreshContext();
@@ -109,7 +129,7 @@ export function installContextEditor(panel, app) {
         e.stopPropagation();
         if (e.key === "Escape") { close(); button.focus(); }
     };
-    form.querySelector("button[type=button]").onclick = close;
+    form.querySelector(":scope > div button[type=button]").onclick = close;
     form.oninput = e => {
         if (saved.value !== "manual" && (e.target === sequence || e.target === shot)) saved.value = "";
         for (const field of [base, sequence, shot, task]) field.setCustomValidity("");

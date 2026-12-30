@@ -371,6 +371,8 @@ class ViewerRestoreTests(unittest.TestCase):
         pg.add_init_script("""window.spacesDesktopHost = true;
             window.reads = []; window.writes = [];
             window.ayonKey = "ayon:Reel|/rel/rel_0050|ai";
+            localStorage.setItem("imageViewer:state:v1:/restore.html:ctx:" + ayonKey,
+                JSON.stringify({version:1,context:{key:ayonKey},savedAt:Date.now(),history:{all:[]}}));
             window.__fetchApi = async (path,opts) => {
                 if (path.endsWith('/ayon_contexts')) return new Response(JSON.stringify([ayonKey]));
                 if (!path.includes('viewer_state')) return {ok:false,status:404};
@@ -400,6 +402,15 @@ class ViewerRestoreTests(unittest.TestCase):
         self.assertEqual(pg.evaluate("__panel.history.all[0][0].filename"), "A.png")
         self.assertTrue(pg.evaluate("__panel._getViewerStateStorageKey().endsWith(ayonKey)"))
         self.assertIn("ea37355322.json", pg.locator("#context-button").get_attribute("title"))
+        self.assertEqual(pg.evaluate("__panel._restoredFrom"), "file")
+        self.assertEqual(pg.evaluate("JSON.parse(localStorage.getItem(__panel._recoveryKey)).history.all"), [])
+        self.assertIn("ComfyUI file", pg.locator("#history-source").text_content())
+        pg.locator("#context-button").click()
+        with pg.expect_download(timeout=5000) as download:
+            pg.locator("#history-recovery").click()
+        with open(download.value.path()) as fh:
+            self.assertEqual(json.load(fh)["context"]["key"], key)
+        pg.locator("#context-button").click()
         pg.evaluate("async () => { __panel.persistViewerState(); await __panel._stateFileDrain() }")
         self.assertEqual(pg.evaluate("writes.at(-1)"), [key,key])
         for option, name in (("manual", "B.png"), ("", "A.png")):

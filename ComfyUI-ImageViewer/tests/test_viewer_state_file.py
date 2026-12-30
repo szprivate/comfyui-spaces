@@ -61,6 +61,17 @@ class StateFileTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 viewer_state.folder(root, bad)
 
+    def test_ayon_autosaves_preserve_last_distinct_history(self):
+        where = viewer_state.folder(tempfile.mkdtemp())
+        key = "ayon:Reel|/rel/rel_0050|ai"
+        state = dict(STATE, context={"key":key})
+        viewer_state.save(where, json.dumps(state), key)
+        for t in (6, 7, 8):
+            viewer_state.save(where, json.dumps(dict(state, savedAt=t, history={"all":[]})), key)
+        with open(os.path.join(where, viewer_state.names(key)[1])) as fh:
+            self.assertEqual(json.load(fh), state)
+        self.assertEqual(json.loads(viewer_state.load(where, key))["savedAt"], 8)
+
     def test_a_context_has_its_own_file_beside_the_shared_one(self):
         """An AYON / agentY context node in the workflow: that context's own file, same folder."""
         where = viewer_state.folder(tempfile.mkdtemp())
