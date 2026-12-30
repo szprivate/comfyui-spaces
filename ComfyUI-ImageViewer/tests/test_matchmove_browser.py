@@ -848,7 +848,7 @@ class MatchmoveBrowserTests(unittest.TestCase):
             pg.wait_for_function("() => { const st = window.__panel._mmCur(); return st && st.frameNear && st.frameNear.naturalWidth > 0; }",
                                  timeout=20000)
             pg.wait_for_timeout(300)
-            pg.evaluate("() => window.__panel.matchmoveTool('mask')")
+            pg.locator(".ws-left [data-tool=mask]:visible").click(timeout=5000)
             box = pg.evaluate("() => { const r = window.__panel._mmUI.canvas.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }")
             at = lambda fx, fy: (box[0] + box[2] * fx, box[1] + box[3] * fy)
             pg.mouse.move(*at(0.3, 0.3)); pg.mouse.down(); pg.mouse.move(*at(0.4, 0.25), steps=5)

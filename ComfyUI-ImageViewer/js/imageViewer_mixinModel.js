@@ -72,6 +72,7 @@ export const ModelMixin = {
                 onPanelToggle: (id) => this.togglePanelDocked(id),
                 // The pivot mode is the tab's (previzTogglePivotMode keeps it and tells the view).
                 onPivotMode: () => this.previzTogglePivotMode(),
+                seatTools: tools => this.workspaceTools?.("3d", tools),
                 setIcon: (el, key) => this._setIcon(el, key),
                 // Which frame a scene's thumbnail belongs to: the tab's first
                 // model, which is what the history strip has a tile for.

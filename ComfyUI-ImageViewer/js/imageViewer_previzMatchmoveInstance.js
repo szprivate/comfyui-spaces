@@ -231,6 +231,9 @@ export function createMmPlateInstance(v, host, st, saved) {
                 gTools.append(shape);
             }
         }
+        if (primary && v._wsTools) {
+            v.workspaceTools("matchmove", ...Object.values(tools).filter(b => b !== tools.__shape));
+        }
         sep();
         const gShow = group();
         const toggles = {};

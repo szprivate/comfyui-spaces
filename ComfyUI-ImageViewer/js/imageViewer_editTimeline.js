@@ -590,8 +590,9 @@ export const EditTimelineMixin = {
         srcMore.classList.add("edit-src-more");
         srcEdits.append(srcMore);
         const sep2 = el("span", "edit-sep");
-        const sep3 = el("span", "edit-sep");
-        bar.append(add, sep2, pick, trimBtn, dynamic, blade, sep3, srcEdits,
+        if (this._wsTools) this.workspaceTools("edit", pick, trimBtn, dynamic, blade);
+        else bar.append(pick, trimBtn, dynamic, blade);
+        bar.append(add, sep2, srcEdits,
                    snap, snapMore, tools, take, sub, badge,
                    audio, audioMore, proxy, zoomOut, zoomIn, zoomFit);
 

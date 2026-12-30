@@ -319,16 +319,17 @@ export const PathToolsMixin = {
             fly.append(b);
         }
         for (const ev of ["pointerdown", "mousedown", "contextmenu"]) fly.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === "contextmenu") e.preventDefault(); });
-        this.box.append(fly);
-        const r = anchor.getBoundingClientRect(), br = this.box.getBoundingClientRect();
-        fly.style.left = `${r.right - br.left + 2}px`;
-        fly.style.top = `${r.top - br.top}px`;
+        const host = anchor.closest(".panel-container") || this.box;
+        host.append(fly);
+        const r = anchor.getBoundingClientRect(), br = host.getBoundingClientRect();
+        fly.style.left = `${Math.max(0, Math.min(r.right - br.left + 2, br.width - fly.offsetWidth))}px`;
+        fly.style.top = `${Math.max(0, Math.min(r.top - br.top, br.height - fly.offsetHeight))}px`;
         this._flyout = fly;
         // Anywhere else, or Esc, puts it away.
         const away = (e) => { if (!(e.composedPath ? e.composedPath() : []).includes(fly)) this._closeFlyout(); };
         const esc = (e) => { if (e.key === "Escape") { e.stopPropagation(); this._closeFlyout(); } };
         // Inside the editor (it may sit in a shadow root, where the window does not see which element was pressed) and outside it.
-        const win = this.d.defaultView, box = this.box;
+        const win = this.d.defaultView, box = host;
         const outside = (e) => { if (!(e.composedPath ? e.composedPath() : []).includes(box)) this._closeFlyout(); };
         box.addEventListener("pointerdown", away, true);
         win.addEventListener("pointerdown", outside, true);

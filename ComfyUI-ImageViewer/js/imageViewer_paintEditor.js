@@ -343,7 +343,7 @@ class PaintEditor {
         this.optBar = this.el("div", "paint-optbar");
         const main = this.el("div", "paint-main");
         // The tools.
-        const tools = this.el("div", "paint-tools");
+        const tools = this.tools = this.el("div", "paint-tools");
         this.toolBtns = {};
         for (const [id, icon, label, key] of PAINT_TOOLS) {
             if (id === "shape") continue;   // the shape tool's place is its shapes'

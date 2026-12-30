@@ -392,6 +392,7 @@ export const CompPanelMixin = {
         if (!this._cpOn) return;
         const st = this._cpState();
         this._cpOn = false;
+        this.workspaceTools?.("comp");
         this._cpKeyTicks();
         this.stop();
         if (this._cpSavedFps != null) { this._setFpsUi(this._cpSavedFps); this._cpSavedFps = null; }
@@ -563,6 +564,7 @@ export const CompPanelMixin = {
     },
 
     _cpSeat(rec) {
+        this.workspaceCreationTools?.("comp", rec?.editor);
         // A comp draws its own picture: hand it the exposure and channel the viewer is on.
         if (this._cpOn && rec && rec.editor) this.compViewSync();
         for (const [id, part] of Object.entries(COMP_PANELS).concat([["params", "props"]])) {

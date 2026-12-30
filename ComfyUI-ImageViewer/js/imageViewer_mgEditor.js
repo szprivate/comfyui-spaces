@@ -1121,6 +1121,7 @@ export function createMgEditor(host, opts = {}) {
     // -- public ---------------------------------------------------------------------------------------------------------------------------
     return {
         state: st,
+        addLayer,
         root,
         parts: o.split ? { props: side, timeline: tl } : null,
         load(sceneObj, path = "") {

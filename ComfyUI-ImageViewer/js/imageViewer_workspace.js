@@ -17,6 +17,9 @@ const paths = {
     sam3:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
     sam3box:"M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M10 12h4M12 10v4",
     annotate:"M4 16 16 4l4 4L8 20H4zM14 6l4 4",
+    transform:"M6 4h12M6 20h12M4 6v12M20 6v12M2 2h4v4H2zM18 2h4v4h-4zM2 18h4v4H2zM18 18h4v4h-4z",
+    text:"M4 7V4h16v3M12 4v16M8 20h8", rect:"M3 5h18v14H3z",
+    ellipse:"M2 12a10 8 0 1 0 20 0a10 8 0 1 0-20 0",
     list:"M4 5h16M4 12h16M4 19h16", pin:"M8 3h8l-1 8 4 4H5l4-4zM12 15v6",
     menu:"M3 6h18M3 12h18M3 18h18",
 };
@@ -65,8 +68,6 @@ export const WorkspaceMixin = {
         this.tabBar.querySelector(".tabs-container").after(button(this.tabBar, "plus", "New tab in current space",
             () => this.newSpaceTab(c.dataset.space || "viewer")));
 
-        // Reserve a strip next to the viewport so annotation controls never cover pixels.
-        this.dockViewBody.prepend(this._toolbar);
         const display = el(this.dockViewEl, "div", "ws-display");
         this.dockViewBody.before(display);
         display.append(q("#fit-btn"), q("#zoom-sel"), this.exposureControl);
@@ -248,6 +249,55 @@ export const WorkspaceMixin = {
         more.onpointerdown = e => e.stopPropagation();
     },
 
+    // Seat the original controls so shortcuts, alternate clicks and active states stay in sync.
+    workspaceTools(space, ...controls) {
+        const strip = this._wsTools;
+        if (!strip) return;
+        let group = strip.querySelector('[data-tools="' + space + '"]');
+        if (!group) {
+            group = el(strip, "div", "ws-tool-group");
+            group.dataset.tools = space;
+        }
+        if (group.childNodes.length !== controls.length || controls.some((b, i) => group.childNodes[i] !== b)) {
+            group.replaceChildren(...controls);
+        }
+        this.syncWorkspaceTools();
+    },
+
+    workspaceCreationTools(space, editor) {
+        if (!this._wsTools) return;
+        if (!editor) return this.workspaceTools(space);
+        const tools = this.container.ownerDocument.createElement("div");
+        tools.className = "ws-create";
+        const comp = space === "comp";
+        const items = comp ? [["transform","Transform"], ["roto","Roto"], ["annotate","Paint"]]
+                           : [["text","Text"], ["rect","Rectangle"], ["ellipse","Ellipse"]];
+        for (const [icon, label] of items) {
+            button(tools, icon, "Add " + label + (comp ? " node" : " layer"), () => {
+                if (comp) editor.addNodeAt(label.toLowerCase());
+                else editor.addLayer(icon);
+            });
+        }
+        this.workspaceTools(space, tools);
+    },
+
+    syncWorkspaceTools() {
+        const strip = this._wsTools;
+        if (!strip) return;
+        const space = this.container.dataset.space || "viewer";
+        const plate = space === "3d" && this.isPanelFront("mmPlate");
+        const active = plate ? "matchmove" : space;
+        if (strip.dataset.active !== active) {
+            strip.dataset.active = active;
+            strip.scrollTop = 0;
+        }
+        for (const group of strip.children) {
+            const kind = group.dataset.tools;
+            const hidden = kind !== active && !(kind === "3d" && plate && !this.isViewBehind());
+            if (group.hidden !== hidden) group.hidden = hidden;
+        }
+    },
+
     workspaceRails() {
         const main = this.container.querySelector(".main-area");
         this._wsRails = {};
@@ -263,6 +313,12 @@ export const WorkspaceMixin = {
                 const b = button(rail,id,({history:"History",browser:"Files",params:"Inspector",agentChat:"Agent"})[id],
                     () => this.workspaceOpenPanel(id));
                 b.dataset.panel = id;
+            }
+            if (side === "left") {
+                this._wsTools = el(rail, "div", "ws-tools");
+                this._wsTools.setAttribute("role", "group");
+                this._wsTools.setAttribute("aria-label", "Space tools");
+                this.workspaceTools("viewer", this._toolbar);
             }
             button(rail,"pin","Share " + side + " sidebar width and visibility across Spaces", () => {
                 this.workspaceSet(side, !this._workspacePrefs[side]);
@@ -318,6 +374,7 @@ export const WorkspaceMixin = {
         // A maximised panel must not be hidden with its usual rail.
         const maximised = this.container.querySelector(".dock-max");
         if (this._wsDrawer && !this._wsDrawer.isConnected) this._wsDrawer = null;
+        this.syncWorkspaceTools();
         const compact = width < 900;
         this.container.classList.toggle("compact-workspace",compact);
         this.container.querySelector(".transport")?.classList.toggle("compact-tools",compact);

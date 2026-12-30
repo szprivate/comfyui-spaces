@@ -160,6 +160,15 @@ class CompBrowserTests(unittest.TestCase):
         pg.wait_for_timeout(300)
         return rows
 
+    def test_comp_tools_in_the_left_rail(self):
+        pg = self.page()
+        pg.set_default_timeout(5000)
+        self.new_comp(pg)
+        for label in ["Transform", "Roto", "Paint"]:
+            pg.locator(f'.ws-left button[title="Add {label} node"]').click()
+            self.assertEqual(pg.evaluate("() => __panel.compEditor().selected().type"), label.lower())
+        self.assertEqual(self.errors, [])
+
     def test_comp_space_graph_picture_time_layers_and_render(self):
         pg = self.page()
         path = self.new_comp(pg)

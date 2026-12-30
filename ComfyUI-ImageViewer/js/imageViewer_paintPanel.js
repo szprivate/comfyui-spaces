@@ -308,6 +308,7 @@ export const PaintPanelMixin = {
         if (!this._paintOn) return;
         const st = this._paintState();
         this._paintOn = false;
+        this.workspaceTools?.("paint");
         this.viewport.classList.remove("paint-mode");
         if (st.host) st.host.style.display = "none";
         if (this.isPanelDocked && this.setPanelDocked) {
@@ -322,6 +323,7 @@ export const PaintPanelMixin = {
 
     /** The panels hold the active tab's editor parts. */
     _paintSeat(rec) {
+        this.workspaceTools?.("paint", ...(rec?.editor?.tools ? [rec.editor.tools] : []));
         for (const [id, part] of Object.entries(PAINT_PANELS)) {
             const panel = this._dockPanelEl ? this._dockPanelEl(id) : null;
             const slot = panel ? panel.querySelector(":scope > .paint-slot") : null;

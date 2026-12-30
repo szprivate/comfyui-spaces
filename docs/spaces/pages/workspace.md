@@ -17,11 +17,23 @@
 - **Top left** — The **Spaces** button takes on the active space’s accent colour. Open **Spaces** to start a new Viewer, 3D, Matchmove, Motion, Comp, Paint, Edit or Farm tab. **+** starts another tab in the current space. Use **File → Open recent** to return to a document.
 - **Menu bar** — The menus follow the active space. In a narrow dock, open the menu at the top left. **Window** lists available panels. **Tools** includes Queue prompt and Clear viewer temp files.
 - **Left** — Open [History](history.md) or Files to find media. Search History by name or group. Use the list button to switch between thumbnails and rows. Its **•••** menu shows tag filters, retention, thumbnail size and Clear History.
-- **Centre** — In Viewer, use the bar above the image for fit, zoom, channel, colour space, exposure and comparison. **Overlays** and **Framing mask** sit at the top right of the picture panel in Viewer, 3D and Comp. Edit shows only **Framing mask** there. Use the arrow beside each button for options. Drawing tools sit beside the picture. Click the filename below it to copy the path or open its folder when an absolute path is available.
+- **Centre** — In Viewer, use the bar above the image for fit, zoom, channel, colour space, exposure and comparison. **Overlays** and **Framing mask** sit at the top right of the picture panel in Viewer, 3D and Comp. Edit shows only **Framing mask** there. Use the arrow beside each button for options. Click the filename below it to copy the path or open its folder when an absolute path is available.
 - **Right** — Open Inspector for the current selection or **Agent** for chat. The dot shows connection and activity. An offline Agent offers **Start server** when opened.
 - **Bottom** — Scrub, step, play, change speed or set keys. On narrow docks, **•••** also offers layout, overlay, sound and framing options.
 
 Press **Ctrl+K** (**Cmd+K** on macOS) over Spaces to search commands, menus and panels. Use the arrow keys to select a result, **Enter** to run it and **Esc** to dismiss. Unavailable actions are dimmed. Change the shortcut in ComfyUI's keybinding settings.
+
+## Left tool strip
+
+History and Files stay at the top. Below the divider, the tools follow the active Space. Hover over an icon for its name and shortcut. The active tool uses the Space’s accent colour. Close the sidebar to give the picture more room while keeping the tools visible.
+
+- **Viewer** offers Roto, SAM3 points and boxes, and Annotate.
+- **3D** offers selection, transforms, measurement, snapping and navigation. Open the **Matchmove** plate to select or add tracks, draw masks and lines, or set the ground.
+- **Paint** groups related tools. Right-click a grouped icon to choose another tool.
+- **Edit** offers Selection, Trim, Dynamic Trim and Blade. Snapping and cut commands stay beside the timeline.
+- **Comp** adds Transform, Roto or Paint nodes. **Motion** adds text, rectangle or ellipse layers.
+
+Scroll the tools on short screens. The pin stays at the bottom of each side.
 
 ## Panels
 

@@ -521,9 +521,9 @@ class PaintBrowserTests(unittest.TestCase):
         pg.evaluate(f"""() => {{ const e = {ed}, W = e.doc.w, m = new Uint8Array(W * e.doc.h);
             for (let y = 40; y < 60; y++) for (let x = 60; x < 80; x++) m[y * W + x] = 255; e.setSelection(m); }}""")
         # Under the Transform tool's right-click.
-        flyout = pg.evaluate(f"""() => {{ const e = {ed}; const b = e.box.querySelector('.paint-tools [data-group=transform]');
+        flyout = pg.evaluate(f"""() => {{ const e = {ed}; const b = __panel.container.querySelector('.paint-tools [data-group=transform]');
             b.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true }}));
-            const f = e.box.querySelector('.paint-flyout[data-group=transform]'); const n = [...f.querySelectorAll('[data-tool]')].map((x) => x.dataset.tool);
+            const f = __panel.container.querySelector('.paint-flyout[data-group=transform]'); const n = [...f.querySelectorAll('[data-tool]')].map((x) => x.dataset.tool);
             f.querySelector('[data-tool=tfsel]').click(); return n; }}""")
         self.assertEqual(flyout, ["move", "tfsel"])
         # Picked: the pixels float at once, a layer of their own over the one they came from, cut out there.
@@ -1586,17 +1586,17 @@ class PaintBrowserTests(unittest.TestCase):
         slot = ".paint-tools [data-group=pen]"
         self.assertEqual(pg.locator(".paint-tools [data-group]").count(), 5)   # transform, select, paint, pen, shape
         pg.click(slot, button="right")
-        self.assertEqual(pg.evaluate(f"() => [...{ed}.box.querySelectorAll('.paint-flyout .paint-btn')].map((b) => b.dataset.tool)"),
+        self.assertEqual(pg.evaluate(f"() => [...__panel.container.querySelectorAll('.paint-flyout .paint-btn')].map((b) => b.dataset.tool)"),
                          ["pen", "penadd", "pendel", "penconv", "pathsel", "pathdirect"])
-        self.assertTrue(pg.evaluate(f"() => [...{ed}.box.querySelectorAll('.paint-flyout svg')].length === 6"))
+        self.assertTrue(pg.evaluate(f"() => [...__panel.container.querySelectorAll('.paint-flyout svg')].length === 6"))
         pg.click(".paint-flyout [data-tool=pathsel]")
-        self.assertEqual(pg.evaluate(f"() => [{ed}.tool, !!{ed}.box.querySelector('.paint-flyout'), {ed}.box.querySelector('{slot}').dataset.tool]"),
+        self.assertEqual(pg.evaluate(f"() => [{ed}.tool, !!__panel.container.querySelector('.paint-flyout'), __panel.container.querySelector('{slot}').dataset.tool]"),
                          ["pathsel", False, "pathsel"])
-        self.assertTrue(pg.evaluate(f"() => {ed}.box.querySelector('{slot}').classList.contains('on')"))
+        self.assertTrue(pg.evaluate(f"() => __panel.container.querySelector('{slot}').classList.contains('on')"))
         # A click elsewhere puts the flyout away without picking anything.
         pg.click(slot, button="right")
         pg.mouse.click(*at(5, 115))
-        self.assertEqual(pg.evaluate(f"() => [{ed}.tool, !!{ed}.box.querySelector('.paint-flyout')]"), ["pathsel", False])
+        self.assertEqual(pg.evaluate(f"() => [{ed}.tool, !!__panel.container.querySelector('.paint-flyout')]"), ["pathsel", False])
         # Path selection: a drag on the curve moves the whole path, Alt+drag a copy, the arrows nudge it.
         pg.mouse.move(*at(100, 30)); pg.mouse.down(); pg.mouse.move(*at(110, 40), steps=5); pg.mouse.up()
         self.assertEqual(pts(), [[50, 40], [170, 40], [170, 100], [50, 100]])
@@ -1656,7 +1656,7 @@ class PaintBrowserTests(unittest.TestCase):
         seen = []
         for _ in range(4):
             pg.keyboard.press("Shift+p")
-            seen.append(pg.evaluate(f"() => [{ed}.tool, {ed}.box.querySelector('{slot}').dataset.tool]"))
+            seen.append(pg.evaluate(f"() => [{ed}.tool, __panel.container.querySelector('{slot}').dataset.tool]"))
         self.assertEqual(seen, [["penadd", "penadd"], ["pendel", "pendel"], ["penconv", "penconv"], ["pen", "pen"]])
         self.assertEqual(self.errors, [])
 
@@ -2335,25 +2335,25 @@ class PaintBrowserTests(unittest.TestCase):
         pg = self.page()
         self.open_photo(pg)
         ed = self.ED
-        groups = pg.evaluate(f"() => [...{ed}.box.querySelectorAll('.paint-tools [data-group]')].map((b) => b.dataset.group)")
+        groups = pg.evaluate(f"() => [...__panel.container.querySelectorAll('.paint-tools [data-group]')].map((b) => b.dataset.group)")
         for g in ("transform", "select", "paint", "pen", "shape"):
             self.assertEqual(groups.count(g), 1, groups)
         for t in ("marquee", "ellipse", "lasso", "brush", "spot", "heal", "patch"):
-            self.assertEqual(pg.evaluate(f"() => {ed}.box.querySelectorAll('.paint-tools > [data-tool=\"{t}\"]:not([data-group])').length"), 0, t)
-        sizes = {g: pg.evaluate(f"""() => {{ const e = {ed}; const b = e.box.querySelector('.paint-tools [data-group={g}]');
+            self.assertEqual(pg.evaluate(f"() => __panel.container.querySelectorAll('.paint-tools > [data-tool=\"{t}\"]:not([data-group])').length"), 0, t)
+        sizes = {g: pg.evaluate(f"""() => {{ const e = {ed}; const b = __panel.container.querySelector('.paint-tools [data-group={g}]');
             b.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true }}));
-            const f = e.box.querySelector('.paint-flyout[data-group={g}]'); const n = f ? [...f.querySelectorAll('[data-tool]')].map((x) => x.dataset.tool) : null;
+            const f = __panel.container.querySelector('.paint-flyout[data-group={g}]'); const n = f ? [...f.querySelectorAll('[data-tool]')].map((x) => x.dataset.tool) : null;
             if (f) f.remove(); return n; }}""") for g in ("select", "paint", "shape")}
         self.assertEqual(sizes["select"], ["marquee", "ellipse", "lasso"])
         self.assertEqual(sizes["paint"], ["brush", "spot", "heal", "patch"])
         self.assertEqual(sizes["shape"], ["shape:rect", "shape:rounded", "shape:ellipse", "shape:polygon", "shape:line"])
         # A shape from the flyout is the shape tool with that shape picked; the slot shows it.
-        r = pg.evaluate(f"""() => {{ const e = {ed}; const b = e.box.querySelector('.paint-tools [data-group=shape]');
+        r = pg.evaluate(f"""() => {{ const e = {ed}; const b = __panel.container.querySelector('.paint-tools [data-group=shape]');
             b.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true }}));
-            e.box.querySelector('.paint-flyout [data-tool="shape:ellipse"]').click();
+            __panel.container.querySelector('.paint-flyout [data-tool="shape:ellipse"]').click();
             return [e.tool, e.opts.shape.kind, b.dataset.tool]; }}""")
         self.assertEqual(r, ["shape", "ellipse", "shape:ellipse"])
-        r = pg.evaluate(f"() => {{ const e = {ed}; e.setTool('spot'); return e.box.querySelector('.paint-tools [data-group=paint]').dataset.tool; }}")
+        r = pg.evaluate(f"() => {{ const e = {ed}; e.setTool('spot'); return __panel.container.querySelector('.paint-tools [data-group=paint]').dataset.tool; }}")
         self.assertEqual(r, "spot")
         self.assertEqual(self.errors, [])
 

@@ -196,6 +196,7 @@ export const MgPanelMixin = {
         if (!this._mgOn) return;
         const st = this._mgState();
         this._mgOn = false;
+        this.workspaceTools?.("motion");
         this.stop();
         // The viewer's bar is the picture's again: its frame rate and its last-frame box.
         if (this._mgSavedFps != null) { this._setFpsUi(this._mgSavedFps); this._mgSavedFps = null; }
@@ -276,6 +277,7 @@ export const MgPanelMixin = {
 
     /** The panels hold the active tab's editor parts (each tab's editor made its own). */
     _mgSeat(rec) {
+        this.workspaceCreationTools?.("motion", rec?.editor);
         for (const [id, part] of Object.entries(MG_PANELS)) {
             const slot = this._mgSlot(id);
             if (!slot) continue;

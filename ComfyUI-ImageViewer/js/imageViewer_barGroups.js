@@ -453,6 +453,7 @@ export const BarGroupsMixin = {
         if (this._spaceBar.dataset.space === kind) return;
         this._spaceBar.dataset.space = kind;
         this.container.dataset.space = kind;
+        this.syncWorkspaceTools?.();
         const menus = kind === "3d" ? MENUS : [
             ["File", "space-file", (p, anchor) => p._spaceFile(kind, anchor)],
             ["Edit", "space-edit", p => p._spaceEdit(kind)],

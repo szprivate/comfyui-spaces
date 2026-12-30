@@ -275,6 +275,47 @@ class ViewerSpacesTests(unittest.TestCase):
         self.assertEqual(state(), [True, True, 338, 350])
         self.assertEqual(self.errors, [])
 
+    def test_tools_share_the_navigation_rail(self):
+        pg = self.page()
+        pg.set_default_timeout(5000)
+        pg.evaluate("() => { __send('a','Shots'); __panel.setPanelDocked('history', true); }")
+        rail = pg.locator(".ws-left:visible")
+        rail.locator(".ws-history").click()
+        self.assertEqual(rail.locator(".imageviewer-toolbar button:visible").count(), 4)
+        self.assertFalse(pg.evaluate("() => __panel.isPanelFront('history')"))
+        pg.evaluate("() => __panel.spaceOpen('edit')")
+        rail.locator(".edit-blade-btn:visible").click()
+        self.assertTrue(pg.evaluate("() => __panel._editTlUi.blade.classList.contains('on')"))
+        self.assertEqual(rail.locator(".edit-tool:visible").count(), 4)
+        self.assertEqual(rail.locator(".imageviewer-toolbar:visible").count(), 0)
+        pg.evaluate("() => __panel.style.height='300px'")
+        self.assertTrue(rail.evaluate("""r => {
+            const box = s => r.querySelector(s).getBoundingClientRect();
+            return box('.ws-browser').bottom <= box('.ws-tools').top &&
+                   box('.ws-tools').bottom <= box('.ws-pin').top &&
+                   box('.ws-pin').bottom <= r.getBoundingClientRect().bottom;
+        }"""))
+        pg.evaluate("() => __panel.switchTab('folder_history')")
+        self.assertEqual(rail.locator(".edit-tool:visible").count(), 0)
+        self.assertEqual(rail.locator(".imageviewer-toolbar button:visible").count(), 4)
+        self.assertEqual(self.errors, [])
+
+    def test_motion_rail_adds_layers_to_the_active_scene(self):
+        pg = self.page()
+        pg.set_default_timeout(5000)
+        pg.evaluate("""() => {
+            const p = __panel, key = 'motion:titles.mgscene.json';
+            __send('a','Shots');
+            p._mgState().tabs[key] = { path: 'titles.mgscene.json',
+                pending: { mgscene: 1, comp: { width: 1280, height: 720, fps: 30, duration: 60 }, layers: [] } };
+            p._mgMakeTab(key, 'Titles');
+            p.switchTab(key);
+        }""")
+        for label in ["Text", "Rectangle", "Ellipse"]:
+            pg.locator(f'.ws-left button[title="Add {label} layer"]').click()
+        self.assertEqual(pg.evaluate("() => __panel._mgActive().editor.state.scene.layers.length"), 3)
+        self.assertEqual(self.errors, [])
+
     def test_sidebar_switch_and_close(self):
         pg = self.page()
         pg.set_default_timeout(5000)

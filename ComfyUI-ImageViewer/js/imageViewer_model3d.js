@@ -341,6 +341,7 @@ export class Model3DView {
 
         stage.append(gate);
         root.append(menubar, stage, tools, status);
+        this.hooks.seatTools?.(tools);
         this.root = root;
         this.stage = stage;
         this.ui = { menubar, menus, look, displayBtn, modeSel, gridBtn, gridMoreBtn, layoutBtn, layoutMoreBtn, toolBtns, tools, measureBtn, spaceBtn, pivotBtn, walkBtn, status,
