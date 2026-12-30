@@ -228,6 +228,53 @@ class ViewerSpacesTests(unittest.TestCase):
         self.assertEqual(sorted(self.shownRails(pg)["left"]), ["browser", "history"])
         self.assertEqual(self.errors, [])
 
+    def test_sidebar_pins_follow_space_changes(self):
+        pg = self.page()
+        pg.evaluate("""async () => {
+            const p = __panel;
+            p.style.width = '1440px';
+            __send('a', 'Shots');
+            await p.spaceOpen('3d');
+            p.dockSetRailSize('left', 246);
+            p.dockSetRailSize('right', 305);
+            p.setPanelDocked('history', true);
+            p.setPanelDocked('params', true);
+            await p.spaceOpen('viewer');
+            p.dockSetRailSize('left', 317);
+            p.dockSetRailSize('right', 365);
+            p.workspaceOpenPanel('browser');
+            p.workspaceOpenPanel('params');
+        }""")
+        for side in ['left', 'right']:
+            pg.locator(f'.ws-{side} .ws-pin:visible').click()
+        def state():
+            return pg.evaluate("""() => {
+                const p = __panel;
+                const sizes = side => parseInt(p.railEl[side].style.width || p.railEl[side].style.flexBasis);
+                return [p.isPanelFront('browser'), p.isPanelFront('params'), sizes('left'), sizes('right')];
+            }""")
+        for space in ['edit', 'comp', '3d']:
+            pg.evaluate("kind => __panel.spaceOpen(kind)", space)
+            pg.wait_for_timeout(200)
+            self.assertEqual(state(), [True, False, 317, 365], space)
+        pg.evaluate("""() => {
+            __panel.dockSetRailSize('left', 338);
+            __panel.workspaceOpenPanel('browser');
+            __panel.workspaceOpenPanel('params');
+        }""")
+        pg.evaluate("() => __panel.spaceOpen('viewer')")
+        self.assertFalse(pg.evaluate("() => __panel.isPanelFront('history') || __panel.isPanelFront('browser')"))
+        self.assertTrue(pg.evaluate("() => __panel.isPanelFront('params')"))
+        pg.evaluate("() => __panel.workspaceOpenPanel('browser')")
+        self.assertEqual(state(), [True, True, 338, 365])
+        pg.locator('.ws-left .ws-pin:visible').click()
+        pg.evaluate("() => { __panel.dockSetRailSize('left', 280); __panel.dockSetRailSize('right', 350); }")
+        pg.evaluate("() => __panel.spaceOpen('3d')")
+        self.assertFalse(pg.evaluate("() => __panel.isPanelFront('browser')"))
+        pg.evaluate("() => __panel.workspaceOpenPanel('browser')")
+        self.assertEqual(state(), [True, True, 338, 350])
+        self.assertEqual(self.errors, [])
+
     def test_sidebar_switch_and_close(self):
         pg = self.page()
         pg.set_default_timeout(5000)

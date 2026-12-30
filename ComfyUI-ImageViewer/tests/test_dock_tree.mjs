@@ -170,3 +170,20 @@ test("a panel hidden in front of the main view gives the place back to the view"
     const v = T.findView(root).node;
     assert.equal(v.behind, false);
 });
+
+test("pinning a sidebar shares its panel state without replacing space-specific splits", () => {
+    const source = T.fromRails(RAILS).root;
+    const target = T.cleanCopy(source);
+    const inspector = T.locate(source, "params").node;
+    Object.assign(inspector, { size: 3, collapsed: true });
+    T.railNode(source, "right").px = 370;
+    T.railNode(source, "left").px = 260;
+    const layers = { id: "paintLayers", size: 2, hidden: false };
+    T.railNode(target, "right").children.push(layers);
+    T.copyPinnedSidebars(source, target, { right: true });
+    assert.equal(T.railNode(target, "left").px, 88);
+    assert.equal(T.railNode(target, "right").px, 370);
+    assert.equal(T.locate(target, "params").node.size, 3);
+    assert.equal(T.locate(target, "params").node.collapsed, true);
+    assert.equal(T.locate(target, "paintLayers").node, layers);
+});

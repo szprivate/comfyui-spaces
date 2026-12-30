@@ -132,7 +132,7 @@ export const PrevizChannelsMixin = {
             this._cbParamsOpenBefore = this.isPanelDocked("params");
             panel.classList.add("cb-mode");
             const want = this._cbParamsWant === undefined ? this._cbParamsOpenBefore : this._cbParamsWant;
-            if (want !== this.isPanelDocked("params")) this.setPanelDocked("params", want);
+            if (!this._workspacePrefs?.right && want !== this.isPanelDocked("params")) this.setPanelDocked("params", want);
             this._cbParamsTitle();
             this._previzRenderChannels();
         } else if (this._cbParamsMode) {
@@ -141,7 +141,7 @@ export const PrevizChannelsMixin = {
             panel.classList.remove("cb-mode");
             if (this.paramsTitle) this.paramsTitle.innerText = "No Node Selected";
             if (this.currentParamNodeId != null) this.updateParamsPanel?.(true);
-            if (this.isPanelDocked("params") !== !!this._cbParamsOpenBefore) this.setPanelDocked("params", !!this._cbParamsOpenBefore);
+            if (!this._workspacePrefs?.right && this.isPanelDocked("params") !== !!this._cbParamsOpenBefore) this.setPanelDocked("params", !!this._cbParamsOpenBefore);
         }
     },
 

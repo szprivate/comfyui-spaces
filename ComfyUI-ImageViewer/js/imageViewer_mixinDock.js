@@ -1882,10 +1882,12 @@ export const DockMixin = {
     dockSpaceEnter(tab) {
         const to = this._dockSpaceOf(tab);
         if (to === this._dockSpace) return false;
+        const previous = this.dockLayout.root;
         this._dockSpace = to;
         const saved = this._dockSpaceMap()[to];
         if (!saved || !DT.isSplit(saved)) return false;
         this.dockLayout = { v: DT.LAYOUT_VERSION, root: DT.tidy(DT.cleanCopy(saved), this._dockKnown) };
+        DT.copyPinnedSidebars(previous, this.dockLayout.root, this._workspacePrefs);
         this.applyDockLayout();
         return true;
     },
@@ -1916,10 +1918,15 @@ export const DockMixin = {
     /** Explicit Viewer preset. Loading a saved layout takes its tree as-is. */
     dockViewerPreset() {
         if (this.isViewBehind()) this.dockViewFront();
-        if (this._dockSideOf("history") !== "left") this.dockPanelTo("history", "left");
-        if (this._dockSideOf("params") !== "right") this.dockPanelTo("params", "right");
-        this.dockPanelAsTab("browser", "history");
-        for (const id of ["browser", "history", "params"]) this.setPanelDocked(id,true);
+        if (!this._workspacePrefs?.left) {
+            if (this._dockSideOf("history") !== "left") this.dockPanelTo("history", "left");
+            this.dockPanelAsTab("browser", "history");
+            for (const id of ["browser", "history"]) this.setPanelDocked(id,true);
+        }
+        if (!this._workspacePrefs?.right) {
+            if (this._dockSideOf("params") !== "right") this.dockPanelTo("params", "right");
+            this.setPanelDocked("params", true);
+        }
         this._wsDrawer = null;
         this.syncWorkspaceRails();
         this.queuePersistViewerState && this.queuePersistViewerState();
@@ -1985,7 +1992,10 @@ export const DockMixin = {
             const was = typeof data.space === "string" && data.space ? data.space : here;
             if (was !== here) {
                 spaces[was] = DT.cleanCopy(L.root);
-                if (spaces[here]) L.root = DT.tidy(DT.cleanCopy(spaces[here]), this._dockKnown);
+                if (spaces[here]) {
+                    L.root = DT.tidy(DT.cleanCopy(spaces[here]), this._dockKnown);
+                    DT.copyPinnedSidebars(spaces[was], L.root, this._workspacePrefs);
+                }
             }
             delete spaces[here];
             this._dockSpace = here;

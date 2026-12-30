@@ -35,7 +35,9 @@ Click a sidebar icon to switch panels. Click the active icon again to close that
 
 ## Narrow docks and density
 
-Spaces measures the viewer width. Below 1200 px the left sidebar becomes a drawer. Below 900 px the right sidebar does too. Choose the side icons to open panels and click outside to dismiss. Use the pin at the foot of a rail to keep that side open. A named layout keeps its arrangement when you load it.
+Spaces measures the viewer width. Below 1200 px the left sidebar becomes a drawer. Below 900 px the right sidebar does too. Choose the side icons to open panels and click outside to dismiss. A named layout keeps its arrangement when you load it.
+
+**Pin a sidebar** using the pin at the bottom of its icon strip. Its width, active panel and open or closed state follow you across Spaces. For example, pin Files on the left and resize it in Viewer. Switch to Edit and Files stays at that width. Close it in Edit and it stays closed when you return. Each side has its own pin. Pinned panels stay docked on narrow screens. Unpin to let each Space remember its own layout again.
 
 Open **Tools → Workspace options** to choose Compact, Standard or Comfortable controls. You can also change the density in **Settings → Spaces Workspace**. Workspace options let you hide drawing tools, exposure controls, framing controls, media information, thumbnail badges or playback on stills. Sidebar pins and these visibility choices are local to the browser.
 

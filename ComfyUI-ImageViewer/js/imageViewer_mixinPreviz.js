@@ -1849,7 +1849,7 @@ export const PrevizMixin = {
             this._previzPanelOn = true;
             this.setPanelDocked("previz", true);
             // The Parameters panel, which is the Channel Box on a 3D tab.
-            this.setPanelDocked("params", true);
+            if (!this._workspacePrefs?.right) this.setPanelDocked("params", true);
             if (this._plRestore) this._plRestore();
             if (this._mmRestore) this._mmRestore();
             if (this._r3Restore) this._r3Restore();

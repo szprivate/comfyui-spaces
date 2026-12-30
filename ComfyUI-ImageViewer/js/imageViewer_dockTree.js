@@ -91,6 +91,34 @@ export function ancestors(root, node) {
     return go(root) ? path : null;
 }
 
+export const sidebarGroups = { left: ["history","browser"], right: ["params","agentChat"] };
+
+// Carry only the common sidebar slots. The target owns its graph, timeline,
+// layer panels and custom splits. Tab identifiers belong to the target tree.
+export function copyPinnedSidebars(source, target, prefs) {
+    for (const [side, ids] of Object.entries(sidebarGroups)) {
+        if (!prefs?.[side]) continue;
+        const from = railNode(source, side), to = railNode(target, side);
+        if (!from || !to) continue;
+        if (from.px > 0) to.px = from.px;
+        for (const id of ids) {
+            const src = locate(from, id)?.node;
+            const dest = locate(to, id);
+            if (!src || !dest) continue;
+            const panel = dest.node;
+            panel.hidden = !!src.hidden;
+            panel.collapsed = !!src.collapsed;
+            for (const key of ["size", "px"]) {
+                if (src[key] > 0) panel[key] = src[key];
+                else delete panel[key];
+            }
+            if (panel.tab && !src.hidden && !src.behind) {
+                for (const mate of tabMates(dest.parent.children, panel.tab)) mate.behind = mate !== panel;
+            }
+        }
+    }
+}
+
 /** The split a rail became, or null. */
 export function railNode(root, side) {
     let hit = null;

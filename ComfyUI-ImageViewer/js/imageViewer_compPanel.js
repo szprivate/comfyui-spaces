@@ -363,7 +363,7 @@ export const CompPanelMixin = {
                 panel.classList.add("comp-mode");
             }
             const want = st.want.params === undefined ? true : st.want.params;
-            if (want !== this.isPanelDocked("params")) this.setPanelDocked("params", want);
+            if (!this._workspacePrefs?.right && want !== this.isPanelDocked("params")) this.setPanelDocked("params", want);
             this._cpParamsTitle();
         } else if (this._cpParamsMode) {
             st.want.params = this.isPanelDocked("params");
@@ -371,7 +371,7 @@ export const CompPanelMixin = {
             panel.classList.remove("comp-mode");
             if (this.paramsTitle) this.paramsTitle.innerText = "No Node Selected";
             if (this.currentParamNodeId != null) this.updateParamsPanel?.(true);
-            if (this.isPanelDocked("params") !== !!this._cpParamsOpenBefore) this.setPanelDocked("params", !!this._cpParamsOpenBefore);
+            if (!this._workspacePrefs?.right && this.isPanelDocked("params") !== !!this._cpParamsOpenBefore) this.setPanelDocked("params", !!this._cpParamsOpenBefore);
         }
     },
 

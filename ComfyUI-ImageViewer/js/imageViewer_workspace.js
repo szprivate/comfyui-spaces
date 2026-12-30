@@ -5,7 +5,7 @@ import { VIEWER_ACTIONS, runViewerAction, viewerActionKeyLabel } from "./imageVi
 import { PREF, pref, setPref } from "./imageViewer_settings.js";
 import { notice } from "./imageViewer_exportUI.js";
 
-const sidebarGroups = { left: ["history","browser"], right: ["params","agentChat"] };
+import { sidebarGroups } from "./imageViewer_dockTree.js";
 const paths = {
     plus:"M12 5v14M5 12h14", search:"M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
     sliders:"M3 7h6m4 0h8M3 17h10m4 0h4M9 4h4v6H9zM13 14h4v6h-4z",
@@ -264,7 +264,7 @@ export const WorkspaceMixin = {
                     () => this.workspaceOpenPanel(id));
                 b.dataset.panel = id;
             }
-            button(rail,"pin","Pin or unpin " + side + " sidebar", () => {
+            button(rail,"pin","Share " + side + " sidebar width and visibility across Spaces", () => {
                 this.workspaceSet(side, !this._workspacePrefs[side]);
             });
         }
