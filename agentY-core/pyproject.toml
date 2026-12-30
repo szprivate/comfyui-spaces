@@ -4,6 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agenty-core"
+license = { text = "GPL-3.0-only" }
 version = "0.1.0"
 description = "Shared ComfyUI/HuggingFace/web/file tool layer for agentY (Strands app) and agentY-mcp (MCP server)."
 requires-python = ">=3.10"

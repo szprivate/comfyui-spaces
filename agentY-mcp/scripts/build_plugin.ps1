@@ -43,6 +43,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $plugin ".claude-plugin") |
 New-Item -ItemType Directory -Force -Path (Join-Path $mkt ".claude-plugin") | Out-Null
 
 Write-Host "[2/6] Copying server payload (src, config, templates, agents, commands)..."
+Copy-Item (Join-Path $root "LICENSE") $plugin
 Copy-Item -Recurse (Join-Path $root "src")    (Join-Path $plugin "src")
 Copy-Item -Recurse (Join-Path $root "config") (Join-Path $plugin "config")
 Copy-Item -Recurse (Join-Path $root "comfyui_workflow_templates_custom") (Join-Path $plugin "comfyui_workflow_templates_custom")
@@ -101,7 +102,7 @@ $pluginJson = @'
   "description": "agentY - turn natural language into ComfyUI image/video workflows. Bundles the agentY MCP server (49 tools), all agentY skills, role subagents with a per-role model-tier LLM switch (cheap roles on Haiku, the workflow brain on Sonnet), and the /agenty orchestrator commands.",
   "author": { "name": "szprivate", "url": "https://github.com/szprivate/agentY" },
   "homepage": "https://github.com/szprivate/agentY",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "keywords": ["comfyui", "image-generation", "video-generation", "flux", "stable-diffusion"]
 }
 '@

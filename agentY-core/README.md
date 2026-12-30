@@ -65,4 +65,4 @@ Both apps' `requirements.txt` already include `-e ../agentY-core`.
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+[GPL-3.0-only](LICENSE). The [official workflow templates](comfyui_workflow_templates_official/LICENSE) retain their MIT licence.

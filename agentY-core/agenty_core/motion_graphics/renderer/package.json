@@ -1,6 +1,7 @@
 {
   "name": "agenty-mg-renderer",
   "version": "1.0.0",
+  "license": "GPL-3.0-only",
   "private": true,
   "type": "module",
   "description": "SceneRenderer: one generic Remotion composition that renders any *.mgscene.json (agentY motion graphics)",

@@ -171,7 +171,7 @@ in `config/workflow_templates.json`.
 
 ## License
 
-MIT
+[GPL-3.0-only](LICENSE)
 
 ## Talking to a running agentY host
 

@@ -1,6 +1,6 @@
 [project]
 name = "comfyui-spaces"
-license = "MIT"
+license = "GPL-3.0-only"
 version = "1.0.2"
 description = "ComfyUI Spaces combines creative workspaces, canvas tools and an optional AI agent."
 readme = "README.md"

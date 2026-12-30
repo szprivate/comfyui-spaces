@@ -43,7 +43,11 @@ Run `.\install.bat` on Windows or `./install.sh` on Linux and macOS. Press Enter
 
 ## Licensing
 
-ComfyUI Spaces and all first-party components use the [MIT License](LICENSE),
+Copyright (c) 2026 SebastianZilius
+
+ComfyUI Spaces and its first-party components use the [GNU General Public License version 3 only](LICENSE) (`GPL-3.0-only`),
 including the [Viewer](ComfyUI-ImageViewer/LICENSE), [SZToolset](ComfyUI-SZToolset/LICENSE),
 [Agent](agentY/LICENSE), [core](agentY-core/LICENSE), [connector](agentY-comfyuiConnect/LICENSE)
-and [MCP](agentY-mcp/LICENSE). Third-party libraries and assets retain their own licences.
+and [MCP](agentY-mcp/LICENSE). The [desktop launcher](desktop) and motion graphics renderer use the same licence.
+
+Third-party code and assets retain their own terms. The [ComfyUI backend](https://github.com/Comfy-Org/ComfyUI/blob/master/LICENSE) and [frontend](https://github.com/Comfy-Org/ComfyUI_frontend/blob/main/LICENSE) are separate dependencies. The bundled [official workflows and blueprints](https://github.com/Comfy-Org/workflow_templates) and their upstream content in customised workflows retain [Comfy Org’s MIT licence](agentY-core/comfyui_workflow_templates_official/LICENSE).

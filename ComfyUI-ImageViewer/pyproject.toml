@@ -4,7 +4,7 @@ description = "The ComfyUI Image Viewer by sebastianzilius is a professional flo
 authors = [{name = "Sebastian Zilius"}]  
 
 version = "0.7.0"
-license = "MIT"
+license = "GPL-3.0-only"
 classifiers = [
     "Operating System :: Microsoft :: Windows"
 ]

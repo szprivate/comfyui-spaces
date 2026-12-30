@@ -9,7 +9,7 @@
   },
   "homepage": "https://github.com/szprivate/agentY",
   "repository": "https://github.com/szprivate/agentY-mcp",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "keywords": [
     "comfyui",
     "image-generation",

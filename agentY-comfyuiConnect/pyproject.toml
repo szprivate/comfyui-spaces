@@ -2,7 +2,7 @@
 name = "agentY-comfyuiConnect"
 version = "1.0.0"
 description = "The agentY UI for ComfyUI — a sidebar chat panel + auto-open canvas that connects ComfyUI to the agentY agent."
-license = { text = "MIT" }
+license = { text = "GPL-3.0-only" }
 readme = "README.md"
 requires-python = ">=3.10"
 

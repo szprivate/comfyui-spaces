@@ -1,6 +1,7 @@
 {
   "name": "comfyui-spaces-desktop",
   "productName": "ComfyUI Spaces",
+  "license": "GPL-3.0-only",
   "private": true,
   "main": "main.cjs",
   "scripts": { "start": "electron .", "test": "node --test engine.test.cjs" },

@@ -18,4 +18,4 @@ If you own rights in something in this repository and think it should not be her
 
 Copyright © 2026 bEpic GmbH / Sebastian Zilius
 
-Released under the [MIT License](LICENSE). Contributions are welcome.
+Released under the [GPL-3.0-only](LICENSE). Contributions are welcome.

@@ -68,4 +68,4 @@ Then start the agentY chat host (from the agentY repo): `./run_agent.ps1`.
 
 ## License
 
-MIT
+[GPL-3.0-only](LICENSE)

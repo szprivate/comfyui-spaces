@@ -2,3 +2,7 @@
 
 
 SZToolset: ComfyUI nodes and workflow templates
+
+## License
+
+[GPL-3.0-only](LICENSE)
