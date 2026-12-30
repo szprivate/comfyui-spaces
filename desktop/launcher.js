@@ -4,7 +4,10 @@ let initialized = false;
 window.launcher.ready(({text, error, settings}) => {
     statusLine.textContent = text;
     statusLine.classList.toggle('error', error);
-    if (error) document.querySelector('details').open = true;
+    if (error) {
+        document.querySelector('details').open = true;
+        statusLine.scrollIntoView({block:'nearest'});
+    }
     if (initialized) return;
     initialized = true;
     for (const field of form.elements) {
@@ -24,4 +27,11 @@ form.onsubmit = event => {
     catch { statusLine.textContent = 'Enter arguments as a JSON list, for example ["--cpu"].'; return; }
     window.launcher.start(settings);
 };
-document.querySelector('button[type=button]').onclick = () => window.launcher.log();
+for (const row of form.querySelectorAll('.folder')) {
+    const field = row.querySelector('input');
+    row.querySelector('button').onclick = async () => {
+        const selected = await window.launcher.chooseFolder(field.value);
+        if (selected) field.value = selected;
+    };
+}
+document.querySelector('footer button[type=button]').onclick = () => window.launcher.log();

@@ -1,7 +1,7 @@
 const {app, BrowserWindow, ipcMain, Menu, shell, dialog, screen} = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
-const {Engine, config} = require('./engine.cjs');
+const {Engine, config, folders, folderArguments} = require('./engine.cjs');
 
 const file = path.join(app.getPath('userData'), 'engine.json');
 const engine = new Engine(path.join(app.getPath('userData'), 'engine.log'));
@@ -10,8 +10,8 @@ const secure = {sandbox:true, contextIsolation:true, nodeIntegration:false, webS
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => (launcher || workspace)?.focus());
 function save() {
-    const {address, root, python, args, autoStart, reuse, agent, stopOnExit} = settings;
-    fs.writeFileSync(file, JSON.stringify({address, root, python, args, autoStart, reuse, agent, stopOnExit, bounds}, null, 2), {mode:0o600});
+    const {address, root, python, userDir, inputDir, outputDir, args, autoStart, reuse, agent, stopOnExit} = settings;
+    fs.writeFileSync(file, JSON.stringify({address, root, python, userDir, inputDir, outputDir, args, autoStart, reuse, agent, stopOnExit, bounds}, null, 2), {mode:0o600});
 }
 function status(text, error = false) {
     launcher?.webContents.send('state', {text, error, settings, log:engine.log});
@@ -94,10 +94,19 @@ async function launch(input) {
         const c = config(input);
         if (engine.child && ['address','root','python','args'].some(k => JSON.stringify(settings[k]) !== JSON.stringify(c[k])))
             throw Error('Close Spaces before changing the running local engine. You can edit settings at next startup with --settings.');
+        const foldersChanged = Object.keys(folders).some(key => settings[key] !== c[key]);
+        if (foldersChanged) folderArguments(c);
         settings = c;
         save();
-        await engine.connect(c,status,signal);
+        const {startedNow} = await engine.connect(c,status,signal);
         signal.throwIfAborted();
+        if (foldersChanged && !startedNow) {
+            await dialog.showMessageBox(launcher, {
+                type:'info', message:'Folders saved for the next local start',
+                detail:'This server is already running. When your jobs finish, stop the local ComfyUI server and let Spaces start it again to apply these folders. Remote servers use their own settings.'
+            });
+            signal.throwIfAborted();
+        }
         status('Opening workspace…');
         if (c.agent && c.local) {
             startAgent(c.address)
@@ -139,6 +148,14 @@ async function launch(input) {
     }
 }
 function log() { if (fs.existsSync(engine.log)) shell.openPath(engine.log); }
+ipcMain.handle('choose-folder', async (event, current) => {
+    if (event.sender !== launcher?.webContents) return;
+    const {canceled, filePaths} = await dialog.showOpenDialog(launcher, {
+        properties:['openDirectory','createDirectory'],
+        defaultPath:typeof current === 'string' && path.isAbsolute(current) ? current : undefined
+    });
+    if (!canceled) return filePaths[0];
+});
 ipcMain.on('launch',(e,c) => { if (e.sender === launcher?.webContents) launch(c); });
 ipcMain.on('log',e => { if (e.sender === launcher?.webContents) log(); });
 app.on('will-quit',() => { quitting=true; task?.abort(); if (settings?.stopOnExit) engine.stop(); });

@@ -2,7 +2,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {spawn} = require('node:child_process');
 
+const folders = {userDir:'user', inputDir:'input', outputDir:'output'};
 const defaults = {
+    userDir: '', inputDir: '', outputDir: '',
     address: 'http://127.0.0.1:8188', autoStart: true, reuse: true,
     stopOnExit: true, agent: false, python: '', root: '', args: []
 };
@@ -16,8 +18,27 @@ function config(input = {}) {
         throw Error('Extra ComfyUI arguments must be a JSON array of strings.');
     for (const key of ['autoStart','reuse','stopOnExit','agent'])
         if (typeof c[key] !== 'boolean') throw Error('Invalid setting ' + key);
+    for (const [key, name] of Object.entries(folders)) {
+        const value = c[key];
+        if (typeof value !== 'string' || (value && !path.isAbsolute(value)))
+            throw Error('Use an absolute path for the ComfyUI ' + name + ' folder.');
+        const flag = '--' + name + '-directory';
+        if (value && c.args.some(arg => arg === flag || arg.startsWith(flag + '=')))
+            throw Error('Remove ' + flag + ' from Extra arguments or clear the ' + name + ' folder field.');
+    }
     const local = ['127.0.0.1', 'localhost'].includes(url.hostname);
     return {...c, address: url.href.replace(/\/$/, ''), local, port: url.port || '80'};
+}
+
+function folderArguments(c) {
+    const args = [];
+    for (const [key, name] of Object.entries(folders)) {
+        if (!c[key]) continue;
+        if (!fs.statSync(c[key], {throwIfNoEntry:false})?.isDirectory())
+            throw Error('Choose an existing ComfyUI ' + name + ' folder. Could not find ' + c[key]);
+        args.push('--' + name + '-directory', c[key]);
+    }
+    return args;
 }
 
 function command(c) {
@@ -33,7 +54,7 @@ function command(c) {
     const python = c.python || process.env.COMFYUI_PYTHON || candidates.find(p => fs.existsSync(p));
     if (!python || !path.isAbsolute(python) || !fs.existsSync(python))
         throw Error('Choose the absolute path to the Python executable used by ComfyUI.');
-    const args = ['-u', 'main.py', ...c.args, '--listen', '127.0.0.1', '--port', c.port, '--disable-auto-launch'];
+    const args = ['-u', 'main.py', ...c.args, ...folderArguments(c), '--listen', '127.0.0.1', '--port', c.port, '--disable-auto-launch'];
     if (win && /python_embeded/i.test(python)) args.unshift('-s');
     return {root, python, args};
 }
@@ -73,14 +94,15 @@ class Engine {
     }
     async connect(c, status, signal) {
         const deadline = Date.now() + 300000;
-        let launched = !!this.child;
+        const alreadyOwned = !!this.child;
+        let launched = alreadyOwned;
         status('Checking for ComfyUI…');
         while (true) {
             const state = await probe(c);
             signal.throwIfAborted();
             if (state === 'ready') {
                 if (!launched && !c.reuse) throw Error('A server is already running. Enable reuse or choose another port.');
-                return;
+                return {startedNow: launched && !alreadyOwned};
             }
             if (state === 'occupied') throw Error('Server responded without Spaces. Check the address and extension installation.');
             if (!launched) {
@@ -99,4 +121,4 @@ class Engine {
     }
 }
 
-module.exports = {Engine, config, defaults, command, probe};
+module.exports = {Engine, config, defaults, command, probe, folders, folderArguments};
