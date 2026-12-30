@@ -2,7 +2,7 @@
 // Run: node --test tests/test_state_context.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { viewerContext, stateContextFromNodes, contextQuery, contextStorageKey, stateHasContent } from "../js/imageViewer_stateContext.js";
+import { matchAyonHistory, viewerContext, stateContextFromNodes, contextQuery, contextStorageKey, stateHasContent } from "../js/imageViewer_stateContext.js";
 
 // What the AYON add-on writes into an "AYON Context" node (as in agentY's tests/test_output_context.py).
 const ayonInfo = (extra = {}) => JSON.stringify({
@@ -62,4 +62,17 @@ test("workflow task persists and reopens the original AYON key without a live no
     manual.taskOverride = {key:manual.ayonKey, task:"lighting"};
     graph._nodes = [{type:"AYON Context",widgets_values:[ayonInfo()]}];
     assert.equal(viewerContext(graph).parts.task, "comp");
+});
+
+test("desktop matches only a unique AYON folder and task", () => {
+    const manual = {sequence:"rel", shot:"rel_0050", base:"out"};
+    const ctx = () => viewerContext({extra:{imageViewerContext: manual}});
+    const ai = "ayon:Reel|/rel/rel_0050|ai", comp = "ayon:Reel|/rel/rel_0050|comp";
+    assert.equal(matchAyonHistory(ctx(), [ai]).key, ai);
+    assert.equal(matchAyonHistory(ctx(), [ai]).parts.base, "out");
+    assert.equal(matchAyonHistory(ctx(), [ai,comp]).ambiguous, true);
+    manual.task = "ai";
+    assert.equal(matchAyonHistory(ctx(), [ai,comp]).key, ai);
+    assert.equal(matchAyonHistory(ctx(), [ai, "ayon:Other|/rel/rel_0050|ai"]).ambiguous, true);
+    assert.equal(matchAyonHistory(ctx(), [comp,"ayon:Reel|/other/rel_0050|ai"]).key, ctx().key);
 });

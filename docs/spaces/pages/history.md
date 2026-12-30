@@ -12,6 +12,8 @@ The History, its groups and their order (with the open tabs and the panel layout
 
 Spaces Desktop follows the active workflow. Each AYON project, folder and task has its own History, tabs and layout in a `viewer_state.ayon_…json` file. Hover over the context button to see which History is open and its filename. A warning appears if unsaved changes block the switch. Save or close those tabs to continue.
 
+In Desktop, **Automatic** opens the one saved AYON History matching the shot and any sequence or task you entered. If several match, select one in **Saved AYON History**. **Manual history only** keeps the separate manual History accessible. Switching between them leaves their contents separate.
+
 To reopen an existing History, click the context button, choose **Saved AYON History**, check **Task** and click **Apply**. Save the workflow to remember the selection. With an active AYON node you can switch tasks within its project and folder. Choose **Follow AYON task** to undo a task override. This changes only the viewer context.
 
 Workflows without a shot share a History within the same ComfyUI user profile. Check **Set context** in the top bar and save the workflow to keep a manual shot assignment.

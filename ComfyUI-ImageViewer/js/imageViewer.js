@@ -774,10 +774,17 @@ class ViewerPanel extends HTMLElement {
             while (!this._stateContextNow() && Date.now() < deadline) {
                 await new Promise(resolve => setTimeout(resolve, 100));
             }
-            do {
-                this._stateContext = this._stateContextNow();
+            while (true) {
+                const ctx = this._stateContextNow();
+                if (ctx?.needsLookup) {
+                    await this._lookupAyonHistory(ctx);
+                    continue;
+                }
+                this._stateContext = ctx;
                 fileRead = await this._stateFileRead();
-            } while (this._stateContextNow()?.key !== this._stateContext?.key);
+                const current = this._stateContextNow();
+                if (!current?.needsLookup && current?.key === ctx?.key) break;
+            }
         }
         this._stateFileReady(fileRead);
         try { this.restoreViewerState(fileRead && fileRead.ok ? fileRead.state : null); }

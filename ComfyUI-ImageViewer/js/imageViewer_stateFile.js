@@ -21,7 +21,7 @@
 import { api } from "../../scripts/api.js";
 import { app } from "../../scripts/app.js";
 import { HISTORY_KEY } from "./imageViewer_historyData.js";
-import { viewerContext, contextQuery, stateHasContent } from "./imageViewer_stateContext.js";
+import { viewerContext, matchAyonHistory, contextQuery, stateHasContent } from "./imageViewer_stateContext.js";
 
 export const STATE_FILE_ROUTE = "/imageviewer/viewer_state";
 export const STATE_FILE_DEBOUNCE_MS = 1000;
@@ -188,8 +188,34 @@ export const StateFileMixin = {
 
     /** The context the workflow names now (imageViewer_stateContext.js), or null. */
     _stateContextNow() {
-        try { return viewerContext(app.graph); }
+        try {
+            const ctx = viewerContext(app.graph);
+            if (!this.panelWindows || !ctx?.key.startsWith("agenty:") ||
+                app.graph.extra?.imageViewerContext?.manualOnly) return ctx;
+            if (this._ayonLookup?.key !== ctx.key) return { ...ctx, needsLookup: true };
+            const resolved = this._ayonLookup.resolved;
+            return { ...resolved, parts: { ...resolved.parts, base: ctx.parts.base } };
+        }
         catch (_) { return null; }
+    },
+
+    async _lookupAyonHistory(ctx) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), STATE_FILE_READ_TIMEOUT_MS);
+        let keys = [];
+        try {
+            const response = await api.fetchApi("/imageviewer/ayon_contexts", {
+                cache: "no-store", signal: controller.signal,
+            });
+            const data = response.ok && await response.json();
+            if (Array.isArray(data)) keys = data;
+        } catch (error) {
+            console.warn("Spaces could not list AYON histories", error);
+        } finally {
+            clearTimeout(timer);
+        }
+        // The workflow watcher polls each second. Match once per context change.
+        this._ayonLookup = { key: ctx.key, resolved: matchAyonHistory({ ...ctx, needsLookup: false }, keys) };
     },
 
     /** Start watching the graph's context (init, after the state is restored). */
@@ -205,8 +231,17 @@ export const StateFileMixin = {
 
     _stateContextTick(configured = false) {
         this.refreshContext?.();
-        if (this._stateCtxBusy || !this._viewerStateRestored) return;
+        if (this._stateCtxBusy || this._lookingUpAyon || !this._viewerStateRestored) return;
         const next = this._stateContextNow();
+        if (next?.needsLookup) {
+            this._lookingUpAyon = true;
+            this._lookupAyonHistory(next).finally(() => {
+                this._lookingUpAyon = false;
+                this._stateContextTick(configured);
+            });
+            return;
+        }
+        if (!next?.matchedFrom && !next?.key.startsWith("agenty:")) this._ayonLookup = null;
         const key = next ? next.key : "";
         const seen = this._stateCtxSeen || (this._stateCtxSeen = { key: "", n: 0 });
         if (seen.key === key) seen.n += 1; else { seen.key = key; seen.n = 1; }

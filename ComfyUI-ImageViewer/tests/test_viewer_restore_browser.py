@@ -366,6 +366,49 @@ class ViewerRestoreTests(unittest.TestCase):
                                                for shot in ("rel_0050", "rel_0060", "rel_0050")])
         self.assertEqual(self.errors, [])
 
+    def test_desktop_resolves_manual_shot_before_read_and_write(self):
+        pg = self.new_page()
+        pg.add_init_script("""window.spacesDesktopHost = true;
+            window.reads = []; window.writes = [];
+            window.ayonKey = "ayon:Reel|/rel/rel_0050|ai";
+            window.__fetchApi = async (path,opts) => {
+                if (path.endsWith('/ayon_contexts')) return new Response(JSON.stringify([ayonKey]));
+                if (!path.includes('viewer_state')) return {ok:false,status:404};
+                const key = new URL(path,location.href).searchParams.get('context');
+                if (opts?.method === 'POST') {
+                    writes.push([key, JSON.parse(opts.body).context.key]);
+                    return new Response('{}');
+                }
+                reads.push(key);
+                const ayon = key === ayonKey;
+                const file = ayon ? "viewer_state.ayon_Reel_rel_rel_0050_ai-ea37355322.json"
+                                  : "viewer_state.agenty_rel_rel_0050-a5934f0d8b.json";
+                return new Response(JSON.stringify({version:1,context:{key},
+                    history:{all:[[{filename:ayon?'A.png':'B.png',type:'output'}]]}}),
+                    {headers:{"X-Spaces-State-File":file}});
+            };""")
+        pg.goto(f"http://127.0.0.1:{self.port}/restore.html?delay=200")
+        pg.wait_for_function("!!window.__panel")
+        pg.evaluate("""async () => {
+            const {app} = await import('/scripts/app.js');
+            app.graph.extra = {imageViewerContext:{sequence:'rel',shot:'rel_0050'}};
+            window.__ext.afterConfigureGraph();
+        }""")
+        pg.wait_for_function("__panel._viewerStateRestored")
+        key = "ayon:Reel|/rel/rel_0050|ai"
+        self.assertEqual(pg.evaluate("reads"), [key])
+        self.assertEqual(pg.evaluate("__panel.history.all[0][0].filename"), "A.png")
+        self.assertTrue(pg.evaluate("__panel._getViewerStateStorageKey().endsWith(ayonKey)"))
+        self.assertIn("ea37355322.json", pg.locator("#context-button").get_attribute("title"))
+        pg.evaluate("async () => { __panel.persistViewerState(); await __panel._stateFileDrain() }")
+        self.assertEqual(pg.evaluate("writes.at(-1)"), [key,key])
+        for option, name in (("manual", "B.png"), ("", "A.png")):
+            pg.locator("#context-button").click()
+            pg.locator("#context-editor select").select_option(option)
+            pg.locator("#context-editor button[type=submit]").click()
+            pg.wait_for_function("name => __panel.history.all?.[0]?.[0]?.filename === name", arg=name, timeout=6000)
+        self.assertEqual(self.errors, [])
+
     def test_saved_ayon_task_picker(self):
         pg = self.new_page()
         pg.add_init_script("""window.spacesDesktopHost = true;

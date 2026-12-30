@@ -133,3 +133,20 @@ export function viewerContext(graph) {
     const label = [sequence, shot].filter(Boolean).join(" / ");
     return made("Viewer", { sequence, shot, task, base }, key, task ? label + " · " + task : label);
 }
+
+// Desktop workflows can carry only the short shot name. Resolve to a complete
+// saved key before choosing either the file or the browser storage namespace.
+export function matchAyonHistory(ctx, keys) {
+    if (!ctx?.key.startsWith("agenty:") || !ctx.parts.shot) return ctx;
+    const { sequence, shot, task, base } = ctx.parts;
+    let match;
+    for (const key of keys) {
+        const candidate = savedAyon(key);
+        if (!candidate || (task && candidate.parts.task !== task)) continue;
+        const path = candidate.parts.folder.split("/").filter(Boolean);
+        if (path.at(-1) !== shot || (sequence && path.at(-2) !== sequence)) continue;
+        if (match && match.key !== key) return { ...ctx, ambiguous: true };
+        match = candidate;
+    }
+    return match ? { ...match, parts: { ...match.parts, base }, matchedFrom: ctx.key } : ctx;
+}
