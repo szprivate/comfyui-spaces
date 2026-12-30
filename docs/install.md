@@ -2,13 +2,25 @@
 
 Choose your operating system below. Both installers set up the creative tools and a local Agent. To skip the Agent, use the [Python commands](#choose-a-python-environment).
 
+## Spaces Desktop
+
+Install the extension using the steps for your operating system below. For desktop mode, install Node.js 22.12 or newer with npm. Instead of restarting ComfyUI manually, run `start_spaces.bat` on Windows or `./start_spaces.sh` on Linux and macOS from the repository folder. Allow time for the first Electron download.
+
+Spaces checks `http://127.0.0.1:8188`. It reuses a running ComfyUI with Spaces installed or starts ComfyUI from the parent installation. It looks for a virtual environment or Windows portable Python. If startup fails, check **Open engine log**, enter the folder containing `main.py` and the absolute path to the Python executable, then choose **Save and connect**. Extra arguments use a JSON list such as `["--lowvram"]`.
+
+- Open **Spaces → Engine settings** with **Ctrl+,** or **Cmd+,**. To change a running local engine, quit and launch with `--settings`.
+- For a trusted remote server, enter its address and enable **Connect to an existing server**. Install this branch on the server too. Automatic startup applies to local servers only. Windows and macOS can also start the local Agent in a separate terminal. On Linux, run `./agentY/run_agent.sh` separately.
+- By default, quitting stops the ComfyUI process Spaces started. Disable **Stop ComfyUI on exit** to keep jobs running. Separately started servers stay running.
+
+[Work with the graph and extra windows](spaces/pages/workspace.md#desktop-windows)
+
 ## Windows quick start
 
 Stop ComfyUI. Open PowerShell or Command Prompt in `ComfyUI/custom_nodes`.
 Use Git for Windows with Git LFS enabled. Run
 
 ```powershell
-git clone https://github.com/szprivate/comfyui-spaces.git
+git clone --branch standalone https://github.com/szprivate/comfyui-spaces.git
 .\comfyui-spaces\install.bat
 ```
 
@@ -37,7 +49,7 @@ Stop ComfyUI. With Git and Git LFS installed, run these commands from
 `ComfyUI/custom_nodes`.
 
 ```sh
-git clone https://github.com/szprivate/comfyui-spaces.git
+git clone --branch standalone https://github.com/szprivate/comfyui-spaces.git
 ./comfyui-spaces/install.sh
 ```
 

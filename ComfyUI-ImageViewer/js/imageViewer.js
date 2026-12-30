@@ -121,6 +121,7 @@ import { EditVolLineMixin } from "./imageViewer_editVolLine.js";
 import { EditSectionsMixin } from "./imageViewer_editSections.js";
 import { EditAfxPlayMixin } from "./imageViewer_editAfxPlay.js";
 import { EditAfxMixin } from "./imageViewer_editAfx.js";
+import { StandaloneMixin, desktopMode } from "./imageViewer_standalone.js";
 import { WorkspaceMixin } from "./imageViewer_workspace.js";
 import { BarGroupsMixin } from "./imageViewer_barGroups.js";
 import { ExportViewMixin } from "./imageViewer_exportView.js";
@@ -725,6 +726,7 @@ class ViewerPanel extends HTMLElement {
         // Last: it adopts all three panels into rails, so they must exist first.
         try { this._initAgentPanel(); }   // the agentY chat panel's slot, before the dock adopts it
         catch (e) { console.warn('imageViewer: agentY panel failed to start', e); }
+        if (desktopMode()) this.initDesktop(api);
         try { this._initDock(); }
         catch (e) { console.warn('imageViewer: docking failed to start', e); }
         this._applyIconSkin();          // inject inline SVGs from the JSON skin
@@ -1851,7 +1853,7 @@ Object.assign(
     EditSectionsMixin,
     EditAfxPlayMixin,
     EditAfxMixin,
-    BarGroupsMixin, WorkspaceMixin,
+    BarGroupsMixin, WorkspaceMixin, StandaloneMixin,
     ExportViewMixin,
     FullscreenMixin,
     ViewerAudioMixin,
@@ -1909,6 +1911,19 @@ function _applyViewerOnlyMode(panel) {
                 margin: 0 !important;
             }
         `;
+        if (desktopMode()) {
+            style.textContent = `
+                body.comfyui-image-viewer-only > comfyui-image-viewer-panel {
+                    position:fixed !important; inset:0 !important; display:flex !important;
+                    width:100vw !important; height:100vh !important; margin:0 !important; z-index:1 !important;
+                }
+                body.comfyui-image-viewer-only > :is(#vue-app,#app) {
+                    position:fixed !important; inset:auto; contain:layout paint; z-index:2;
+                    visibility:hidden; pointer-events:none; overflow:hidden;
+                }
+                body.comfyui-image-viewer-only :is(#vue-app,#app) .comfyui-body { width:100% !important; height:100% !important; }
+            `;
+        }
         document.head.appendChild(style);
     }
 

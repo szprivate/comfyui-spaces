@@ -1,0 +1,126 @@
+const {app, BrowserWindow, ipcMain, Menu, shell, dialog, screen} = require('electron');
+const fs = require('node:fs');
+const path = require('node:path');
+const {Engine, config} = require('./engine.cjs');
+
+const file = path.join(app.getPath('userData'), 'engine.json');
+const engine = new Engine(path.join(app.getPath('userData'), 'engine.log'));
+let launcher, workspace, task, settings, quitting = false, bounds;
+const secure = {sandbox:true, contextIsolation:true, nodeIntegration:false, webSecurity:true};
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', () => (launcher || workspace)?.focus());
+function save() {
+    const {address, root, python, args, autoStart, reuse, agent, stopOnExit} = settings;
+    fs.writeFileSync(file, JSON.stringify({address, root, python, args, autoStart, reuse, agent, stopOnExit, bounds}, null, 2), {mode:0o600});
+}
+function status(text, error = false) {
+    launcher?.webContents.send('state', {text, error, settings, log:engine.log});
+}
+function showLauncher(edit = false) {
+    if (launcher) return launcher.focus();
+    launcher = new BrowserWindow({width:630,height:720,minWidth:470,minHeight:520,backgroundColor:'#151619',
+        webPreferences:{...secure,preload:path.join(__dirname,'preload.cjs')}});
+    launcher.removeMenu();
+    launcher.webContents.on('will-navigate', e => e.preventDefault());
+    launcher.webContents.setWindowOpenHandler(() => ({action:'deny'}));
+    launcher.on('closed', () => {
+        launcher = null;
+        task?.abort();
+        if (!workspace) app.quit();
+    });
+    launcher.loadFile(path.join(__dirname,'index.html')).then(() => {
+        if (edit) status('Engine settings', true);
+        else launch(settings);
+    });
+}
+function guard(win, origin) {
+    const allowed = url => url === 'about:blank' || new URL(url).origin === origin;
+    win.webContents.on('will-navigate', (event,url) => { if (!allowed(url)) event.preventDefault(); });
+    win.webContents.on('will-redirect', (event,url) => { if (!allowed(url)) event.preventDefault(); });
+    win.webContents.setWindowOpenHandler(({url}) => allowed(url)
+        ? {action:'allow', overrideBrowserWindowOptions:{autoHideMenuBar:true,webPreferences:secure}}
+        : {action:'deny'});
+    win.webContents.on('did-create-window', child => guard(child,origin));
+}
+async function startAgent(address) {
+    const headers = {Origin:new URL(address).origin};
+    const options = {headers,redirect:'error',signal:AbortSignal.timeout(10000)};
+    const info = await (await fetch(address + '/api/agent/host_info', options)).json();
+    const port = Number(info.agent_server_port) || 5000;
+    if (Number.isInteger(port) && port > 0 && port <= 65535) {
+        const health = await fetch('http://127.0.0.1:' + port + '/agentY/health', {
+            redirect:'error',signal:AbortSignal.timeout(1500)
+        }).catch(() => null);
+        if (health?.ok) return;
+    }
+    const result = await fetch(address + '/api/agent/start_host', {...options,method:'POST'});
+    if (!result.ok) {
+        const message = await result.json().catch(() => ({}));
+        throw Error(message.error || 'HTTP ' + result.status);
+    }
+}
+async function launch(input) {
+    task?.abort();
+    task = new AbortController();
+    const {signal} = task;
+    let next;
+    try {
+        const c = config(input);
+        if (engine.child && ['address','root','python','args'].some(k => JSON.stringify(settings[k]) !== JSON.stringify(c[k])))
+            throw Error('Close Spaces before changing the running local engine. You can edit settings at next startup with --settings.');
+        settings = c;
+        save();
+        await engine.connect(c,status,signal);
+        signal.throwIfAborted();
+        status('Opening workspace…');
+        if (c.agent && c.local) {
+            startAgent(c.address)
+                .catch(e => dialog.showErrorBox('Agent could not start', e.message));
+        }
+        if (workspace && new URL(workspace.webContents.getURL()).origin === new URL(c.address).origin &&
+            workspace.webContents.getURL().startsWith(c.address + '/?')) {
+            workspace.focus();
+            launcher.close();
+            return;
+        }
+        const visible = bounds?.width >= 400 && bounds.height >= 300 && screen.getAllDisplays().some(({workArea:r}) =>
+            bounds.x >= r.x && bounds.x < r.x+r.width && bounds.y >= r.y && bounds.y < r.y+r.height);
+        next = new BrowserWindow({width:1440,height:920,...(visible ? bounds : {}),show:false,
+            backgroundColor:'#151619',webPreferences:secure});
+        guard(next,new URL(c.address).origin);
+        next.webContents.session.setPermissionRequestHandler((_wc,permission,done) => done(permission === 'fullscreen'));
+        await next.loadURL(c.address + '/?image_viewer_only=1&spaces_desktop=1');
+        signal.throwIfAborted();
+        const previous = workspace;
+        workspace = next;
+        const current = next;
+        current.on('close', () => { if (workspace === current) { bounds=current.getNormalBounds(); save(); } });
+        current.on('closed', () => { if (workspace === current) { workspace=null; if (!launcher) app.quit(); } });
+        current.show();
+        previous?.close();
+        launcher.close();
+    } catch (e) {
+        if (next && next !== workspace && !next.isDestroyed()) next.destroy();
+        if (!signal.aborted) status(e.message,true);
+    }
+}
+function log() { if (fs.existsSync(engine.log)) shell.openPath(engine.log); }
+ipcMain.on('launch',(e,c) => { if (e.sender === launcher?.webContents) launch(c); });
+ipcMain.on('log',e => { if (e.sender === launcher?.webContents) log(); });
+app.on('will-quit',() => { quitting=true; task?.abort(); if (settings?.stopOnExit) engine.stop(); });
+app.whenReady().then(() => {
+    let edit = process.argv.includes('--settings');
+    try {
+        const saved = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file,'utf8')) : {};
+        bounds = saved.bounds;
+        settings = config(saved);
+    } catch { settings = config(); edit = true; }
+    Menu.setApplicationMenu(Menu.buildFromTemplate([
+        {label:'Spaces',submenu:[
+            {label:'Engine settings…',accelerator:'CmdOrCtrl+,',click:()=>showLauncher(true)},
+            {label:'Connect / start engine',click:()=>launcher ? launch(settings) : showLauncher()},
+            {label:'Open engine log',click:log}, {type:'separator'}, {role:'quit'}]},
+        {role:'editMenu'}, {role:'viewMenu'}, {role:'windowMenu'}
+    ]));
+    if (!quitting) showLauncher(edit);
+});

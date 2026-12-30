@@ -64,6 +64,7 @@ const MULTI_KINDS = new Set(["history", "browser", "params", "previz", "layers3d
 
 // The dockable panels, and the room each one needs to stay usable.
 const DOCK_PANELS = {
+    comfyGraph: { prop: "comfyGraphPanel", label: "ComfyUI Graph", minW: 280, minH: 180, defaultRail: "bottom" },
     history: { prop: "historyPanel", label: "History",    minW: 60,  minH: 90,  defaultRail: "left" },
     // Enough for the header, the path field, a list worth reading and the
     // buttons; the preview shrinks into whatever is left over.
@@ -213,6 +214,7 @@ export const DockMixin = {
         this._dockInsts = new Map();
         this._dockKnown = (id) => {
             const b = dockBase(id);
+            if (b === "comfyGraph" && !this.comfyGraphPanel) return false;
             if (!DOCK_PANELS[b]) return false;
             return b === id || MULTI_KINDS.has(b);
         };
@@ -467,12 +469,16 @@ export const DockMixin = {
         if (!this._dockRootEl) return;
         this._normaliseDockLayout();
         const root = this.dockLayout.root;
+        if (this.panelWindows) DT.walk(root, n => {
+            if (DT.isTabbable(n)) n._detached = this.panelWindows.has(DT.isView(n) ? VIEW_ID : n.id);
+        });
         const used = new Set();
         const place = (n, parentEl, parent, order) => {
             if (DT.isPanel(n) && dockIsInstance(n.id)) this._dockEnsureInstance(n.id);
             const el = this._dockNodeEl(n);
             if (!el) return;
             used.add(el);
+            if (n._detached) return;
             if (parentEl && el.parentNode !== parentEl) parentEl.appendChild(el);
             el.style.order = String(order);
             if (DT.isPanel(n)) {
@@ -514,6 +520,7 @@ export const DockMixin = {
         this._syncDockTabs();
         this._dockMaxSync();
         this._syncPanelToggleButtons();
+        if (this.panelWindows) this.syncPanelWindows();
         this._notifyPanelsShown();
         this.syncWorkspaceRails?.();
 
@@ -532,7 +539,7 @@ export const DockMixin = {
         if (!sizesOnly) el.querySelectorAll(":scope > .stack-splitter").forEach((s) => s.remove());
         for (const c of n.children) {
             const ce = this._dockNodeEl(c);
-            if (ce && (!DT.isLive(c) || c.behind)) ce.style.display = "none";
+            if (ce && !c._detached && (!DT.isLive(c) || c.behind)) ce.style.display = "none";
         }
         const flex = DT.flexOf(n);
         flex.forEach((f, k) => {
@@ -649,6 +656,7 @@ export const DockMixin = {
         const seen = new Set(DT.panels(L.root).map((p) => p.id));
         for (const [id, spec] of Object.entries(DOCK_PANELS)) {
             if (seen.has(id)) continue;
+            if (id === "comfyGraph" && !this.comfyGraphPanel) continue;
             // `size`: its share of its place, until the user drags it.
             const entry = { id, size: spec.size || 1, hidden: true };
             const near = spec.tabWith ? DT.locate(L.root, spec.tabWith) : null;
@@ -851,6 +859,10 @@ export const DockMixin = {
 
     /** Show or hide a panel, keeping the place it had. */
     setPanelDocked(id, visible) {
+        if (this.panelWindows?.has(id)) {
+            if (visible) return this.panelWindows.get(id).win.focus();
+            this.movePanel(id,null);
+        }
         id = _dockId(id);
         const found = this._dockEntry(id);
         if (!found) return;
@@ -1944,6 +1956,7 @@ export const DockMixin = {
         for (const [k, root] of Object.entries(this._dockSpaceMap())) if (k !== space && DT.isSplit(root)) spaces[k] = root;
         if (Object.keys(spaces).length) out.spaces = spaces;
         out.space = space;
+        if (this.panelWindows) out.windows = this.windowLayout();
         // What each instance holds of its own (a folder, a viewport), by its id.
         const inst = {};
         for (const [id, o] of this._dockInsts || []) {
@@ -2002,6 +2015,7 @@ export const DockMixin = {
         }
         this.dockLayout = L;
         this.applyDockLayout();
+        if (this.panelWindows && Array.isArray(data.windows)) this.restorePanelWindows(data.windows);
         this._dockPruneInstances();
         return true;
     },

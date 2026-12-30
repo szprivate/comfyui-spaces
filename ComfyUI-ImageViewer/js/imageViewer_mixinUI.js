@@ -427,6 +427,7 @@ export const UIMixin = {
     },
 
     toggleUndock() {
+        if (this.panelWindows) return;
         if (this.popoutWindow && !this.popoutWindow.closed) {
             this.popoutWindow.onbeforeunload = null;
             this.popoutWindow.close();

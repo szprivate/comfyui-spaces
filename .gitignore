@@ -5,3 +5,5 @@ __pycache__/
 .pytest_cache/
 /site/
 /.spaces-tools/
+
+/desktop/node_modules/

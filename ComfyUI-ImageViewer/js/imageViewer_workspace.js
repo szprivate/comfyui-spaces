@@ -8,6 +8,7 @@ import { notice } from "./imageViewer_exportUI.js";
 
 import { sidebarGroups } from "./imageViewer_dockTree.js";
 const paths = {
+    comfyGraph:"M3 4h7v6H3zM14 14h7v6h-7zM10 7c7 0-3 10 4 10",
     plus:"M12 5v14M5 12h14", search:"M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
     sliders:"M3 7h6m4 0h8M3 17h10m4 0h4M9 4h4v6H9zM13 14h4v6h-4z",
     history:"M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l4 2",
@@ -62,6 +63,7 @@ export const WorkspaceMixin = {
         const q = s => c.querySelector(s);
         const top = q(".tab-buttons");
         const actions = el(top, "div", "ws-actions");
+        if (this.engineBadge) actions.append(this.engineBadge);
         q("#context-button").after(actions);
         button(actions, "search", "Search commands", () => this.openCommands());
         actions.append(q(".layout-picker-wrap"), q("#fullscreen-btn"));
@@ -245,6 +247,7 @@ export const WorkspaceMixin = {
                     items.splice(2,0,{label,run: () => this.dockNewInstance(base,id,side)});
                 }
             }
+            if (this.panelWindows && id !== "comfyGraph") items.unshift(...this.panelWindowActions(id));
             popup(this,b,items);
         });
         more.onpointerdown = e => e.stopPropagation();
@@ -316,6 +319,10 @@ export const WorkspaceMixin = {
                 b.dataset.panel = id;
             }
             if (side === "left") {
+                if (this.comfyGraphPanel) {
+                    const graph = button(rail,"comfyGraph","ComfyUI Graph", () => this.togglePanelDocked("comfyGraph"));
+                    graph.dataset.panel = "comfyGraph";
+                }
                 this._wsTools = el(rail, "div", "ws-tools");
                 this._wsTools.setAttribute("role", "group");
                 this._wsTools.setAttribute("aria-label", "Space tools");
@@ -345,6 +352,7 @@ export const WorkspaceMixin = {
     },
 
     workspaceOpenPanel(id) {
+        if (this.panelWindows?.has(id)) return this.panelWindows.get(id).win.focus();
         const node = this._dockPanelEl(id);
         const drawer = node?.closest(".ws-auto");
         const close = this.isPanelFront(id) && (!drawer || drawer.classList.contains("ws-drawer"));

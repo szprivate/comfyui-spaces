@@ -84,13 +84,48 @@ class ViewerSpacesTests(unittest.TestCase):
         cls.server.terminate()
         cls.server.wait(5)
 
-    def page(self):
+    def test_desktop(self):
+        pg = self.page(True)
+        pg.evaluate("""() => {
+            const app = document.createElement('div')
+            app.id = 'vue-app'
+            document.body.prepend(app)
+            window.original = __panel.historyPanel
+            __panel.container.querySelector('.ws-comfyGraph').click()
+        }""")
+        pg.wait_for_function("document.querySelector('#vue-app').style.visibility === 'visible'", timeout=3000)
+        self.assertTrue(pg.evaluate("""() => {
+            const r = document.querySelector('#vue-app').getBoundingClientRect()
+            const slot = __panel.comfyGraphPanel.lastElementChild.getBoundingClientRect()
+            return r.width > 100 && r.height > 50 && Math.abs(r.width-slot.width)<1
+        }"""))
+        pg.evaluate("""() => {
+            const p = __panel
+            p.togglePanelDocked('comfyGraph')
+            p.setPanelDocked('history',true)
+            window.g = p.movePanel('history')
+            p.movePanel('params',g)
+            window.saved = p.serializeDock()
+        }""")
+        pg.wait_for_function("document.querySelector('#vue-app').style.visibility === 'hidden'", timeout=3000)
+        self.assertEqual(pg.evaluate("saved.windows[0].ids"), ["history","params"])
+        self.assertTrue(pg.evaluate("original.ownerDocument === g.win.document && original.clientWidth>0 && original.clientHeight>0"))
+        pg.evaluate("g.win.close()")
+        pg.wait_for_function("original.ownerDocument === document && original.isConnected",timeout=3000)
+        pg.evaluate("__panel.applyDockData(saved)")
+        self.assertEqual(pg.evaluate("__panel.windowLayout()[0].ids"), ["history","params"])
+        pg.evaluate("__panel.movePanel('history',null)")
+        self.assertTrue(pg.evaluate("original === __panel.historyPanel && original.ownerDocument === document"))
+        pg.evaluate("__panel.movePanel('params',null)")
+        self.assertEqual(self.errors, [])
+
+    def page(self, desktop=False):
         pg = self.browser.new_page(viewport={"width": 1500, "height": 950})
         self.addCleanup(pg.close)
         self.errors = []
         # The harness serves no three.js: a 3D tab's viewport cannot load here, which is not what is tested.
         pg.on("pageerror", lambda e: None if "/imageviewer/lib/three/" in str(e) else self.errors.append(str(e)))
-        pg.goto(f"http://127.0.0.1:{self.port}/tabs.html")
+        pg.goto(f"http://127.0.0.1:{self.port}/tabs.html" + ("?image_viewer_only=1&spaces_desktop=1" if desktop else ""))
         pg.wait_for_function("window.__ready===true", timeout=20000)
         pg.evaluate("() => localStorage.clear()")
         pg.evaluate(SETUP)

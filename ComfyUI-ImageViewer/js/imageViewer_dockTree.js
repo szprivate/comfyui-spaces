@@ -33,6 +33,7 @@ const before = (edge) => edge === "left" || edge === "top";
 
 /** Is the node drawn at all: the view always, a panel while open, a split while anything in it is. */
 export function isLive(n) {
+    if (n?._detached) return false;
     if (isView(n)) return true;
     if (isPanel(n)) return !n.hidden;
     if (isSplit(n)) return n.children.some(isLive);

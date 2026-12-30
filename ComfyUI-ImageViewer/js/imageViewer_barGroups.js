@@ -307,7 +307,7 @@ export const BarGroupsMixin = {
             for (const it of list) seen.add(it.id);
             if (list.length) out.push({ title, items: list });
         };
-        add("Viewer", [{ id: "history", label: "History" }, { id: "browser", label: "Files" },
+        add("Viewer", [{ id: "comfyGraph", label: "ComfyUI Graph" }, { id: "history", label: "History" }, { id: "browser", label: "Files" },
                        { id: "params", label: "Inspector" }, { id: "agentChat", label: "Agent" }]);
         const kind = this._tabSpaceKind(this.activeTab);
         for (const g of GROUPS) {

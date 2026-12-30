@@ -2,7 +2,13 @@
 
 [Home](../index.md)
 
-## The viewer window
+## Desktop windows
+
+In Spaces Desktop, click **ComfyUI Graph** on the left rail to show the live workflow. Drag its divider to resize it or double-click its header to maximise. The native graph stays in the main window.
+
+On any Spaces panel, choose **••• → Move to new window**. To combine panels on a second monitor, open another panel’s **•••** menu and choose the existing window. In that window, **Arrange** switches between rows and columns. Drag the divider to adjust proportions. **Move** sends a panel to another window. **Return** puts it back into the main dock. Closing a secondary window returns all its panels. Save a workspace layout to recall the window groups and positions.
+
+## The viewer window in browser mode
 
 - Click **Spaces** in the ComfyUI action bar to show or hide the workspace.
 - Spaces opens docked on the right. Click the dock button in the tab bar or press <kbd>Shift</kbd>+<kbd>D</kbd> to cycle through right, left and bottom. Drag the edge beside the canvas to resize.

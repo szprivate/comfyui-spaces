@@ -16,13 +16,15 @@ ComfyUI Spaces is an AI production studio inside ComfyUI. It combines a 3D appli
 Stop ComfyUI. With Git and Git LFS installed, open a terminal in `ComfyUI/custom_nodes`.
 
 ```sh
-git clone https://github.com/szprivate/comfyui-spaces.git
+git clone --branch standalone https://github.com/szprivate/comfyui-spaces.git
 cd comfyui-spaces
 ```
 
 Run `.\install.bat` on Windows or `./install.sh` on Linux and macOS. Press Enter to skip either the API key or MCP tools menu. See [installation options](docs/install.md) for a custom Python environment or an install without the local Agent.
 
-Restart ComfyUI, reload the browser and click **Spaces**. Start by [comparing two images](docs/first-run.md). You won’t need a model or API key.
+**Spaces Desktop preview** requires Node.js 22.12 or newer and npm. Run `start_spaces.bat` on Windows or `./start_spaces.sh` on Linux and macOS. Spaces starts ComfyUI or connects to an existing server. Use **ComfyUI Graph** on the left rail and **••• → Move to new window** on Spaces panels. See [desktop setup](docs/install.md#spaces-desktop).
+
+**Browser mode** remains available. Restart ComfyUI, reload the browser and click **Spaces**. Start by [comparing two images](docs/first-run.md). You won’t need a model or API key.
 
 ## Choose a task
 

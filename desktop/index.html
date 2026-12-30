@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'">
+<title>ComfyUI Spaces</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#ebedef;background:#151619;font:14px/1.5 system-ui;min-height:100vh;display:grid;align-items:center}
+main{width:min(510px,90%);margin:36px auto}header{display:flex;align-items:center;gap:14px;margin-bottom:26px}
+h1{font-size:28px;letter-spacing:-1px;font-weight:400;margin:0}img{width:53px}
+#state{display:flex;align-items:center;gap:10px;overflow-wrap:anywhere;color:#cdd3db}
+#state:before{content:'';flex:none;width:9px;height:9px;background:#ffc26b;border-radius:50%}
+#state.error:before{background:#ff8383}details{margin-top:24px;padding-top:16px;border-top:1px solid #363940}
+summary,button{cursor:pointer}summary{font-weight:600}label{display:block;color:#bbc1cc;margin-top:12px}
+input:not([type=checkbox]){width:100%;padding:9px;background:#0e1013;border:1px solid #3b414a;border-radius:6px;color:white;margin-top:4px}
+input{accent-color:#6fbfff}button{background:#30333a;color:white;border:0;border-radius:6px;padding:10px 16px;font-weight:600}
+button[type=submit]{background:#86c5ff;color:#101a25}footer{margin-top:24px;display:flex;gap:10px}
+</style></head>
+<body><main><header><img src="../docs/logos/spaces-white.svg" alt=""><h1>ComfyUI <b>Spaces</b></h1></header>
+<div id="state" role="status">Starting Spaces…</div>
+<details><summary>Engine settings</summary><form>
+<label>ComfyUI server address<input name="address" type="url" required></label>
+<label><input name="autoStart" type="checkbox"> Start ComfyUI locally if offline</label>
+<label><input name="reuse" type="checkbox"> Connect to an existing server</label>
+<label><input name="stopOnExit" type="checkbox"> Stop ComfyUI on exit if Spaces launched it</label>
+<label><input name="agent" type="checkbox"> Start local Agent (Windows and macOS)</label>
+<label>ComfyUI folder<input name="root" placeholder="Detect from custom_nodes"></label>
+<label>ComfyUI Python executable<input name="python" placeholder="Detect environment or portable Python"></label>
+<label>Extra arguments as JSON<input name="args" placeholder='["--lowvram"]'></label>
+<footer><button type="submit">Save and connect</button><button type="button">Open engine log</button></footer>
+</form></details></main><script src="launcher.js"></script></body></html>
