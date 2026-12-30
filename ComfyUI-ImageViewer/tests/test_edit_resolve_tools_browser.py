@@ -743,6 +743,7 @@ class EditResolveToolsBrowserTests(Base):
         self.assertEqual(pg.evaluate(where), ["ws-display", True, ["src-mode"]])
         self.assertTrue(pg.evaluate("""() => { const p = __panel;
             return p.paramsPanel.querySelector(".insp-body")?.offsetHeight > 0 &&
+                p.container.querySelector(".view-titlebar #frame-mask-btn")?.offsetWidth > 0 &&
                 !p.container.querySelector(".params-header").offsetHeight &&
                 !p.dockPanelEntries().some(e => e.id === 'editInspector') &&
                 [...p.container.querySelectorAll('.ws-compare,#rotate-btn,#overlays-btn,.imageviewer-toolbar')]

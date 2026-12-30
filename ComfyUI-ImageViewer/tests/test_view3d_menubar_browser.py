@@ -115,11 +115,15 @@ class MenuBarPaneTests(unittest.TestCase):
         bar.locator("#frame-mask-more-btn").click()
         pg.wait_for_selector("#frame-mask-menu:visible")
         pg.keyboard.press("Escape")
-        pg.evaluate("() => { __panel.style.width='1400px'; __panel.viewerSpaceOpen(); }")
-        pg.wait_for_selector(".ws-display #overlays-btn:visible")
+        pg.evaluate("() => __panel.viewerSpaceOpen()")
+        for width in [520, 1400]:
+            pg.evaluate("width => __panel.style.width = width + 'px'", width)
+            self.assertEqual(bar.locator("button:visible").evaluate_all("bs => bs.map(b => b.id)"),
+                             ["overlays-btn", "overlays-more-btn", "frame-mask-btn", "frame-mask-more-btn"])
+        self.assertTrue(pg.locator(".ws-display .ws-compare:visible").count())
         self.assertNotEqual(scene_color, pg.evaluate(tint))
         self.assertFalse(pg.evaluate("__panel._modelMode"))
-        self.assertEqual(pg.locator(".ws-display #frame-mask-btn:visible").get_attribute("aria-pressed"), "true")
+        self.assertEqual(bar.locator("#frame-mask-btn:visible").get_attribute("aria-pressed"), "true")
         self.assertEqual(self.errors, [])
 
     def test_the_menu_bar_and_the_tool_column(self):

@@ -70,16 +70,18 @@ export const WorkspaceMixin = {
         const display = el(this.dockViewEl, "div", "ws-display");
         this.dockViewBody.before(display);
         display.append(q("#fit-btn"), q("#zoom-sel"), this.exposureControl);
-        const modes = this._workspaceModes = el(display, "div", "ws-modes");
+        // The view header stays visible even when a space replaces the display bar.
+        const header = this.dockViewEl.querySelector(".view-titlebar");
+        const modes = el(header, "div", "ws-modes");
+        header.querySelector(".pt-add").before(modes);
         modes.onpointerdown = e => e.stopPropagation(); // Header buttons must not drag the dock.
         for (const [tool,b] of Object.entries(this._toolBtns || {})) {
             if (paths[tool]) drawIcon(b,tool);
         }
-        button(modes,"compare","Cycle compare modes",() => this.cycleCompareMode());
+        button(display,"compare","Cycle compare modes",() => this.cycleCompareMode());
         for (const id of ["overlays-btn","overlays-more-btn","frame-mask-btn","frame-mask-more-btn"]) {
             modes.append(q("#" + id));
         }
-        this.workspacePlaceModes(c.dataset.space);
         const info = el(this.dockViewEl, "div", "ws-info");
         info.append(this.shapeOverlay, this.pathBar);
         this.pathBar.tabIndex = 0;
@@ -99,18 +101,6 @@ export const WorkspaceMixin = {
         this.workspaceRails();
         this.applyWorkspaceOptions();
         this.barGroupsSync();
-    },
-
-    // 3D and Comp have their own display bars. Keep one set of switches and menus.
-    workspacePlaceModes(kind) {
-        const modes = this._workspaceModes;
-        if (!modes) return;
-        const header = this.dockViewEl.querySelector(".view-titlebar");
-        if (header && (kind === "3d" || kind === "comp")) {
-            header.querySelector(".pt-add").before(modes);
-        } else {
-            this.dockViewEl.querySelector(".ws-display").append(modes);
-        }
     },
 
     workspaceNavigation() {
