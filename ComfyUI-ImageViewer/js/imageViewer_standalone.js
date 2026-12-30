@@ -1,6 +1,7 @@
 // The native ComfyUI Vue tree stays mounted in its original document. The dock
 // supplies its rectangle, preserving LiteGraph's input handlers and workflow.
 export function desktopMode() {
+    if (window.spacesDesktopHost === true) return true;
     const query = new URLSearchParams(location.search);
     return query.has("image_viewer_only") && query.get("spaces_desktop") === "1";
 }

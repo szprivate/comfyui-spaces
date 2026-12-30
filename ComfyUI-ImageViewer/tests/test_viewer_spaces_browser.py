@@ -119,12 +119,25 @@ class ViewerSpacesTests(unittest.TestCase):
         pg.evaluate("__panel.movePanel('params',null)")
         self.assertEqual(self.errors, [])
 
-    def page(self, desktop=False):
+    def test_desktop_host_without_query_flags(self):
+        pg = self.page(desktop_host=True)
+        self.assertTrue(pg.locator("#comfyui-image-viewer-panel .ws-comfyGraph").is_visible())
+        self.assertTrue(pg.evaluate("!!__panel.engineBadge && !!__panel.comfyGraphPanel"))
+        self.assertEqual(self.errors, [])
+
+    def test_browser_has_no_desktop_controls(self):
+        pg = self.page()
+        self.assertEqual(pg.locator(".ws-comfyGraph").count(), 0)
+        self.assertFalse(pg.evaluate("!!__panel.engineBadge"))
+
+    def page(self, desktop=False, desktop_host=False):
         pg = self.browser.new_page(viewport={"width": 1500, "height": 950})
         self.addCleanup(pg.close)
         self.errors = []
         # The harness serves no three.js: a 3D tab's viewport cannot load here, which is not what is tested.
         pg.on("pageerror", lambda e: None if "/imageviewer/lib/three/" in str(e) else self.errors.append(str(e)))
+        if desktop_host:
+            pg.add_init_script("window.spacesDesktopHost = true")
         pg.goto(f"http://127.0.0.1:{self.port}/tabs.html" + ("?image_viewer_only=1&spaces_desktop=1" if desktop else ""))
         pg.wait_for_function("window.__ready===true", timeout=20000)
         pg.evaluate("() => localStorage.clear()")

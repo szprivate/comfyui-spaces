@@ -1883,6 +1883,7 @@ export function mountStandaloneViewer(target = document.body) {
 }
 
 function _isViewerOnlyMode() {
+    if (desktopMode()) return true;
     try {
         const sp = new URLSearchParams(window.location.search || "");
         return sp.has("image_viewer_only") || sp.has("bepic_viewer_only");   // the old name, from a bookmark

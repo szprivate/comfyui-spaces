@@ -59,6 +59,32 @@ async function startAgent(address) {
         throw Error(message.error || 'HTTP ' + result.status);
     }
 }
+// A healthy server can be running the regular Spaces extension. Check the
+// rendered control too, including after reloads and frontend redirects.
+const graphSelector = `document.querySelector('comfyui-image-viewer-panel')?.shadowRoot?.querySelector('.ws-comfyGraph')`;
+async function checkGraph(win, address, toggle = false) {
+    if (win.isDestroyed()) return;
+    const available = await win.webContents.executeJavaScript(toggle
+        ? `(() => { const b = ${graphSelector}; b?.click(); return !!b; })()`
+        : `new Promise(resolve => {
+            const until = Date.now() + 60000;
+            function check() {
+                if (${graphSelector}) return resolve(true);
+                const root = document.querySelector('comfyui-image-viewer-panel')?.shadowRoot;
+                if (root?.querySelector('.ws-rail .ws-history') || Date.now() >= until) return resolve(false);
+                setTimeout(check, 250);
+            }
+            check();
+        })`).catch(() => null);
+    if (available !== false || win.isDestroyed() || win !== workspace) return;
+    const {response} = await dialog.showMessageBox(win, {
+        type:'warning', message:'ComfyUI Graph is missing from this workspace',
+        detail:address + ' did not load the desktop Graph control. Check that the server uses the standalone branch of comfyui-spaces in its active custom_nodes folder. Restart ComfyUI after updating. If another server is running, check Engine settings.',
+        buttons:['Keep workspace open','Engine settings…','Reload without cache'], defaultId:0, cancelId:0
+    });
+    if (response === 1) showLauncher(true);
+    if (response === 2 && !win.isDestroyed()) win.webContents.reloadIgnoringCache();
+}
 async function launch(input) {
     task?.abort();
     task = new AbortController();
@@ -86,7 +112,13 @@ async function launch(input) {
         const visible = bounds?.width >= 400 && bounds.height >= 300 && screen.getAllDisplays().some(({workArea:r}) =>
             bounds.x >= r.x && bounds.x < r.x+r.width && bounds.y >= r.y && bounds.y < r.y+r.height);
         next = new BrowserWindow({width:1440,height:920,...(visible ? bounds : {}),show:false,
-            backgroundColor:'#151619',webPreferences:secure});
+            backgroundColor:'#151619',webPreferences:{...secure,preload:path.join(__dirname,'workspace-preload.cjs')}});
+        // Revalidate extension modules when switching branches at the same URL.
+        next.webContents.session.webRequest.onBeforeSendHeaders({urls:['*://*/extensions/*','*://*/*/extensions/*']},
+            (details, done) => {
+                if (details.resourceType === 'script') details.requestHeaders['Cache-Control'] = 'no-cache';
+                done({requestHeaders:details.requestHeaders});
+            });
         guard(next,new URL(c.address).origin);
         next.webContents.session.setPermissionRequestHandler((_wc,permission,done) => done(permission === 'fullscreen'));
         await next.loadURL(c.address + '/?image_viewer_only=1&spaces_desktop=1');
@@ -96,7 +128,9 @@ async function launch(input) {
         const current = next;
         current.on('close', () => { if (workspace === current) { bounds=current.getNormalBounds(); save(); } });
         current.on('closed', () => { if (workspace === current) { workspace=null; if (!launcher) app.quit(); } });
+        current.webContents.on('did-finish-load', () => checkGraph(current,c.address));
         current.show();
+        checkGraph(current,c.address);
         previous?.close();
         launcher.close();
     } catch (e) {
@@ -117,6 +151,11 @@ app.whenReady().then(() => {
     } catch { settings = config(); edit = true; }
     Menu.setApplicationMenu(Menu.buildFromTemplate([
         {label:'Spaces',submenu:[
+            {label:'Toggle ComfyUI Graph',accelerator:'CmdOrCtrl+Shift+G',click:() => {
+                if (!workspace) return;
+                workspace.focus();
+                checkGraph(workspace,settings.address,true);
+            }},
             {label:'Engine settings…',accelerator:'CmdOrCtrl+,',click:()=>showLauncher(true)},
             {label:'Connect / start engine',click:()=>launcher ? launch(settings) : showLauncher()},
             {label:'Open engine log',click:log}, {type:'separator'}, {role:'quit'}]},
