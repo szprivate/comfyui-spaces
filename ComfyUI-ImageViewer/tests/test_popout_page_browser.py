@@ -105,7 +105,8 @@ class PopoutPageBrowserTests(unittest.TestCase):
     def test_the_viewer_moves_into_its_own_page_not_about_blank(self):
         pg, win = self.undock(None)
         self.assertTrue(win.url.endswith("/imageViewer_popout.html"), win.url)
-        self.assertEqual(win.title(), "ComfyUI Image Viewer")
+        self.assertEqual(win.title(), "ComfyUI Spaces")
+        self.assertTrue(win.locator('link[rel="icon"]').last.get_attribute("href").startswith("data:image/svg+xml"))
         self.assertTrue(win.evaluate("() => !!document.querySelector('.panel-container')"))
         # The viewer's relative URLs resolve against the ComfyUI page, as they did in about:blank.
         base_main = pg.evaluate("() => document.baseURI")

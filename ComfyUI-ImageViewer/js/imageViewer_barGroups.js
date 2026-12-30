@@ -15,11 +15,7 @@ const ICONS = {
     paint: spaceIconSvg("paint"),
     timeline: spaceIconSvg("edit"),
     farm: spaceIconSvg("farm"),
-    // Matchmove lives in the 3D space: a crosshair (Lucide's crosshair shape), in the 3D colour.
-    matchmove: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" '
-        + 'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-        + '<circle cx="12" cy="12" r="10"/><line x1="22" x2="18" y1="12" y2="12"/><line x1="6" x2="2" y1="12" y2="12"/>'
-        + '<line x1="12" x2="12" y1="6" y2="2"/><line x1="12" x2="12" y1="22" y2="18"/></svg>',
+    matchmove: spaceIconSvg("matchmove"),
 };
 // The space each icon stands for, for its accent colour (SPACE_COLORS).
 const ICON_SPACE = { viewer: "viewer", box: "3d", motion: "motion", comp: "comp", paint: "paint", timeline: "edit", farm: "farm", matchmove: "3d" };
@@ -223,7 +219,7 @@ export const BarGroupsMixin = {
         trigger.setAttribute("aria-label", "Spaces");
         trigger.setAttribute("aria-haspopup", "menu");
         trigger.setAttribute("aria-expanded", "false");
-        trigger.innerHTML = '<span class="space-current"></span><span class="space-label">Spaces</span><span aria-hidden="true">▾</span>';
+        trigger.innerHTML = '<span class="space-current">' + spaceIconSvg('spaces') + '</span><span class="space-label">Spaces</span><span aria-hidden="true">▾</span>';
         this.tabBar.prepend(trigger);
 
         const menu = this._spacePicker = doc.createElement("div");
@@ -247,7 +243,7 @@ export const BarGroupsMixin = {
             b.innerHTML = ICONS[group.icon];
             b.append(title);
             b.dataset.space = kind;
-            b.style.setProperty("--space-color", spaceColor(ICON_SPACE[group.icon]));
+            b.style.setProperty("--space-color", spaceColor(kind));
             b.addEventListener("click", () => {
                 menu.hidePopover();
                 this.newSpaceTab(kind);
@@ -490,7 +486,6 @@ export const BarGroupsMixin = {
             if (kind === active && trigger.dataset.space !== kind) {
                 trigger.dataset.space = kind;
                 trigger.style.setProperty("--space-color", spaceColor(ICON_SPACE[group.icon]));
-                trigger.firstElementChild.innerHTML = ICONS[group.icon];
             }
         }
         this._syncSpaceMenus();

@@ -389,6 +389,18 @@ class ViewerSpacesTests(unittest.TestCase):
         picker = pg.locator(".space-picker:visible")
         self.assertEqual(picker.locator("button").all_text_contents(),
                          ["Viewer", "3D", "Matchmove", "Motion", "Comp", "Paint", "Edit", "Farm"])
+        colors = picker.locator(".bar-group svg").evaluate_all("""icons =>
+            icons.map(svg => svg.querySelector('path').getAttribute('fill'))""")
+        self.assertEqual(len(set(colors)), 8)
+        self.assertCountEqual(colors, trigger.locator("svg path").evaluate_all("ps => ps.map(p => p.getAttribute('fill'))"))
+        self.assertTrue(pg.evaluate("""() => {
+            const icon = document.createElement('i');
+            icon.className = __ext.actionBarButtons[0].icon;
+            document.body.append(icon);
+            const rendered = getComputedStyle(icon).backgroundImage.includes('data:image/svg+xml');
+            icon.remove();
+            return rendered;
+        }"""))
         self.assertGreaterEqual(picker.bounding_box()["y"], trigger.bounding_box()["y"] + trigger.bounding_box()["height"])
         pg.keyboard.press("End")
         self.assertTrue(picker.locator("#bar-group-farm").evaluate("b => b.matches(':focus')"))

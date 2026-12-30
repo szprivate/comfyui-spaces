@@ -10,7 +10,7 @@ import { POPOUT_NAME, _popoutFeatures } from "./imageViewer_mixinReconnect.js";
 import { setNoticeWindow } from "./imageViewer_notice.js";
 import { notice } from "./imageViewer_exportUI.js";
 import { PREF, setPref, OVERLAYS } from "./imageViewer_settings.js";
-import { spaceColor } from "./imageViewer_spaceIcons.js";
+import { spaceColor, brandSpacesWindow } from "./imageViewer_spaceIcons.js";
 
 export const UIMixin = {
 
@@ -447,7 +447,7 @@ export const UIMixin = {
             if (!(await this._freshPopoutDocument(win))) return false;
             this.popoutWindow = win;
 
-            this.popoutWindow.document.title = "ComfyUI Image Viewer";
+            brandSpacesWindow(this.popoutWindow.document);
             this.shadowRoot.querySelectorAll('style').forEach(s => this.popoutWindow.document.head.appendChild(s.cloneNode(true)));
             this.popoutWindow.document.body.appendChild(this.container);
             setNoticeWindow(this.popoutWindow);

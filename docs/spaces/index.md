@@ -17,15 +17,15 @@ Start with [two images from your computer](../first-run.md), or jump straight to
 
 | Space | First exercise | What to keep |
 | --- | --- | --- |
-| [Viewer](pages/viewer.md) | Compare two frames with a wipe | Original images |
-| [Paint](pages/paint.md) | Retouch a distraction on a copy | Layered picture |
-| [Edit](pages/edit.md) | Trim two clips on V1 | OTIO cut and source media |
-| [Motion](pages/motion.md) | Animate a title | Motion scene |
-| [3D](pages/3d.md) | Frame a model and render a still | USD scene |
-| [Matchmove](pages/matchmove.md) | Solve a shot and test the camera | Plate, solve and 3D scene |
-| [Comp](pages/comp.md) | Preview a filter on a source | Comp file and sources |
+| <img src="../logos/viewer.svg" width="24" alt=""> [Viewer](pages/viewer.md) | Compare two frames with a wipe | Original images |
+| <img src="../logos/paint.svg" width="24" alt=""> [Paint](pages/paint.md) | Retouch a distraction on a copy | Layered picture |
+| <img src="../logos/edit.svg" width="24" alt=""> [Edit](pages/edit.md) | Trim two clips on V1 | OTIO cut and source media |
+| <img src="../logos/motion.svg" width="24" alt=""> [Motion](pages/motion.md) | Animate a title | Motion scene |
+| <img src="../logos/3d.svg" width="24" alt=""> [3D](pages/3d.md) | Frame a model and render a still | USD scene |
+| <img src="../logos/matchmove.svg" width="24" alt=""> [Matchmove](pages/matchmove.md) | Solve a shot and test the camera | Plate, solve and 3D scene |
+| <img src="../logos/comp.svg" width="24" alt=""> [Comp](pages/comp.md) | Preview a filter on a source | Comp file and sources |
 | [Worlds](pages/worlds/USAGE.md) | Walk a scene and pin a note | Saved world and notes |
-| [Farm](../agent/setup/farm.md) | Check a render destination and cost limits | Job and output files |
+| <img src="../logos/farm.svg" width="24" alt=""> [Farm](../agent/setup/farm.md) | Check a render destination and cost limits | Job and output files |
 
 ## Move work between spaces
 

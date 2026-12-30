@@ -3,6 +3,7 @@
 // overall codebase stays manageable while sharing one prototype chain.
 // First: moves what was saved under the old "bEpic" names before anything reads it.
 import { renameLegacyNodes, migrateSettings } from "./imageViewer_legacy.js";
+import { spacesLogoUrl, brandSpacesWindow } from "./imageViewer_spaceIcons.js";
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 
@@ -159,6 +160,10 @@ function _ensureActionBarActiveStyle() {
     const style = document.createElement("style");
     style.id = styleId;
     style.textContent = `
+        .comfyui-spaces-logo {
+            display: inline-block; width: 1.25em; height: 1.25em;
+            background: url("${spacesLogoUrl}") center / contain no-repeat;
+        }
         [title="Toggle ComfyUI Spaces"].comfyui-image-viewer-actionbar-active,
         button[title="Toggle ComfyUI Spaces"].comfyui-image-viewer-actionbar-active {
             color: #f60 !important;
@@ -1970,7 +1975,7 @@ const IMAGE_VIEWER_EXTENSION = {
     ],
     actionBarButtons: [
         {
-            icon:    "pi pi-eye",
+            icon:    "comfyui-spaces-logo",
             label:   "Spaces",
             tooltip: "Toggle ComfyUI Spaces",
             onClick: () => {
@@ -2014,6 +2019,7 @@ const IMAGE_VIEWER_EXTENSION = {
         });
 
         if (_isViewerOnlyMode()) {
+            brandSpacesWindow(document);
             _applyViewerOnlyMode(globalViewerPanel);
             _setViewerPanelToggle(true, { syncDisplay: false });
             _updateActionBarButtonState();
