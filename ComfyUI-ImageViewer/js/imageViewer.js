@@ -162,7 +162,9 @@ function _ensureActionBarActiveStyle() {
     style.textContent = `
         .comfyui-spaces-logo {
             display: inline-block; width: 1.25em; height: 1.25em;
-            background: url("${spacesLogoUrl}") center / contain no-repeat;
+            background-color: currentColor;
+            -webkit-mask: url("${spacesLogoUrl}") center / contain no-repeat;
+            mask: url("${spacesLogoUrl}") center / contain no-repeat;
         }
         [title="Toggle ComfyUI Spaces"].comfyui-image-viewer-actionbar-active,
         button[title="Toggle ComfyUI Spaces"].comfyui-image-viewer-actionbar-active {

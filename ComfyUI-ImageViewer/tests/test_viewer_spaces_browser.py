@@ -392,12 +392,12 @@ class ViewerSpacesTests(unittest.TestCase):
         colors = picker.locator(".bar-group svg").evaluate_all("""icons =>
             icons.map(svg => svg.querySelector('path').getAttribute('fill'))""")
         self.assertEqual(len(set(colors)), 8)
-        self.assertCountEqual(colors, trigger.locator("svg path").evaluate_all("ps => ps.map(p => p.getAttribute('fill'))"))
+        self.assertEqual(["currentColor"] * 4, trigger.locator("svg path").evaluate_all("ps => ps.map(p => p.getAttribute('fill'))"))
         self.assertTrue(pg.evaluate("""() => {
             const icon = document.createElement('i');
             icon.className = __ext.actionBarButtons[0].icon;
             document.body.append(icon);
-            const rendered = getComputedStyle(icon).backgroundImage.includes('data:image/svg+xml');
+            const rendered = getComputedStyle(icon).maskImage.includes('data:image/svg+xml');
             icon.remove();
             return rendered;
         }"""))

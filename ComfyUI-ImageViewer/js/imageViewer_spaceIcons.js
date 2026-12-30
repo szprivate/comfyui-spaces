@@ -1,4 +1,4 @@
-// D2 aperture family. Regenerate the standalone SVGs with node checks/space_logos.mjs --write.
+// Spaces aperture family. Regenerate the standalone SVGs with node checks/space_logos.mjs --write.
 export const SPACE_COLORS = {
     "viewer": "#5b9bf0",
     "3d": "#79b84e",
@@ -22,19 +22,17 @@ const glyphs = {
 };
 
 const blade = "M1 50C1 28 16 9 36 3 C49 -1 61 10 70 27 C51 12 16 22 1 50Z";
-// The second facet follows the blade's outer edge and half of its inner Bézier.
-const facet = "M1 50C1 28 16 9 36 3 Q25 11 34 22.375 C21 26.5 8.5 36 1 50Z";
-const pairs = [["viewer","farm"], ["paint","motion"], ["matchmove","edit"], ["comp","3d"]];
+// The master has a round outer edge and a smaller opening than the Space badges.
+const masterBlade = "M1 48A49 49 0 0 1 48 1C60 7 68 18 70 29C55 16 19 21 1 48Z";
 
 export function spaceColor(kind) {
     return SPACE_COLORS[kind] || "";
 }
 
 function aperture(color) {
-    return pairs.map(([a, b], i) => {
-        const second = color ? "" : `<path fill="${spaceColor(b)}" d="${facet}"/>`;
-        return `<g transform="rotate(${i * 90} 50 50)"><path fill="${color || spaceColor(a)}" d="${blade}"/>${second}</g>`;
-    }).join("");
+    return [0, 90, 180, 270].map(angle =>
+        `<g transform="rotate(${angle} 50 50)"><path fill="${color || "currentColor"}" d="${color ? blade : masterBlade}"/></g>`
+    ).join("");
 }
 
 export function spaceIconSvg(kind, size = 24) {
@@ -42,11 +40,21 @@ export function spaceIconSvg(kind, size = 24) {
     if (!master && !Object.hasOwn(glyphs, kind)) return "";
     const color = spaceColor(kind);
     const glyph = master ? "" : `<g stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none">${glyphs[kind]}</g>`;
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true">`
-        + aperture(color) + (glyph ? `<g color="${color}">${glyph}</g>` : "") + "</svg>";
+    return svg(size, aperture(color) + (glyph ? `<g color="${color}">${glyph}</g>` : ""));
 }
 
-export const spacesLogoUrl = "data:image/svg+xml," + encodeURIComponent(spaceIconSvg("spaces", 64));
+function svg(size, body) {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true">${body}</svg>`;
+}
+
+// Standalone files and favicons have no parent from which to inherit ink.
+export function standaloneLogo(size, white = false) {
+    const ink = white ? "#faf9f7" : "#191a1c";
+    const adaptive = white ? "" : "@media(prefers-color-scheme:dark){:root{color:#faf9f7}}";
+    return svg(size, `<style>:root{color:${ink}}${adaptive}</style>` + aperture());
+}
+
+export const spacesLogoUrl = "data:image/svg+xml," + encodeURIComponent(standaloneLogo(64));
 
 export function brandSpacesWindow(doc) {
     doc.title = "ComfyUI Spaces";

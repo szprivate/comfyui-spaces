@@ -1,4 +1,7 @@
-<img src="docs/logos/spaces.svg" width="92" alt="ComfyUI Spaces">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logos/spaces-white.svg">
+  <img src="docs/logos/spaces.svg" width="92" alt="ComfyUI Spaces">
+</picture>
 
 # ComfyUI Spaces
 

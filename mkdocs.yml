@@ -3,7 +3,7 @@ site_description: An AI production studio inside ComfyUI
 use_directory_urls: false
 theme:
   name: material
-  logo: logos/spaces.svg
+  logo: logos/spaces-white.svg
   favicon: logos/spaces.svg
   font: false
   palette:
