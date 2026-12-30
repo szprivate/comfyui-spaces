@@ -322,6 +322,50 @@ class ViewerRestoreTests(unittest.TestCase):
         self.assertEqual(pg.evaluate("Object.keys(__panel.allTabs)"),[])
         self.assertEqual(self.errors, [])
 
+    def test_desktop_ayon_workflow_round_trip(self):
+        pg = self.new_page()
+        pg.add_init_script("""window.spacesDesktopHost = true;
+            window.reads = [];
+            window.__fetchApi = async (path,opts) => {
+                if (!path.includes('viewer_state')) return {ok:false,status:404};
+                if (opts?.method === 'POST') return new Response('{}');
+                const key = new URL(path,location.href).searchParams.get('context');
+                reads.push(key);
+                const shot = key?.split('|')[1].split('/').pop() || 'shared';
+                const headers = {'X-Spaces-Profile':'profile', 'X-Spaces-State-File':shot+'.json'};
+                return new Response(JSON.stringify({version:1,context:key ? {key} : null,
+                    history:{all:[[{filename:shot+'.png',type:'output'}]]}}),{headers});
+            };""")
+        pg.goto(f"http://127.0.0.1:{self.port}/restore.html?delay=200")
+        pg.wait_for_function("!!window.__panel")
+        pg.evaluate("window.__ext.afterConfigureGraph()")
+        pg.wait_for_timeout(400)
+        for shot in ("rel_0050", "rel_0060", "rel_0050"):
+            pg.evaluate("""async shot => {
+                const {app} = await import('/scripts/app.js');
+                app.graph._nodes = [{type:'AYON Context', widgets_values:[JSON.stringify({
+                    instances:[{projectName:'Reel',folderPath:'/03_sequences/rel/'+shot,task:'ai',active:true}]
+                })]}];
+                window.__ext.afterConfigureGraph();
+            }""", shot)
+            pg.wait_for_function("""shot => __panel._viewerStateRestored && !__panel._stateCtxBusy &&
+                __panel.history.all?.[0]?.[0]?.filename === shot+'.png'""", arg=shot, timeout=6000)
+            self.assertIn(shot + ".json", pg.locator("#context-button").get_attribute("title"))
+            pg.evaluate("document.body.appendChild(__panel); void 0")
+            self.assertTrue(pg.evaluate("!!__panel._stateCtxTimer"))
+        pg.evaluate("""async () => {
+            const {app} = await import('/scripts/app.js');
+            __panel._stateContextDirtyTabs = () => ['Unfinished edit'];
+            app.graph._nodes = [];
+            await __panel._stateContextSwitch(null);
+        }""")
+        title = pg.locator("#context-button").get_attribute("title")
+        self.assertIn("Save or close unsaved tabs", title)
+        self.assertIn("rel_0050.json", title)
+        self.assertEqual(pg.evaluate("reads"), ["ayon:Reel|/03_sequences/rel/" + shot + "|ai"
+                                               for shot in ("rel_0050", "rel_0060", "rel_0050")])
+        self.assertEqual(self.errors, [])
+
     def test_ayon_editor_keeps_manual_settings(self):
         pg = self.new_page()
         self.open_viewer(pg)

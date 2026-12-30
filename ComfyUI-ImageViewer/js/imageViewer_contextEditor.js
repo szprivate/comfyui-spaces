@@ -14,8 +14,15 @@ export function installContextEditor(panel, app) {
     panel.refreshContext = () => {
         const ctx = viewerContext(app.graph);
         const label = ctx ? [ctx.parts.base, ctx.label].filter(Boolean).join(" / ") : "Set context";
-        button.textContent = label + " ▾";
-        button.title = (ctx ? ctx.source + " · " : "") + label;
+        const pending = panel._stateCtxBusy || ctx?.key !== panel._stateContext?.key;
+        const held = pending && panel._stateCtxHeld === (ctx?.key || "");
+        const status = held ? "Save or close unsaved tabs to switch History"
+            : pending ? "Switching History" : panel._stateFileError;
+        button.textContent = (held || panel._stateFileError ? "⚠ " : pending ? "… " : "") + label + " ▾";
+        button.title = [(ctx ? ctx.source + " · " : "") + label, status,
+            "History · " + (panel._stateContext?.label || "Shared"),
+            panel._restoredFrom === "local" ? "Restored from browser storage" : "",
+            panel._stateFileName].filter(Boolean).join("\n");
         if (!form.hidden && (editing !== app.graph || origin !== ctx?.key)) close();
     };
     panel.refreshContext();

@@ -94,13 +94,17 @@ export const StateFileMixin = {
         const read = (async () => {
             try {
                 const res = await api.fetchApi(STATE_FILE_ROUTE + contextQuery(ctx), { cache: "no-store" });
+                const file = res?.headers?.get?.("X-Spaces-State-File");
                 const profile = res?.headers?.get?.("X-Spaces-Profile");
-                if (res && res.status === 204) return { ok: true, state: null, profile };
+                if (res && res.status === 204) return { ok: true, state: null, profile, file };
                 // An older viewer_api without the route: nothing to read, nothing to keep from.
                 if (res && res.status === 404) return { ok: true, state: null, missing: true };
                 if (!res || !res.ok) return { ok: false, why: `HTTP ${res ? res.status : "?"}` };
                 const state = await res.json();
-                return { ok: true, profile, state: state && typeof state === "object" ? state : null };
+                if (state && Object.hasOwn(state, "context") && state.context?.key !== ctx?.key) {
+                    return { ok: false, profile, file, why: "wrong viewer context" };
+                }
+                return { ok: true, profile, file, state: state && typeof state === "object" ? state : null };
             } catch (e) {
                 return { ok: false, why: String(e && e.message || e) };
             }
@@ -111,6 +115,8 @@ export const StateFileMixin = {
 
     /** Called once by init with what _stateFileRead answered. */
     _stateFileReady(result) {
+        this._stateFileName = result?.file;
+        this._stateFileError = result?.why;
         if (result?.profile) this._stateProfile = result.profile;
         this._stateFileWritable = !!(result && result.ok && !result.missing);
         if (result && !result.ok) {
@@ -197,7 +203,7 @@ export const StateFileMixin = {
         if (this._stateCtxTimer) { clearInterval(this._stateCtxTimer); this._stateCtxTimer = null; }
     },
 
-    _stateContextTick() {
+    _stateContextTick(configured = false) {
         this.refreshContext?.();
         if (this._stateCtxBusy || !this._viewerStateRestored) return;
         const next = this._stateContextNow();
@@ -205,7 +211,7 @@ export const StateFileMixin = {
         const seen = this._stateCtxSeen || (this._stateCtxSeen = { key: "", n: 0 });
         if (seen.key === key) seen.n += 1; else { seen.key = key; seen.n = 1; }
         if (sameCtx(next, this._stateContext)) { this._stateCtxHeld = null; return; }
-        if (seen.n < STATE_CONTEXT_SETTLE) return;
+        if (seen.n < STATE_CONTEXT_SETTLE && !(configured && next)) return;
         this._stateContextSwitch(next);
     },
 
@@ -266,6 +272,7 @@ export const StateFileMixin = {
             const key = next ? next.key : "";
             if (this._stateCtxHeld !== key) {
                 this._stateCtxHeld = key;
+                this.refreshContext?.();
                 say("warn", "The viewer stays on its context",
                     `The workflow names ${next ? next.label : "no context"}, but ${dirty.join(", ")} has changes that are not saved. `
                     + "Save or close it and the viewer follows.");
@@ -292,13 +299,15 @@ export const StateFileMixin = {
             this._stateCtxHeld = null;
             const fresh = !this._restoredFrom;
             const what = next ? next.label : "the shared state (no context node)";
-            if (fresh && next && prevText && stateHasContent(JSON.parse(prevText))) this._stateContextOffer(prevText, prev, next);
+            if (!read?.ok) say("warn", "Could not read History", `${what} (${read?.why}). The file will not be overwritten.`);
+            else if (fresh && next && prevText && stateHasContent(JSON.parse(prevText))) this._stateContextOffer(prevText, prev, next);
             else say("info", "Viewer state", `History and tabs now follow ${what}.`);
         } catch (e) {
             console.warn("imageViewer: switching the viewer state's context", e);
             this._viewerStateRestored = true;
         } finally {
             this._stateCtxBusy = false;
+            this.refreshContext?.();
         }
     },
 

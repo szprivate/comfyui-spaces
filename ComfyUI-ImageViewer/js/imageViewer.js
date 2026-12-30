@@ -141,8 +141,6 @@ import { parseScene } from "./imageViewer_scene3d.js";
 import { viewerSettings, applyStartupPrefs, PrefsMixin, pref, setPref, PREF } from "./imageViewer_settings.js";
 
 let globalViewerPanel = null;
-let graphConfigured;
-const firstGraph = new Promise(resolve => { graphConfigured = resolve; });
 const watchedNodeIds  = new Set();
 
 // Tab keys the user opened by hand rather than ones mirroring a node in the
@@ -381,6 +379,7 @@ class ViewerPanel extends HTMLElement {
 
     connectedCallback() {
         if (this._wsRails) this.watchWorkspaceStatus();
+        if (this._viewerStateRestored) this._stateContextWatchStart();
         // Named so the viewer's keybindings can name it as their target element —
         // that is what keeps ComfyUI from dispatching them app-wide. See
         // imageViewer_keymap.js. Set here rather than in the constructor, which is
@@ -661,10 +660,8 @@ class ViewerPanel extends HTMLElement {
 
     //  Async init 
     async init() {
-        // The saved state in ComfyUI's user folder, read while the panel is built: the context's own
-        // when the workflow already names one (the viewer context), else the shared one.
         this._stateContext = this._stateContextNow();
-        const stateFileRead = this._stateFileRead();
+        const stateFileRead = desktopMode() ? null : this._stateFileRead();
         const [css, html, icons] = await Promise.all([cssPromise, htmlPromise, iconsPromise]);
 
         // Store the icon skin so dynamic swaps (play/pause, lock/unlock, etc.)
@@ -769,19 +766,18 @@ class ViewerPanel extends HTMLElement {
         this.currentHistoryKey   = null;
         this.currentHistoryIndex = null;
         this.historyCompare      = null;
-        // Electron starts alongside ComfyUI. Wait for the workflow before opening
-        // shared tabs (a restored dirty tab would otherwise block the shot switch).
-        if (this.panelWindows && !this._stateContext) {
-            await Promise.race([firstGraph, new Promise(resolve => setTimeout(resolve, 3000))]);
-        }
         let fileRead = await stateFileRead;
         if (this.panelWindows) {
-            let active = this._stateContextNow();
-            while (active?.key !== this._stateContext?.key) {
-                this._stateContext = active;
-                fileRead = await this._stateFileRead(active);
-                active = this._stateContextNow();
+            // ComfyUI can configure an empty graph before opening the AYON
+            // workflow. Give its context time to arrive before reading shared tabs.
+            const deadline = Date.now() + 3000;
+            while (!this._stateContextNow() && Date.now() < deadline) {
+                await new Promise(resolve => setTimeout(resolve, 100));
             }
+            do {
+                this._stateContext = this._stateContextNow();
+                fileRead = await this._stateFileRead();
+            } while (this._stateContextNow()?.key !== this._stateContext?.key);
         }
         this._stateFileReady(fileRead);
         try { this.restoreViewerState(fileRead && fileRead.ok ? fileRead.state : null); }
@@ -791,6 +787,7 @@ class ViewerPanel extends HTMLElement {
         if (this._restoredFrom === 'local') this.persistViewerState();
         // From here on the state follows the workflow's context node (imageViewer_stateFile.js).
         this._stateContextWatchStart();
+        this.refreshContext?.();
         this.startParamMonitor();
         this._initReconnect();
         this._editTlListenTakes();      // agentY's new versions of shots come in as takes (imageViewer_editTakes.js)
@@ -2042,7 +2039,12 @@ const IMAGE_VIEWER_EXTENSION = {
         },
     ],
 
-    afterConfigureGraph() { graphConfigured(); },
+    afterConfigureGraph() {
+        // A completed workflow load can switch directly. Keep the debounce
+        // for edits and transient empty graphs.
+        const panel = globalViewerPanel || document.querySelector("comfyui-image-viewer-panel");
+        if (panel?.panelWindows) panel._stateContextTick(true);
+    },
 
     // A workflow saved while the viewer was "bEpic" names its nodes by the old
     // ids: they load as the nodes they are now.

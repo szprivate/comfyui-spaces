@@ -45,9 +45,11 @@ export function stateContextFromNodes(nodes) {
     for (const n of live) {
         if (!String(n.type || "").toLowerCase().includes("ayon")) continue;
         for (const value of Object.values(n.widgets || {})) {
-            if (typeof value !== "string" || value.indexOf("{") < 0) continue;
-            let parsed = null;
-            try { parsed = JSON.parse(value); } catch (_) { continue; }
+            let parsed = value;
+            if (typeof value === "string") {
+                if (!value.includes("{")) continue;
+                try { parsed = JSON.parse(value); } catch (_) { continue; }
+            }
             const p = ayonContextParts(parsed);
             if (!p) continue;
             const segs = p.folder.split("/").filter(Boolean);
@@ -70,7 +72,11 @@ export function canvasStateNodes(graph) {
     return ((graph && graph._nodes) || []).map((n) => ({
         type: n.type || n.comfyClass || "",
         mode: n.mode,
-        widgets: Object.fromEntries((n.widgets || []).map((w) => [w.name, w.value])),
+        // LiteGraph keeps serialized widget values on placeholder nodes when
+        // the AYON extension is unavailable. Live widgets take precedence.
+        widgets: n.widgets?.length
+            ? Object.fromEntries(n.widgets.map((w, i) => [w.name || i, w.value]))
+            : n.widgets_values || {},
     }));
 }
 

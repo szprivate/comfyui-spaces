@@ -110,8 +110,14 @@ def check(text):
 def save(where, text, context=None):
     """Write the page's state (JSON text) atomically; the file before becomes the .prev.json.
     `context`: a context key (see names) for that context's own file. Returns the file's path."""
-    check(text)
+    data = check(text)
     file, prev = names(context)
+    if "context" in data:
+        saved = data["context"]
+        if saved is not None and not isinstance(saved, dict):
+            raise ValueError("invalid viewer context")
+        if (saved or {}).get("key") != (context or None):
+            raise ValueError("wrong viewer context")
     with _lock:
         os.makedirs(where, exist_ok=True)
         path = os.path.join(where, file)
