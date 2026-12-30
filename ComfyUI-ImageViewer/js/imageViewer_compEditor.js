@@ -1691,13 +1691,13 @@ export function createCompEditor(host, opts = {}) {
         drawRegion();
         if (o.onView) o.onView();
     }
-    /** The viewer's framing mask over the comp's format box (under the guides and the handles). */
+    /** Frame the viewed node in the same coordinates as layoutCanvas (under the guides and the handles). */
     function drawFrameMask() {
         if (st.room || !o.frameMask) return;
         const fm = o.frameMask();
         if (!maskOf(fm)) return;
-        const vf = viewFmt(), F = fmt();
-        const g = frameMaskSvg(doc, fm, 0, vf.height - F.height, F.width, F.height, st.zoom.s || 1);
+        const vf = viewFmt();
+        const g = frameMaskSvg(doc, fm, 0, 0, vf.width, vf.height, st.zoom.s || 1);
         if (g) over.append(g);
     }
     /** The render region's box on the picture: its edges and corners resize it, the mark in its middle moves it. */

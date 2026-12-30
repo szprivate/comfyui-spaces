@@ -11,7 +11,7 @@
 //    viewport, placed from updateImageFrame's rectangle and the zoom / pan);
 //  - the 3D space: inside the camera gate while looking through a camera,
 //    else over the whole view (Model3DView's `onGate` hook);
-//  - the Comp viewer: in its own SVG overlay over the comp's format box
+//  - the Comp viewer: in its own SVG overlay over the viewed node's format box
 //    (`frameMaskSvg`, imageViewer_compEditor.js; button in the Comp bar);
 //  - not over Paint, Motion, the side by side view or with the overlays off
 //    (imageViewer.css).
@@ -104,7 +104,7 @@ export function cameraMaskState(m) {
 
 /**
  * The mask as SVG, for a picture drawn in an SVG of its own pixels (the Comp viewer's overlay,
- * Sebastian 2026-12-03): the box x, y, w, h (the comp's format) dimmed outside the kept part,
+ * Sebastian 2026-12-03): the box x, y, w, h (the viewed node's format) dimmed outside the kept part,
  * its edge line and its label. `z` is the zoom, so the label stays one size on screen (the line
  * is non-scaling). null when the state shows no mask.
  */

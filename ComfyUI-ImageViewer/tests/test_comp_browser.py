@@ -2659,6 +2659,36 @@ class CompBrowserTests(unittest.TestCase):
             os.makedirs(SHOTS, exist_ok=True)
         self.assertEqual(self.errors, [])
 
+    def test_framing_mask_tracks_viewed_node_at_quarter_proxy(self):
+        pg = self.page()
+        self.new_comp(pg)
+        pg.locator(".cp-proxy:visible").select_option("0.25", timeout=5000)
+        pg.evaluate("""() => {
+            const e = __panel.compEditor();
+            e.setProxyBudget(1e9);  // Keep the chosen scale even during rapid node changes.
+            __panel.frameMaskSet({on:true, key:'2.33', line:true});
+            e.select(['Constant1']);
+            const wide = e.addNode('reformat', {width:3840, height:1620, resize:'fill'});
+            e.view(wide.id);
+        }""")
+        for w in [3840, 1920]:
+            if w == 1920:
+                pg.evaluate("() => __panel.compEditor().view('Constant1')")
+            pg.wait_for_function(f"() => {self.ED}.canvas.style.width === '{w}px' && {self.ED}.lastRender().width === {w // 4}", timeout=10000)
+            canvas, shade, hole = pg.evaluate("""() => {
+                const e = __panel.compEditor();
+                const mask = __panel.container.querySelector('.cp-fmask');
+                return [e.canvas, mask.querySelector('path'), mask.querySelector('rect')]
+                    .map(el => el.getBoundingClientRect().toJSON());
+            }""")
+            for edge in ['left', 'top', 'right', 'bottom']:
+                self.assertAlmostEqual(shade[edge], canvas[edge], delta=1)
+            for axis, size in [('left', 'width'), ('top', 'height')]:
+                self.assertAlmostEqual(hole[axis] + hole[size]/2, canvas[axis] + canvas[size]/2, delta=1)
+            self.assertAlmostEqual(hole['width'], min(canvas['width'], canvas['height'] * 21/9), delta=1)
+            self.assertAlmostEqual(hole['height'], min(canvas['height'], canvas['width'] * 9/21), delta=1)
+        self.assertEqual(self.errors, [])
+
     def test_the_viewers_framing_mask_is_drawn_over_the_comp(self):
         """The Viewer's framing mask in the Comp viewer (Sebastian 2026-12-03): its button in the main view header, the same
         state as the Viewer's (ratio, opacity, Shift+G), drawn over the comp's format box under the guides."""
