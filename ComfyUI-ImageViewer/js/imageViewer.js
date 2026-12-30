@@ -211,6 +211,28 @@ function _toggleViewerPanelFromUi() {
     _setViewerPanelToggle(!isViewerPanelToggledOn, { syncDisplay: true });
 }
 
+function registerSpacesSidebar() {
+    const id = "comfyui-spaces";
+    app.extensionManager?.registerSidebarTab?.({
+        id, type: "custom", title: "Spaces", tooltip: "Toggle ComfyUI Spaces",
+        icon: "comfyui-spaces-logo",
+        // Handle the command without displacing an open sidebar (including Agent).
+        onToggle() {
+            _toggleViewerPanelFromUi();
+            return true;
+        },
+        // Older frontends mount a custom tab without calling onToggle.
+        render(host) {
+            const button = host.ownerDocument.createElement("button");
+            button.type = "button";
+            button.textContent = "Toggle ComfyUI Spaces";
+            button.className = "comfy-btn";
+            button.onclick = _toggleViewerPanelFromUi;
+            host.replaceChildren(button);
+        },
+    });
+}
+
 /** Show this scene node's previz tab, opening the viewer if it is closed. */
 function _openPrevizFromNode(node) {
     _setViewerPanelToggle(true, { syncDisplay: true });
@@ -2025,6 +2047,8 @@ const IMAGE_VIEWER_EXTENSION = {
             _applyViewerOnlyMode(globalViewerPanel);
             _setViewerPanelToggle(true, { syncDisplay: false });
             _updateActionBarButtonState();
+        } else {
+            registerSpacesSidebar();
         }
 
         api.addEventListener("executed", (e) => {

@@ -1,3 +1,4 @@
+import { spaceIconSvg } from "./imageViewer_spaceIcons.js";
 import { app } from "../../scripts/app.js";
 // The workspace owns presentation. The dock tree still owns panel placement,
 // and the commands below use the same handlers as menus and key bindings.
@@ -11,7 +12,6 @@ const paths = {
     sliders:"M3 7h6m4 0h8M3 17h10m4 0h4M9 4h4v6H9zM13 14h4v6h-4z",
     history:"M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l4 2",
     browser:"M3 6h7l2 2h9v12H3z", params:"M3 4h18v16H3zM14 4v16",
-    agentChat:"M4 4h16v13H9l-5 4zM8 9h8m-8 4h4",
     compare:"M12 3v18M4 5h16v14H4zM7 8v8",
     roto:"M5 18C5 7 11 5 19 5M3 16h4v4H3zM17 3h4v4h-4z",
     sam3:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
@@ -38,7 +38,8 @@ function button(parent, icon, title, action) {
     b.type = "button";
     b.title = title;
     b.setAttribute("aria-label", title);
-    if (paths[icon]) drawIcon(b,icon);
+    if (icon === "agentChat") b.innerHTML = spaceIconSvg("agent");
+    else if (paths[icon]) drawIcon(b,icon);
     else b.textContent = "•••";
     b.onclick = e => { e.stopPropagation(); action(b); };
     return b;

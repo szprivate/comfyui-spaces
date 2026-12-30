@@ -6233,9 +6233,16 @@ app.registerExtension({
   async setup() {
     const register = () => {
       if (!app.extensionManager || !app.extensionManager.registerSidebarTab) return false;
+      const logo = new URL("./spaces-agent.svg", import.meta.url);
+      const style = document.createElement("style");
+      style.textContent = `.comfyui-spaces-agent-logo {
+        display: inline-block; width: 1.25em; height: 1.25em;
+        background: url("${logo.href}") center / contain no-repeat;
+      }`;
+      document.head.append(style);
       app.extensionManager.registerSidebarTab({
         id: "agentY-chat",
-        icon: "pi pi-comments",
+        icon: "comfyui-spaces-agent-logo",
         title: "Agent",
         tooltip: "Spaces Agent — generate/edit media as graph nodes",
         type: "custom",

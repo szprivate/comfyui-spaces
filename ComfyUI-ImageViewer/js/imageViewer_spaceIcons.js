@@ -8,9 +8,13 @@ export const SPACE_COLORS = {
     "paint": "#e06c8c",
     "edit": "#e0a53c",
     "farm": "#8fa6c4",
+    "agent": "#32bdda",
 };
 
 const glyphs = {
+    // Cut the eyes out of the face so they stay distinct at sidebar size.
+    "agent": '<path d="M50 40V32" stroke-width="5"/><circle cx="50" cy="31" r="4" fill="currentColor" stroke="none"/>'
+        + '<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M38 38H62Q71 38 71 47V57Q71 66 62 66H38Q29 66 29 57V47Q29 38 38 38Z M39 47H46V57H39Z M54 47H61V57H54Z"/>',
     "viewer": '<path d="M30 50 Q50 26 70 50 Q50 74 30 50Z"/><circle cx="50" cy="50" r="6" fill="currentColor" stroke="none"/>',
     "3d": '<path d="M50 31 66 40.5V59.5L50 69 34 59.5V40.5ZM34 40.5 50 50 66 40.5 M50 50V69"/>',
     "matchmove": '<circle cx="50" cy="50" r="13"/><path d="M50 29V37M50 63V71M29 50H37M63 50H71"/>',

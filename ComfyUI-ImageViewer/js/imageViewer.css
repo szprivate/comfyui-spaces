@@ -3386,6 +3386,7 @@ audio.src-media { width: 90%; }
 }
 .panel-container .space-menubar { gap:1px; min-height:var(--ws-height); padding:0 6px; border-bottom:1px solid var(--sp-line); }
 .panel-container .space-menubar .ws-agentChat { width:auto; padding:0 7px; margin-left:auto; }
+.panel-container .ws-agentChat svg { width:20px; height:20px; }
 .ws-agentChat[data-status]::after { content:""; width:7px; height:7px; border-radius:50%; background:var(--sp-muted); }
 .ws-agentChat[data-status=connected]::after { background:#52be82; }
 .ws-agentChat[data-status=working]::after { background:#589fea; }

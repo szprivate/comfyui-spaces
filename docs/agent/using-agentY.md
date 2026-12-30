@@ -1,6 +1,6 @@
 # ComfyUI Agent
 
-Work with a ComfyUI workflow in plain language. The Agent can explain a graph, change a selection or run a workflow. You choose the model and where it runs.
+<img src="../logos/agent.svg" width="32" alt="Agent"> Select **Agent** in the ComfyUI sidebar to work with a workflow in plain language. The Agent can explain a graph, change a selection or run a workflow. You choose the model and where it runs.
 
 ![Agent sidebar beside the ComfyUI canvas](images/overview.png)
 

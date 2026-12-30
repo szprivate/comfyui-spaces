@@ -48,7 +48,7 @@ TYPES = {".js": "text/javascript", ".json": "application/json", ".css": "text/cs
 APP_STUB = """
 const exts = [];
 window.__exts = exts;
-const tabs = {};
+const tabs = window.__sidebarTabs = {};
 const sidebar = {
   activeSidebarTabId: null,
   registerSidebarTab(t) { tabs[t.id] = t; },
@@ -275,6 +275,40 @@ class PanelHostsBrowser(unittest.TestCase):
         return [r for r in self.rects(sel) if r["shown"] and r["w"] > 0 and r["h"] > 0]
 
     # -- 1. the model menu ---------------------------------------------------------------
+    def test_spaces_and_agent_sidebar_shortcuts(self):
+        self.with_viewer = True
+        page = self.ctx.new_page()
+        page.on("pageerror", lambda e: self.errors.append(str(e)))
+        page.goto(ORIGIN + "/")
+        page.wait_for_function("window.__ready === true", timeout=20000)
+        page.evaluate("""() => {
+            const em = window.app.extensionManager;
+            for (const id of ["agentY-chat", "comfyui-spaces"]) {
+                const tab = window.__sidebarTabs[id];
+                const b = document.createElement('button');
+                b.title = tab.title;
+                b.append(Object.assign(document.createElement('i'), {className: tab.icon}));
+                b.onclick = async () => { if (!await tab.onToggle?.()) em.toggleSidebarTab(id); };
+                document.body.append(b);
+            }
+        }""")
+        agent = page.locator('body > button[title="Agent"]')
+        spaces = page.locator('body > button[title="Spaces"]')
+        self.assertTrue(agent.locator("i").evaluate("""async e => {
+            const img = new Image();
+            img.src = getComputedStyle(e).backgroundImage.split('"')[1];
+            await img.decode();
+            return img.naturalWidth > 0;
+        }"""))
+        self.assertIn("data:image/svg+xml", spaces.locator("i").evaluate("e => getComputedStyle(e).maskImage"))
+        agent.evaluate("b => b.click()")
+        page.wait_for_selector("#sidebar .ay-wrap", state="attached", timeout=5000)
+        for enabled in (True, False):
+            spaces.evaluate("b => b.click()")
+            self.assertEqual(page.evaluate("document.querySelector('comfyui-image-viewer-panel').viewerToggleEnabled"), enabled)
+            self.assertEqual(page.evaluate("app.extensionManager.activeSidebarTabId"), "agentY-chat")
+        self.assertEqual(self.errors, [])
+
     def test_spaces_palette_follows_the_agent(self):
         for where in ("viewer", "popout"):
             with self.subTest(where=where):

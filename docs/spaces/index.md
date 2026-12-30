@@ -1,6 +1,6 @@
 # Tour the spaces
 
-Click **Spaces** on the ComfyUI action bar. Open the **Spaces** menu at the top left of the viewer and choose a space to open its tools. Tabs across the top hold your open documents. Switch tabs to return to a cut, canvas or scene.
+Open **Spaces** from the ComfyUI sidebar or action bar. The white aperture toggles the workspace. The cyan robot opens **Agent** chat. Open the **Spaces** menu at the top left of the viewer and choose a space to open its tools. Tabs across the top hold your open documents. Switch tabs to return to a cut, canvas or scene.
 
 ![Viewer with History on the left and files on the right](images/viewer.jpg)
 
