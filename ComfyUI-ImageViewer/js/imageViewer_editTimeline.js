@@ -110,7 +110,7 @@ const PREFIX = "edit:";                       // an Edit tab's key (EditPlayMixi
 // The three panels that belong to a cut. They are up only while a cut's tab is.
 // (The Source viewer is not a dock panel: it stands left of the picture - imageViewer_editSource.js - and comes
 // and goes with the cut's tab by `_editTlWanted().editSource` too.)
-export const EDIT_PANELS = ["editTimeline", "editInspector", "editEffects", "editMixer"];
+export const EDIT_PANELS = ["editTimeline", "editEffects", "editMixer"];
 const PANELS_STORE = "imageviewer.viewer.editPanels";
 // Tall enough for a filmstrip with the sound under it, and for a waveform.
 export const ROW_HEIGHT = { text: 16, video: 44, audio: 30 };
@@ -161,7 +161,7 @@ export const EditTimelineMixin = {
         if (this._editTlWantedNow) return this._editTlWantedNow;
         let kept = null;
         try { kept = JSON.parse(window.localStorage.getItem(PANELS_STORE) || "null"); } catch (_) {}
-        this._editTlWantedNow = { editTimeline: true, editInspector: true, editEffects: false, editMixer: false, editSource: false,
+        this._editTlWantedNow = { editTimeline: true, editEffects: false, editMixer: false, editSource: false,
                                   ...((kept && typeof kept === "object") ? kept : {}) };
         return this._editTlWantedNow;
     },
@@ -350,7 +350,7 @@ export const EditTimelineMixin = {
             }
             // Where they share a place as tabs, the one that was in front is again.
             for (const id of want.front || []) {
-                if (this.isPanelDocked(id) && this.isPanelFront && !this.isPanelFront(id)) this.dockTabFront(id);
+                if (EDIT_PANELS.includes(id) && this.isPanelDocked(id) && this.isPanelFront && !this.isPanelFront(id)) this.dockTabFront(id);
             }
         }
         if (this._editSrcLayout) this._editSrcLayout();

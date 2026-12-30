@@ -16,6 +16,8 @@ Assemble clips on a non-linear timeline. Open **Spaces → Edit** at the top lef
 | **Inspector** | Set timeline properties with nothing selected, or adjust the selected clip. |
 | **Effects and Mixer** | Add effects and balance audio levels. |
 
+Use **Dual viewer** in the bar above the picture to show Source and Timeline side by side. In single view, press **Q** to switch monitors. The shared **Inspector** on the right follows the timeline selection.
+
 ## Make a two-shot cut
 
 1. Choose **File → Timeline settings…** and set the frame rate and resolution.

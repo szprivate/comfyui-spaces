@@ -3,11 +3,8 @@
 //
 // Three things a thumbnail click can mean, kept apart by modifier:
 //   plain        — open that snapshot in the viewport (again to go back)
-//   Shift        — pin it against the open one as a two-snapshot compare
-//   Ctrl / Cmd   — add it to the multi-selection (+Shift for a range), which
-//                  Shift+Delete and the drag-to-graph handler then act on
-// Shift keeps compare because that is the older and more valuable gesture; the
-// selection is the one that had to find another modifier.
+//   Shift        — select a range, adding to the selection with Ctrl / Cmd
+//   Ctrl / Cmd   — toggle a single item. C compares selected items.
 //
 // There is one history for all tabs (imageViewer_historyData.js): a click shows
 // the snapshot in the tab it was made in, switching to it. On a cut's tab a click
@@ -565,10 +562,6 @@ export const HistoryMixin = {
 
     // ── Multi-selection ──────────────────────────────────────────────────────
     //
-    // Ctrl/Cmd-click builds it, Ctrl+Shift-click extends it as a range. Plain
-    // Shift-click is deliberately left alone: that is the two-snapshot compare
-    // pin, and it is the more valuable gesture of the two.
-    //
     // It lives on the one history (its key is HISTORY_KEY), so it can hold
     // snapshots of several tabs. Transient by design: not persisted, and dropped whenever the stack it
     // indexes into shifts underneath it.
@@ -617,7 +610,7 @@ export const HistoryMixin = {
     },
 
     /** A plain click: this item alone is the selection, and the anchor for what
-     *  follows (Ctrl+click adds to it, Ctrl+Shift+click ranges from it). */
+     *  follows (Ctrl+click adds to it, Shift+click ranges from it). */
     startHistorySelection(key, idx) {
         key = HISTORY_KEY;   // one history: a tab's key (older callers) means it too
         const snap = (this.history[key] || [])[idx];
@@ -646,26 +639,24 @@ export const HistoryMixin = {
         this._paintHistorySelection();
     },
 
-    extendHistorySelection(key, idx) {
+    extendHistorySelection(key, idx, additive = false, strip = null) {
         key = HISTORY_KEY;   // one history: a tab's key (older callers) means it too
         const stack = this.history[key] || [];
         const from = this._historySelKey === key && this._historySelAnchor
             ? stack.indexOf(this._historySelAnchor) : -1;
-        if (from < 0) {
-            this.toggleHistorySelection(key, idx);
+        // A search can hide individual items inside a group in just this strip.
+        const order = strip
+            ? [...strip.querySelectorAll(".history-thumb:not(.ws-filtered)")].map(t => Number(t.dataset.idx))
+            : this.historyDisplayIndices(key);
+        const a = order.indexOf(from), b = order.indexOf(idx);
+        if (a < 0 || b < 0) {
+            if (additive) this.toggleHistorySelection(key, idx);
+            else this.startHistorySelection(key, idx);
             return;
         }
-        // A range as the strip shows it (sections by group), not by stack index.
-        const order = this.historyDisplayIndices(key);
-        const a = order.indexOf(from), b = order.indexOf(idx);
         const set = this._historySel();
-        if (a < 0 || b < 0) {
-            const [lo, hi] = from < idx ? [from, idx] : [idx, from];
-            for (let i = lo; i <= hi; i++) if (stack[i]) set.add(stack[i]);
-        } else {
-            const [lo, hi] = a < b ? [a, b] : [b, a];
-            for (let i = lo; i <= hi; i++) if (stack[order[i]]) set.add(stack[order[i]]);
-        }
+        if (!additive) set.clear();
+        for (let i = Math.min(a,b); i <= Math.max(a,b); i++) set.add(stack[order[i]]);
         this._paintHistorySelection();
     },
 

@@ -185,13 +185,9 @@ export const EditSourceMixin = {
         if (ui && ui.srcEdits) this._editSrcButtons(ui);
     },
 
-    /**
-     * The viewers' layout switch (single / dual) and, in single, the source / timeline swap: ONE small
-     * group at the top right of whichever viewer stands at the right - the timeline's (`#viewport`) while
-     * it is on screen, else the Source viewer's head - so it is always there and always at the right.
-     */
+    // Keep the switch above both monitors, independent of viewport overlays.
     _editSrcCtlPlace() {
-        const host = this.editSourcePanel, vp = this.viewport;
+        const host = this.editSourcePanel;
         if (!host) return;
         const doc = host.ownerDocument;
         let ctl = this._editSrcCtl;
@@ -212,20 +208,14 @@ export const EditSourceMixin = {
             this._editSrcCtl = ctl;
         }
         const up = this._editSrcOn() && !this._editSrcGone, v = this._editSrcViewer();
-        const showsSource = v.mode === "single" && v.show === "source";
-        const head = host.querySelector(":scope > .src-body > .src-head");
-        const home = !up ? null : showsSource ? head : vp;
+        const home = up && this.dockViewEl.querySelector(".ws-display");
         if (!home) {
             ctl.remove();
             this._editMonBarPlace();
             this._editMonShow();
             return;
         }
-        if (ctl.parentNode !== home) {
-            if (home === head) head.insertBefore(ctl, head.querySelector(".src-close"));
-            else home.append(ctl);
-        }
-        ctl.classList.toggle("in-head", home === head);
+        if (ctl.parentNode !== home) home.append(ctl);
         const dual = v.mode === "dual";
         // ONE toggle, as the bar's other switches: lit while the two viewers stand side by side.
         const mode = ctl.querySelector(".src-mode");

@@ -107,9 +107,7 @@ const DOCK_PANELS = {
     // transport's timeline button opens it. A timeline wants width, so it
     // starts under the picture.
     editTimeline: { prop: "editTimelinePanel", label: "Edit", minW: 320, minH: 150, defaultRail: "bottom" },
-    // Its companions (imageViewer_editPanels.js). All three are up only while
-    // a cut's tab is; the bar's Timeline group opens them.
-    editInspector: { prop: "editInspectorPanel", label: "Inspector", minW: 290, minH: 200, defaultRail: "right" },
+    // Effects and Mixer are up only while a cut is active.
     editEffects: { prop: "editEffectsPanel", label: "Effects", minW: 220, minH: 150, defaultRail: "left" },
     // (The Source viewer is no panel: it stands left of the picture, imageViewer_editSource.js. A layout that
     // still names "editSource" is read without it.)
@@ -966,10 +964,11 @@ export const DockMixin = {
             this._historyPanelSig = null;
             if (this.renderHistoryPanel) this.renderHistoryPanel();
         } else if (id === "params") {
-            if (this._cpParamsMode) { if (this.compPanelShown) this.compPanelShown(); this._cpParamsTitle?.(); }
+            if (this.isEditTab?.()) this._editInspRender();
+            else if (this._cpParamsMode) { if (this.compPanelShown) this.compPanelShown(); this._cpParamsTitle?.(); }
             else if (this._cbParamsMode) { if (this._previzRenderChannels) this._previzRenderChannels(); }
             else if (this.updateParamsPanel) this.updateParamsPanel(true);
-        } else if (id === "editTimeline" || id === "editInspector" || id === "editEffects" || id === "editMixer" || id === "editSource") {
+        } else if (id === "editTimeline" || id === "editEffects" || id === "editMixer" || id === "editSource") {
             if (this.editTlRefresh) this.editTlRefresh();
         } else if (id === "curves") {
             if (this.previzRefreshCurves) this.previzRefreshCurves();

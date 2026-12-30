@@ -276,7 +276,9 @@ class HistoryOnCutTabTests(unittest.TestCase):
         s = self.strip(pg)
         self.assertEqual((s["key"], s["tiles"]), ("all", [0, 1, 2, 3, 4]))
         # A real click in that window selects and keeps the cut.
-        win.click(".history-thumb[data-idx='4']")
+        if win.locator(".ws-auto:not(.ws-drawer) #history-strip").count():
+            win.click(".ws-left .ws-history:visible", timeout=5000)
+        win.click(".history-thumb[data-idx='4']", timeout=5000)
         s = self.strip(pg)
         self.assertEqual(s["picked"], [4])
         self.assertTrue(s["active"].startswith("edit:"))

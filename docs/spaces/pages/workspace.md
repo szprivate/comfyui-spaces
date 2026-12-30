@@ -25,6 +25,8 @@ Press **Ctrl+K** (**Cmd+K** on macOS) over Spaces to search commands, menus and 
 
 ## Panels
 
+Click a sidebar icon to switch panels. Click the active icon again to close that group. Panels you split into separate areas stay independent.
+
 - Drag a header to a panel edge to split the area. Drop it in the middle to stack panels as tabs. Drag the divider to resize.
 - Open **•••** in a header to change or add a panel, duplicate a supported panel beside or below, fold it, maximise it or close it. Double-click a header to maximise or restore. Double-click a folded header to expand it.
 - A duplicate has its own state. Closing a duplicate removes that instance. Closing the original puts it away until you reopen it from **Window**.

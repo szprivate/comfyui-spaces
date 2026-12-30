@@ -19,7 +19,7 @@ Inspect a render without changing its pixels. Choose **Spaces → Viewer** at th
 ## Compare two renders
 
 1. Choose two nearby takes in **History**. If it’s empty, [send two images from ComfyUI](../../first-run.md).
-2. **Shift**-click the two thumbnails. Drag the divider across a detail such as an eye or a textured edge.
+2. Click the first thumbnail, **Ctrl**-click (**Cmd** on Mac) the second, then press **C**. Drag the divider across a detail such as an eye or a textured edge.
 3. Hold **E** and drag to inspect shadows. Right-click the exposure slider to reset it.
 4. Press **C** to cycle the comparison modes until you return to one image.
 
@@ -51,7 +51,7 @@ Exposure, channel and colourspace only affect the display, never the file.
 
 | Action | Input |
 |---|---|
-| Wipe between two items | <kbd>Shift</kbd>+click two thumbnails or tabs, drag the divider |
+| Wipe between two items | Select two thumbnails and press **C**, or **Shift**-click another tab. Drag the divider. |
 | Contact sheet (up to 16) | <kbd>Ctrl</kbd>+click the items in the History, then <kbd>C</kbd> |
 | Cycle modes / exit | <kbd>C</kbd> |
 

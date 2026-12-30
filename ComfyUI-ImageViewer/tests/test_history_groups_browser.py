@@ -183,6 +183,27 @@ class HistoryGroupsTests(unittest.TestCase):
         self.assertEqual(self.strip(pg)["open"], [1])
         self.assertEqual(self.errors, [])
 
+    def test_shift_selects_visible_range_and_cmd_ctrl_toggle_individual_items(self):
+        pg = self.page()
+        selected = lambda: pg.evaluate("__panel.historySelectionIndices()")
+        self.click(pg, 0)
+        self.click(pg, 2, shiftKey=True)
+        self.assertEqual(selected(), [0, 1, 2, 3])
+        search = pg.locator(".ws-history input:visible")
+        search.fill("Tab B")
+        self.click(pg, 2, shiftKey=True)
+        self.assertEqual(selected(), [0, 2])
+        search.fill("")
+        self.assertFalse(pg.evaluate("__panel.isComparing || !!__panel.historyCompare"))
+        self.click(pg, 3, shiftKey=True)
+        self.assertEqual(selected(), [0, 3])  # display order is 0, 3, 1, 2
+        self.click(pg, 3, metaKey=True)
+        self.click(pg, 2, ctrlKey=True)
+        self.assertEqual(selected(), [0, 2])
+        pg.evaluate("__panel.enterCompare()")
+        self.assertTrue(pg.evaluate("!!__panel.historyCompare"))
+        self.assertEqual(self.errors, [])
+
     def test_every_tab_is_in_one_strip_drawn_by_group(self):
         pg = self.page()
         s = self.strip(pg)

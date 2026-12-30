@@ -228,6 +228,22 @@ class ViewerSpacesTests(unittest.TestCase):
         self.assertEqual(sorted(self.shownRails(pg)["left"]), ["browser", "history"])
         self.assertEqual(self.errors, [])
 
+    def test_sidebar_switch_and_close(self):
+        pg = self.page()
+        pg.set_default_timeout(5000)
+        pg.evaluate("() => { __panel.style.width='1400px'; __panel.setPanelDocked('history', true); }")
+        for first, second in [('history', 'browser'), ('params', 'agentChat')]:
+            for panel in [second, first, first]:
+                pg.locator(f".ws-rail .ws-{panel}:visible").click()
+            self.assertFalse(pg.evaluate("ids => ids.some(id => __panel.isPanelFront(id))", [first, second]))
+            pg.locator(f".ws-rail .ws-{second}:visible").click()
+            self.assertTrue(pg.evaluate("id => __panel.isPanelFront(id)", second))
+            pg.locator(f".ws-rail .ws-{first}:visible").click()
+            pg.evaluate("id => __panel._dockPanelEl(id).querySelector('.panel-titlebar .ws-more').click()", first)
+            pg.locator(".ws-popup button", has_text="Close panel").click()
+            self.assertFalse(pg.evaluate("ids => ids.some(id => __panel.isPanelFront(id))", [first, second]))
+        self.assertEqual(self.errors, [])
+
     def test_workspace_actions_and_responsive_drawers(self):
         pg = self.page()
         pg.set_default_timeout(4500)

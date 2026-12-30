@@ -376,7 +376,7 @@ const ACTION_DEFS = [
     { key: "FitView",      label: "Fit Image To Viewport / Frame Selection (3D)", combo: { key: "f" },
       run: (p) => { if (_previz(p) && p.previzFKey) p.previzFKey(); else p.fitView(); } },
     { key: "CycleCompare", label: "Cycle Compare Mode",      combo: { key: "c" },
-      run: (p) => p.cycleCompareMode() },
+      enabled: (p) => !p.isEditTab?.(), run: (p) => p.cycleCompareMode() },
     { key: "ChannelRed",   label: "Isolate Red Channel",     combo: { key: "r" },
       enabled: _picture, run: (p) => p.setChannelView(p.channelView === "red"   ? "all" : "red") },
     { key: "ChannelGreen", label: "Isolate Green Channel",   combo: { key: "g" },
@@ -385,7 +385,7 @@ const ACTION_DEFS = [
       enabled: _picture, run: (p) => p.setChannelView(p.channelView === "blue"  ? "all" : "blue") },
     // The id stays "ToggleShape" so a key the user rebound it to still works.
     { key: "ToggleShape",  label: "Toggle Overlays",         combo: { key: "s" },
-      run: (p) => p.toggleOverlays() },
+      enabled: (p) => !p.isEditTab?.(), run: (p) => p.toggleOverlays() },
     { key: "ToggleFrameMask", label: "Framing Mask On / Off", combo: { key: "G", shift: true },
       run: (p) => p.frameMaskToggle() },
     { key: "ToggleFullscreen", label: "Full Screen / Back", combo: { key: "F", shift: true },

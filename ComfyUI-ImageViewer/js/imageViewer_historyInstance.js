@@ -598,7 +598,7 @@ export function createHistoryInstance(v, host, st, saved) {
                 thumb.onclick = (ev) => {
                     ev.stopPropagation();
                     const idx = at();
-                    if (ev.shiftKey) v.extendHistorySelection(key, idx);
+                    if (ev.shiftKey) v.extendHistorySelection(key, idx, ev.ctrlKey || ev.metaKey, ui.strip);
                     else if (ev.ctrlKey || ev.metaKey) v.toggleHistorySelection(key, idx);
                     else {
                         v.startHistorySelection(key, idx);
@@ -620,30 +620,9 @@ export function createHistoryInstance(v, host, st, saved) {
                 ev.stopPropagation();
                 const idx = at();
 
-                // Ctrl/Cmd owns multi-selection so that plain Shift stays with compare. Neither changes what
-                // the viewport is showing.
-                if (ev.ctrlKey || ev.metaKey) {
-                    if (ev.shiftKey) v.extendHistorySelection(key, idx);
-                    else             v.toggleHistorySelection(key, idx);
-                    return;
-                }
-
-                // Any other click is about the view, but the item it opens is also where a selection starts:
-                // Ctrl+click then adds to it.
+                if (ev.shiftKey) return v.extendHistorySelection(key, idx, ev.ctrlKey || ev.metaKey, ui.strip);
+                if (ev.ctrlKey || ev.metaKey) return v.toggleHistorySelection(key, idx);
                 v.startHistorySelection(key, idx);
-
-                if (ev.shiftKey && Number.isInteger(v.currentHistoryIndex) && v.currentHistoryKey === key) {
-                    if (!v.historyCompare) {
-                        v.historyCompare = { key, baseIdx: v.currentHistoryIndex, otherIdx: idx };
-                        v.enterHistoryCompare();
-                    } else if (v.historyCompare.key === key && (idx === v.historyCompare.baseIdx || idx === v.historyCompare.otherIdx)) {
-                        v.exitHistoryCompare();
-                    } else {
-                        v.historyCompare.otherIdx = idx;
-                        v.enterHistoryCompare();
-                    }
-                    return;
-                }
 
                 // Unpin first so toggleCompare acts on tab state rather than on the snapshot compare we are
                 // leaving (exitHistoryCompare already turns compare off when it wasn't on beforehand).
@@ -678,13 +657,12 @@ export function createHistoryInstance(v, host, st, saved) {
             thumb.title = borrowed
                 ? `History ${idx + 1}${what}${fromWords}${groupWords}\n` +
                   `Drag onto the timeline to add it to the cut\n` +
-                  `Click to load it into the Source viewer, Ctrl+click to add to the selection, Shift+click for a range\n` +
+                  `Click to load it into the Source viewer, Ctrl/Cmd+click to add to the selection, Shift+click for a range\n` +
                   `Double-click to open it in its tab\n` +
                   `Right-click to tag it or move it to another group`
                 : `History ${idx + 1}${what}${fromWords}${groupWords}\n` +
-                          `Click to show it (in its tab), then Ctrl+click to add to the selection, Ctrl+Shift+click for a range\n` +
-                          `Shift+click to compare against the open snapshot\n` +
-                          `C with several Ctrl-selected: compare them (3+: a Contact Sheet of all)\n` +
+                          `Click to show it (in its tab), then Ctrl/Cmd+click to add to the selection, Shift+click for a range\n` +
+                          `Press C to compare selected snapshots (3+ opens a Contact Sheet)\n` +
                           `Drag onto a group's heading to move it there; right-click to tag it or pick a group`;
             const isSelected = !borrowed && (v.currentHistoryKey === key && v.currentHistoryIndex === idx);
             thumb.classList.toggle('selected', isSelected);

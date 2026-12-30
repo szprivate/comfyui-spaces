@@ -1,9 +1,9 @@
 // imageViewer_editPanels.js
 // The Edit panel's two companions: the Inspector and Effects.
 //
-// Both are dock panels of their own (ids "editInspector" and "editEffects") and,
-// like the Edit panel, are up only while a cut's tab is. They are drawn from the
-// same place the timeline is (editTlRefresh -> editPanelsRefresh) and change the
+// The shared Inspector hosts clip controls. Effects has its own dock panel.
+// Both refresh alongside the timeline (editTlRefresh -> editPanelsRefresh) and
+// change the
 // cut through the same functions (imageViewer_editTimelineData.js), so there is
 // one cut and three views of it.
 //
@@ -303,16 +303,13 @@ export const EditPanelsMixin = {
         this._editTlSel = null;
         this._editTlMulti = null;
         this._editTlEditSel = null;
-        if (this.setPanelDocked && this.isPanelDocked && !this.isPanelDocked("editInspector")) {
-            this._editTlWant("editInspector", true);
-            this.setPanelDocked("editInspector", true);
-        }
+        this.setPanelDocked("params", true);
         this.editTlRefresh();
     },
 
     _editInspRender() {
         const host = this.editInspectorPanel;
-        if (!host || !this.isPanelDocked || !this.isPanelDocked("editInspector")) return;
+        if (!host || !this.isPanelDocked || !this.isPanelDocked("params")) return;
         const doc = host.ownerDocument;
         let body = host.querySelector(":scope > .insp-body");
         if (!body) {

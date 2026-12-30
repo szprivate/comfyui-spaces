@@ -738,25 +738,32 @@ class EditResolveToolsBrowserTests(Base):
     def test_the_viewer_switch_stays_at_the_right_in_every_layout_and_no_frame_on_the_timeline_viewer(self):
         pg = self.page()
         pg.evaluate("() => { const P = __panel; P.editSrcViewerMode('dual'); P.editSrcToggle(true); P.editTlRefresh(); }")
-        where = """() => { const P = __panel, c = P._editSrcCtl, vp = P.viewport, home = c && c.parentNode;
-            const r = c.getBoundingClientRect(), v = (home === vp ? vp : P.editSourcePanel).getBoundingClientRect();
-            return [home === vp ? 'timeline' : home && home.classList.contains('src-head') ? 'source' : null,
-                    Math.round(v.right - r.right) <= 40, [...c.children].filter(b => getComputedStyle(b).display !== 'none').map(b => b.classList[2])]; }"""
-        # Dual: on the timeline viewer, the right one, at its top right.
-        self.assertEqual(pg.evaluate(where), ["timeline", True, ["src-mode"]])
+        where = """() => { const P = __panel, c = P._editSrcCtl;
+            return [c.parentNode.className, !!c.offsetWidth, [...c.children].map(b => b.classList[2])]; }"""
+        self.assertEqual(pg.evaluate(where), ["ws-display", True, ["src-mode"]])
+        self.assertTrue(pg.evaluate("""() => { const p = __panel;
+            return p.paramsPanel.querySelector(".insp-body")?.offsetHeight > 0 &&
+                !p.container.querySelector(".params-header").offsetHeight &&
+                !p.dockPanelEntries().some(e => e.id === 'editInspector') &&
+                [...p.container.querySelectorAll('.ws-compare,#rotate-btn,#overlays-btn,.imageviewer-toolbar')]
+                    .every(b => !b.offsetWidth); }"""))
+        pg.evaluate("() => { __panel.style.width='520px'; __panel.toggleOverlays(); }")
+        pg.wait_for_selector(".compact-workspace .ws-display .src-mode:visible", timeout=5000)
+        self.assertEqual(pg.evaluate(where), ["ws-display", True, ["src-mode"]])
+        pg.evaluate("() => { __panel.toggleOverlays(); __panel.style.width='1400px'; }")
         # The layout switch is ONE toggle: the same button, lit (pressed) while dual, unlit while single.
         lit = "() => { const b = __panel._editSrcCtl.querySelector('.src-mode'); return [b.classList.contains('on'), b.getAttribute('aria-pressed'), b.dataset.icon]; }"
         self.assertEqual(pg.evaluate(lit), [True, "true", "dualViewer"])
-        # Single showing the source: the timeline viewer is gone, so it is in the source's head, at its right.
+        # Single showing the source: the switch stays in the display bar.
         pg.evaluate("() => { __panel.editMonSet('source'); __panel._editSrcCtl.querySelector('.src-mode').click(); }")
         self.assertEqual(pg.evaluate("() => [__panel._editSrcViewer().mode, __panel._editSrcViewer().show]"), ["single", "source"])
-        self.assertEqual(pg.evaluate(where), ["source", True, ["src-mode"]])
+        self.assertEqual(pg.evaluate(where), ["ws-display", True, ["src-mode"]])
         self.assertEqual(pg.evaluate(lit), [False, "false", "dualViewer"])
         # No "Show the timeline in this viewer" button any more: Q swaps.
         self.assertIsNone(pg.evaluate("() => __panel._editSrcCtl.querySelector('.src-swap')"))
         pg.evaluate("() => __panel.editSrcSwap()")
         self.assertEqual(pg.evaluate("() => __panel._editSrcViewer().show"), "timeline")
-        self.assertEqual(pg.evaluate(where), ["timeline", True, ["src-mode"]])
+        self.assertEqual(pg.evaluate(where), ["ws-display", True, ["src-mode"]])
         pg.evaluate("() => __panel._editSrcCtl.querySelector('.src-mode').click()")
         self.assertEqual(pg.evaluate("() => __panel._editSrcViewer().mode"), "dual")
         # Single: no close button (one viewer); dual: it makes it single.

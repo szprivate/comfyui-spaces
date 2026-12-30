@@ -806,8 +806,8 @@ class ViewerPanel extends HTMLElement {
             this.curvesPanel.parentNode.insertBefore(ep, this.curvesPanel.nextSibling);
             this.editTimelinePanel = ep;
         }
-        // Its two companions (imageViewer_editPanels.js), made the same way.
-        for (const [prop, id] of [["editInspectorPanel", "edit-inspector-panel"], ["editEffectsPanel", "edit-effects-panel"], ["editMixerPanel", "edit-mixer-panel"]]) {
+        // Effects and Mixer have their own panels. Inspector uses the shared panel below.
+        for (const [prop, id] of [["editEffectsPanel", "edit-effects-panel"], ["editMixerPanel", "edit-mixer-panel"]]) {
             this[prop] = sr.getElementById(id);
             if (!this[prop] && this.curvesPanel && this.curvesPanel.parentNode) {
                 const panel = this.curvesPanel.ownerDocument.createElement('div');
@@ -1008,6 +1008,7 @@ class ViewerPanel extends HTMLElement {
             header.appendChild(b);
         }
 
+        this.editInspectorPanel = this.paramsPanel;
         this.paramsContent  = sr.getElementById('params-content')  || pq('params-content');
         this.paramsTitle    = sr.getElementById('params-title')     || pq('params-title');
         this.paramsLockBtn  = sr.getElementById('params-lock-btn')  || pq('params-lock-btn');

@@ -64,7 +64,7 @@ const GROUPS = [
     { id: "timeline", title: "Timeline", icon: "timeline", items: [
         { label: "Edit", id: "editTimeline" },
         { label: "Effects", id: "editEffects" },
-        { label: "Inspector", id: "editInspector" },
+        { label: "Inspector", id: "params" },
         { label: "Mixer", id: "editMixer" },
     ] },
     { id: "farm", title: "Farm", icon: "farm", items: [] },
@@ -189,8 +189,8 @@ export const BarGroupsMixin = {
         };
         const rows = [
             { label: "Panel layout…", run: () => this.selectMenuOpen(this.layoutSel, trigger) },
-            action("overlays-btn", "Toggle overlays"),
-            { label: "Overlay options…", run: () => this._overlaysMenu(null, trigger) },
+            ...(this.isEditTab() ? [] : [action("overlays-btn", "Toggle overlays"),
+            { label: "Overlay options…", run: () => this._overlaysMenu(null, trigger) }]),
             action("frame-mask-btn", "Framing mask"),
             { label: "Framing mask options…", run: () => this._frameMaskMenu(null, trigger) },
             action("audio-btn", "Audio playback"),

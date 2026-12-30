@@ -2615,11 +2615,8 @@ audio.src-media { width: 90%; }
 .src-hbtn .edit-icon { width: 13px; height: 13px; }
 /* The single / dual switch: top right of the viewer that stands at the right. Larger than the head's buttons. */
 .src-viewctl { display: inline-flex; gap: 3px; align-items: center; }
-.viewport > .src-viewctl { position: absolute; top: 8px; right: 8px; z-index: 60; }
-.viewport > .src-viewctl .src-hbtn { background: rgba(26,26,26,.85); }
 .src-viewctl .src-mode { width: 32px; height: 28px; }
 .src-viewctl .src-mode .edit-icon { width: 20px; height: 20px; }
-.src-viewctl.in-head .src-mode { width: 30px; height: 26px; }
 /* The timeline viewer's own bar (as the Source viewer's scrub bar and row), at the bottom of #viewport. */
 .tl-monbar { position: absolute; left: 6px; right: 6px; bottom: 6px; z-index: 58; display: flex; flex-direction: column; gap: 4px; padding: 4px; box-sizing: border-box; background: #0d0d0d; border-radius: 3px; }
 .viewport.has-monbar > .path-bar { display: none; }
@@ -3451,6 +3448,8 @@ audio.src-media { width: 90%; }
 .ws-left { order:-1; border-right:1px solid var(--sp-line); }
 .ws-right { order:2; border-left:1px solid var(--sp-line); }
 .ws-rail .ws-pin { margin-top:auto; }
+/* Anchor drawers to the picture row so drops can reach the timeline below it. */
+.dock-split:has(> .ws-auto) { position:relative; }
 .ws-auto:not(.ws-drawer) { display:none !important; }
 .ws-auto.ws-drawer {
     position:absolute; inset-block:0; z-index:90; width:min(340px,100%); background:var(--sp-panel);
@@ -3557,3 +3556,14 @@ audio.src-media { width: 90%; }
 .panel-container .imageviewer-toolbar button { display:grid; place-items:center; padding:0; }
 .panel-container .ws-display .ws-compare { margin-right:4px; }
 .panel-container .ws-display #exposure-value { white-space:nowrap; color:var(--sp-text); }
+
+/* Edit shares the primary Inspector and keeps monitor controls outside the picture. */
+#params-panel > .insp-body { display:none; }
+.panel-container[data-space="edit"] #params-panel > .insp-body { display:flex; }
+.panel-container[data-space="edit"] #params-panel > :not(.panel-titlebar,.insp-body),
+.panel-container:not([data-space="viewer"]) .dock-view-body > .imageviewer-toolbar,
+.panel-container[data-space="edit"] :is(.ws-compare,#rotate-btn,#overlays-btn,#overlays-more-btn) {
+    display:none !important;
+}
+.ws-display > .src-viewctl { flex:none; margin-left:auto; }
+.ws-display > .src-viewctl .src-mode { width:32px; }

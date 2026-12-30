@@ -5,6 +5,7 @@ import { VIEWER_ACTIONS, runViewerAction, viewerActionKeyLabel } from "./imageVi
 import { PREF, pref, setPref } from "./imageViewer_settings.js";
 import { notice } from "./imageViewer_exportUI.js";
 
+const sidebarGroups = { left: ["history","browser"], right: ["params","agentChat"] };
 const paths = {
     plus:"M12 5v14M5 12h14", search:"M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
     sliders:"M3 7h6m4 0h8M3 17h10m4 0h4M9 4h4v6H9zM13 14h4v6h-4z",
@@ -123,10 +124,11 @@ export const WorkspaceMixin = {
     workspaceView(a) {
         return [
             { label: "Project context…", run: () => this.container.querySelector("#context-button").click() },
-            { label: "Cycle compare modes", run: () => this.cycleCompareMode() },
+            this.isEditTab() ? { label: "Dual viewer", run: () => this.editSrcViewerMode() }
+                : { label: "Cycle compare modes", run: () => this.cycleCompareMode() },
             { label: "Fit to screen", run: () => this.fitView() },
-            { label: check(this.showOverlays, "Overlays"), run: () => this.toggleOverlays() },
-            { label: "Overlay options…", run: () => this._overlaysMenu(null, a) },
+            ...(this.isEditTab() ? [] : [{ label: check(this.showOverlays, "Overlays"), run: () => this.toggleOverlays() },
+            { label: "Overlay options…", run: () => this._overlaysMenu(null, a) }]),
             { label: "Framing mask…", run: () => this._frameMaskMenu(null, a) },
             { label: "Sound options…", run: () => this._viewerAudioMenu(a) },
             { label: "Full screen", run: () => this.toggleFullscreen() },
@@ -226,6 +228,8 @@ export const WorkspaceMixin = {
                     else if (key === "switch") {
                         if (bar.classList.contains("view-titlebar")) this._dockViewMenu(b);
                         else this._dockSwitchMenu(id,b);
+                    } else if (key === "close" && Object.values(sidebarGroups).some(ids => ids.includes(id))) {
+                        this.workspaceOpenPanel(id);
                     } else target.click();
                 }});
             }
@@ -243,7 +247,7 @@ export const WorkspaceMixin = {
     workspaceRails() {
         const main = this.container.querySelector(".main-area");
         this._wsRails = {};
-        for (const [side,ids] of [["left",["history","browser"]],["right",["params","agentChat"]]]) {
+        for (const [side,ids] of Object.entries(sidebarGroups)) {
             const rail = this._wsRails[side] = el(main,"div","ws-rail ws-" + side);
             // Any space-specific panels in the rail remain reachable as a group.
             button(rail,"menu","Show " + side + " panels", () => {
@@ -286,10 +290,16 @@ export const WorkspaceMixin = {
         if (close && drawer) {
             this._wsDrawer = null;
         } else if (close) {
+            // Close the sidebar slot without exposing another tab underneath.
+            // Independent splits and custom panels retain their own visibility.
+            const group = Object.values(sidebarGroups).find(ids => ids.includes(id)) || [id];
+            const found = this._dockEntry(id);
+            for (const mate of this._dockTabMates(found)) {
+                if (group.includes(mate.id)) mate.hidden = true;
+            }
             this.setPanelDocked(id,false);
         } else {
-            if (id === "agentChat") this.agentPanelOpen();
-            else if (!this.isPanelDocked(id)) this.setPanelDocked(id,true);
+            if (!this.isPanelDocked(id)) this.setPanelDocked(id,true);
             else this.dockTabFront(id);
             this._wsDrawer = node?.closest(".ws-auto");
         }

@@ -26,8 +26,8 @@ Thumbnails are sorted into groups. The group comes from the `group` input of the
 | Action | Input |
 |---|---|
 | Newer / older | <kbd>↑</kbd> / <kbd>↓</kbd> |
-| Multi-select | <kbd>Ctrl</kbd>+click, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+click for a range |
-| Compare | <kbd>Shift</kbd>+click two items, or select several and press <kbd>C</kbd> ([Comparing](viewer.md#comparing)) |
+| Multi-select | Click the first item, then **Shift**-click the last for a range. **Ctrl**-click (**Cmd** on Mac) toggles individual items. Hold **Ctrl** or **Cmd** with **Shift** to add another range. |
+| Compare | Select two or more items and press <kbd>C</kbd> ([Comparing](viewer.md#comparing)) |
 | Remove from History | <kbd>Shift</kbd>+<kbd>Delete</kbd> or right-click ▸ **Remove**; the file on disk is kept |
 | Clear | History options **••• → Clear History** |
 

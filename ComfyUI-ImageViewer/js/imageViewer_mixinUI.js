@@ -598,7 +598,7 @@ export const UIMixin = {
         if (this.dockSpaceLeave && prevTab !== k) this.dockSpaceLeave(prevTab, k);
         // An Edit tab hands the viewport back before anything else is shown.
         if (this._editPlayOn && !(prevTab === k && this.isEditTab(k))) this.editPlayLeave();
-        // ...and its panels (Edit, Inspector, Effects) are up only with a cut's tab.
+        // ...and its panels (Edit, Mixer, Effects) are up only with a cut's tab.
         if (this.editTlTabHidden && !this.isEditTab(k)) this.editTlTabHidden(!!prevTab && this.isEditTab(prevTab));
         // A motion tab's editor sits over the viewport, with its panels (Layers, Properties, Timeline).
         if (this._mgOn && !(this.isMotionTab && this.isMotionTab(k))) this.mgTabLeave();
