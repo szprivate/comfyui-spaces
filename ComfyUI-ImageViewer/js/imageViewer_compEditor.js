@@ -1070,16 +1070,6 @@ export function createCompEditor(host, opts = {}) {
             + `shown on ${out}. Config: ${info.source}${info.path ? ` (${info.path})` : ""}; working space ${info.working}`;
     }
     let lastDirty = null;
-    let fmBtn = null;
-    /** The framing mask's button: lit while a mask is on, its ratio in the tip. */
-    function drawFmBtn() {
-        if (!fmBtn) return;
-        const m = maskOf(o.frameMask && o.frameMask());
-        fmBtn.classList.toggle("on", !!m);
-        fmBtn.setAttribute("aria-pressed", m ? "true" : "false");
-        fmBtn.title = m ? `Framing mask ${m.label} is on: click to switch it off (Shift+G). Right-click or ▾: ratio and opacity`
-            : "Framing mask: dim the picture outside an aspect ratio - 16:9, 2.39:1, 9:16 ... (Shift+G). Right-click or ▾ to choose";
-    }
     function renderBar() {
         bar.replaceChildren();
         // The comp's name is the viewer tab's; changes not saved are a * there (o.onDirty).
@@ -1159,23 +1149,12 @@ export function createCompEditor(host, opts = {}) {
         vtBtn = tb("scan", "", "The viewer's tools: compare with a second node (A / B wipe, difference), the pixel sampler, scopes, out-of-range colours, guides"
             + (vtOn.length ? ` - on: ${vtOn.join(", ")}` : ""), () => popMenu(vtBtn, viewTools.menuItems()), "cp-vtools cp-wide" + (vtOn.length ? " on" : ""));
         vtBtn.append(el(doc, "span", "cp-mini-caret", "▾"));
-        // The framing mask, the viewer's own (same ratio, opacity and Shift+G): a click switches it, the caret
-        // or a right-click opens its menu.
-        fmBtn = o.frameMask ? tb("frameMask", "", "", () => o.frameMaskToggle(), "cp-fmask-btn cp-wide") : null;
-        if (fmBtn) {
-            const caret = el(doc, "span", "cp-mini-caret cp-fmask-more", "▾");
-            caret.title = "Framing mask: the ratio and its opacity";
-            caret.addEventListener("click", (e) => { e.stopPropagation(); o.frameMaskMenu(e, fmBtn); });
-            fmBtn.oncontextmenu = (e) => o.frameMaskMenu(e, fmBtn);
-            fmBtn.append(caret);
-            drawFmBtn();
-        }
         bar.append(
             tb("undo", "", "Undo (Ctrl+Z)", undo, "cp-undo"), tb("redo", "", "Redo (Ctrl+Shift+Z)", redo, "cp-redo"),
             // Everything that only changes how the picture is LOOKED AT, together on the right by Fit.
             el(doc, "span", "mg-spacer"),
             proxy, gpuBtn, regionBtn, el(doc, "span", "mg-sep"), chanBtn, el(doc, "span", "mg-sep"), exp, ...(disp ? [disp] : []), el(doc, "span", "mg-sep"), eyes,
-            vtBtn, ...(fmBtn ? [fmBtn] : []),
+            vtBtn,
             ...(has3d() && o.room3d ? [tb("box", "3D", st.room ? "Back to the picture (the 2D view)" : "The 3D room: look around the scene a Render3D draws, and move the selected Card, Shape, Light or Camera with the gizmo (W move, E turn, R scale; Alt + drag tumbles, F frames)", () => setRoom(!st.room), "cp-3d cp-wide" + (st.room ? " on" : "")),
                 tb("columns", "", st.roomSplit ? "The 3D room over the picture" : "The 3D room beside the picture (side by side)", () => setRoomSplit(!st.roomSplit), "cp-3dsplit" + (st.roomSplit ? " on" : ""))] : []),
             el(doc, "span", "mg-sep"),
@@ -4903,7 +4882,7 @@ export function createCompEditor(host, opts = {}) {
         setFormat(patch) { mutate(() => Object.assign(st.comp.format, patch)); if (o.onComp) o.onComp(); },
         refresh: () => refresh(),
         /** The viewer's framing mask changed: draw it again, and light the bar's button. */
-        frameMaskChanged: () => { drawFmBtn(); renderOverlay(); },
+        frameMaskChanged: () => renderOverlay(),
         relayout() { layoutCanvas(); if (!st.graph.fitted) frameAll(); animDraw(); },
         /** The Curve Editor / Dope Sheet host (imageViewer_compAnim.js). */
         anim: () => anim(),

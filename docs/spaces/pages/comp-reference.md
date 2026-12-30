@@ -293,7 +293,7 @@ The **Viewer** menu in the bar holds the tools for looking at the picture. None 
 
 The sampler and the scopes read the preview at its proxy size.
 
-The **framing mask** button right of **Viewer** dims the picture outside an aspect ratio (2.39:1, 16:9, 9:16 or one of your own), over the format's box. It is the picture viewer's mask: the same ratio, opacity, edge line and label, set in the menu under its ▾ or a right-click. <kbd>Shift</kbd>+<kbd>G</kbd> on the picture switches it (on the graph that key is the grid).
+The **Framing mask** button beside **Overlays** at the top right of the picture panel dims the picture outside an aspect ratio (2.39:1, 16:9, 9:16 or one of your own), over the format's box. It is the picture viewer's mask: the same ratio, opacity, edge line and label, set in the menu under its ▾ or a right-click. <kbd>Shift</kbd>+<kbd>G</kbd> on the picture switches it (on the graph that key is the grid).
 
 Beside **Viewer** are the two controls that say what the picture is looked at in:
 

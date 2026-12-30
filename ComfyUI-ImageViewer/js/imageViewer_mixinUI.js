@@ -726,6 +726,8 @@ export const UIMixin = {
             this.setFrame(preferred >= bounds.min && preferred <= bounds.max ? preferred : bounds.min);
         } else {
             if (this._exitVideoMode) this._exitVideoMode();
+            // An empty Viewer has no setFrame call to release the 3D viewport.
+            this._exitModelMode?.();
             this.imgBase.src = "";
             this._updatePathBar(null);
             // Nothing on screen has no shape; without this the overlay keeps

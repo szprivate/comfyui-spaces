@@ -95,6 +95,33 @@ class MenuBarPaneTests(unittest.TestCase):
     def _root(self, pg):
         return "window.__panel._modelView().root"
 
+    def test_shared_display_controls_in_narrow_3d_header(self):
+        pg = self._page()
+        self.addCleanup(pg.close)
+        pg.set_default_timeout(5000)
+        pg.evaluate("() => __panel.style.width='520px'")
+        tint = "() => getComputedStyle(__panel._spaceTrigger).backgroundColor"
+        scene_color = pg.evaluate(tint)
+        self.assertNotEqual(scene_color, "rgba(0, 0, 0, 0)")
+        bar = pg.locator(".view-titlebar .ws-modes:visible")
+        bar.locator("#overlays-btn").click()
+        self.assertFalse(pg.evaluate("__panel.showOverlays"))
+        bar.locator("#overlays-more-btn").click()
+        pg.wait_for_selector("#overlays-menu:visible")
+        pg.keyboard.press("Escape")
+        bar.locator("#overlays-btn").click()
+        bar.locator("#frame-mask-btn").click()
+        self.assertTrue(pg.evaluate("__panel._frameMask().on"))
+        bar.locator("#frame-mask-more-btn").click()
+        pg.wait_for_selector("#frame-mask-menu:visible")
+        pg.keyboard.press("Escape")
+        pg.evaluate("() => { __panel.style.width='1400px'; __panel.viewerSpaceOpen(); }")
+        pg.wait_for_selector(".ws-display #overlays-btn:visible")
+        self.assertNotEqual(scene_color, pg.evaluate(tint))
+        self.assertFalse(pg.evaluate("__panel._modelMode"))
+        self.assertEqual(pg.locator(".ws-display #frame-mask-btn:visible").get_attribute("aria-pressed"), "true")
+        self.assertEqual(self.errors, [])
+
     def test_the_menu_bar_and_the_tool_column(self):
         pg = self._page()
         try:

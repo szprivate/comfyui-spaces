@@ -713,7 +713,6 @@ export const CompPanelMixin = {
             // The viewer's framing mask (imageViewer_frameMasks.js), drawn over the comp's format box.
             frameMask: () => (this._frameMask ? this._frameMask() : null),
             frameMaskToggle: () => { if (this.frameMaskToggle) this.frameMaskToggle(); },
-            frameMaskMenu: (e, anchor) => { if (this._frameMaskMenu) this._frameMaskMenu(e, anchor); },
             ocioInfo: () => this._cpOcioInfo(),
             tools: (op, extra) => this._cpTools(op, extra),
             ocioLut: (spec) => this._cpOcioLut(spec, rec),

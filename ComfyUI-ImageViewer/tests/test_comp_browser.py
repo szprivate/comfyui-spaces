@@ -2660,23 +2660,24 @@ class CompBrowserTests(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_the_viewers_framing_mask_is_drawn_over_the_comp(self):
-        """The Viewer's framing mask in the Comp viewer (Sebastian 2026-12-03): its button in the Comp bar, the same
+        """The Viewer's framing mask in the Comp viewer (Sebastian 2026-12-03): its button in the main view header, the same
         state as the Viewer's (ratio, opacity, Shift+G), drawn over the comp's format box under the guides."""
         pg = self.page()
         self.new_comp(pg)
         pg.evaluate(f"() => {{ const e = {self.ED}; const c = e.comp().nodes.find((n) => n.id === 'Constant1'); c.color = [0.5, 0.5, 0.5, 1]; e.comp().nodes.find((n) => n.type === 'output').inputs = ['Constant1']; e.refresh(); }}")
         pg.wait_for_timeout(400)
-        BAR = f"{self.ED}.stage.closest('.cp-root').querySelector('.mg-bar')"
+        bar = pg.locator(".view-titlebar .ws-modes:visible")
+        toggle = bar.locator("#frame-mask-btn")
         MASK = "__panel.container.querySelector('.cp-over .cp-fmask')"
-        # Off at first: the button is there (right of the viewer's tools), unlit, and nothing over the picture.
-        self.assertEqual(pg.evaluate(f"() => [...{BAR}.children].indexOf({BAR}.querySelector('.cp-fmask-btn')) - [...{BAR}.children].indexOf({BAR}.querySelector('.cp-vtools'))"), 1)
-        self.assertFalse(pg.evaluate(f"() => {BAR}.querySelector('.cp-fmask-btn').classList.contains('on')"))
+        self.assertTrue(bar.locator("#overlays-btn").is_visible())
+        self.assertFalse(bar.locator(".ws-compare").is_visible())
+        self.assertEqual(toggle.get_attribute("aria-pressed"), "false")
         self.assertIsNone(pg.evaluate(f"() => {MASK}"))
         # A click switches it on (the viewer's default ratio, 2.39:1), lit, over the format box.
-        pg.evaluate(f"() => {BAR}.querySelector('.cp-fmask-btn').click()")
+        toggle.click()
         pg.wait_for_timeout(200)
         self.assertTrue(pg.evaluate("() => __panel._frameMask().on"))
-        self.assertTrue(pg.evaluate(f"() => {BAR}.querySelector('.cp-fmask-btn').classList.contains('on')"))
+        self.assertEqual(toggle.get_attribute("aria-pressed"), "true")
         got = pg.evaluate(f"""() => {{ const g = {MASK}; const r = g.querySelector('.cp-fmask-line');
             return {{ ratio: Number(g.dataset.ratio), w: Number(r.getAttribute('width')), h: Number(r.getAttribute('height')),
                      label: g.querySelector('.cp-fmask-label').textContent, F: {self.ED}.comp().format }}; }}""")
@@ -2690,7 +2691,7 @@ class CompBrowserTests(unittest.TestCase):
         import io
         im = Image.open(io.BytesIO(shot)).convert("RGB")
         box = pg.evaluate(f"() => {{ const r = {self.ED}.canvas.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }}")
-        pg.evaluate(f"() => {BAR}.querySelector('.cp-fmask-btn').click()")
+        toggle.click()
         pg.wait_for_timeout(200)
         im0 = Image.open(io.BytesIO(pg.screenshot())).convert("RGB")
         top = (int(box[0] + box[2] / 2), int(box[1] + 3))
@@ -2699,7 +2700,7 @@ class CompBrowserTests(unittest.TestCase):
         self.assertEqual(im.getpixel(mid), im0.getpixel(mid))
         self.assertIsNone(pg.evaluate(f"() => {MASK}"))
         # The menu is the viewer's own: a ratio picked there is drawn here at once, and kept for the Viewer.
-        pg.evaluate(f"() => {BAR}.querySelector('.cp-fmask-more').click()")
+        bar.locator("#frame-mask-more-btn").click()
         pg.wait_for_timeout(200)
         self.assertTrue(pg.evaluate("() => !!__panel.container.querySelector('#frame-mask-menu')"))
         pg.evaluate("() => __panel.container.querySelector('#frame-mask-menu .frame-mask-pick[data-mask=\"0.56\"]').click()")
