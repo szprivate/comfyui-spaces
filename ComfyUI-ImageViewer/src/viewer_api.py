@@ -3894,10 +3894,10 @@ try:
             except ValueError as e:
                 return web.json_response({"error": str(e)}, status=400)
             text = await _off_loop(viewer_state.load, where, context)
+            headers = {"Cache-Control": "no-store", "X-Spaces-Profile": viewer_state.cache_scope(where)}
             if text is None:
-                return web.Response(status=204, headers={"Cache-Control": "no-store"})
-            return web.Response(text=text, content_type="application/json",
-                                headers={"Cache-Control": "no-store"})
+                return web.Response(status=204, headers=headers)
+            return web.Response(text=text, content_type="application/json", headers=headers)
 
         async def _imageviewer_viewer_state_save(request):
             ok, why = path_access.same_origin(request)

@@ -162,8 +162,8 @@ const GAP = 5;
 const DRAG_SLOP = 4;
 // The main view, where a panel id is asked for (its drag, its maximise). Never a key of DOCK_PANELS.
 const VIEW_ID = "__view__";
-// A panel's least room, with the room round its card (a 3 px margin each side). An instance asks for its kind's.
-const CARD = 6;
+// A panel's least room, with the room round its card (a 1 px workspace margin each side). An instance asks for its kind's.
+const CARD = 2;
 const _dockSpec = (id) => DOCK_PANELS[dockBase(id)];
 const _minOf = (id) => { const s = _dockSpec(id); return s ? { w: s.minW + CARD, h: s.minH + CARD } : null; };
 const _dockLabel = (id) => { const s = _dockSpec(id); const n = dockInstN(id); return s ? s.label + (n > 1 ? " " + n : "") : id; };
@@ -432,7 +432,7 @@ export const DockMixin = {
     /** A node's element: a panel's own, the picture's place, or the split's box (made the first time). */
     _dockNodeEl(n) {
         if (!n) return null;
-        if (DT.isPanel(n)) return this._dockPanelEl(n.id);
+        if (DT.isPanel(n)) return n.id === VIEW_ID ? this.dockViewEl : this._dockPanelEl(n.id);
         if (DT.isView(n)) return this.dockViewEl || null;
         if (this.dockLayout && n === this.dockLayout.root) return this._dockRootEl || null;
         const map = this._dockSplitEls || (this._dockSplitEls = new WeakMap());
@@ -479,9 +479,10 @@ export const DockMixin = {
             if (!el) return;
             used.add(el);
             if (n._detached) return;
+            el.classList.remove("window-max");
             if (parentEl && el.parentNode !== parentEl) parentEl.appendChild(el);
             el.style.order = String(order);
-            if (DT.isPanel(n)) {
+            if (DT.isPanel(n) && n.id !== VIEW_ID) {
                 const row = parent && parent.split === "row";
                 const side = DT.sideOf(root, n.id);
                 el.classList.add("dock-card");
@@ -520,7 +521,7 @@ export const DockMixin = {
         this._syncDockTabs();
         this._dockMaxSync();
         this._syncPanelToggleButtons();
-        if (this.panelWindows) this.syncPanelWindows();
+        if (this.panelWindows) this.syncPanelWindows(place,used);
         this._notifyPanelsShown();
         this.syncWorkspaceRails?.();
 
@@ -568,15 +569,15 @@ export const DockMixin = {
 
     // The title bar of a panel that shares its place names every panel there:
     // the one in front as it is, the others as tabs to press. The main view can be one of them.
-    _syncDockTabs() {
-        DT.walk(this.dockLayout.root, (entry, parent) => {
-            if (!DT.isTabbable(entry) || !parent) return;
-            const isView = DT.isView(entry);
+    _syncDockTabs(root = this.dockLayout.root) {
+        DT.walk(root, (entry, parent) => {
+            if (!DT.isTabbable(entry) || !parent || entry._detached) return;
+            const isView = DT.isView(entry) || entry.id === VIEW_ID;
             const el = isView ? this.dockViewEl : this._dockPanelEl(entry.id);
             const bar = el && el.querySelector(":scope > .panel-titlebar");
             const name = bar && bar.querySelector(":scope > .pt-name");
             if (!name) return;
-            const mates = DT.tabMates(parent.children, entry.tab).filter((p) => !p.hidden);
+            const mates = DT.tabMates(parent.children, entry.tab).filter((p) => !p.hidden && !p._detached);
             if (entry.hidden || entry.behind || mates.length < 2) {
                 if (name._tabs) {
                     name._tabs = ""; name.classList.remove("pt-tabs");
@@ -584,7 +585,7 @@ export const DockMixin = {
                 }
                 return;
             }
-            const label = (p) => (DT.isView(p) ? this._dockViewText() : _dockLabel(p.id));
+            const label = (p) => (DT.isView(p) || p.id === VIEW_ID ? this._dockViewText() : _dockLabel(p.id));
             const sig = mates.map(label).join(",") + "|" + label(entry);
             if (name._tabs === sig) return;
             name._tabs = sig;
@@ -789,6 +790,7 @@ export const DockMixin = {
 
     isPanelDocked(id) {
         id = _dockId(id);
+        if (this.panelWindows?.has(id)) return true;
         const found = this._dockEntry(id);
         return !!(found && !found.entry.hidden);
     },
@@ -796,6 +798,8 @@ export const DockMixin = {
     /** Is the panel open AND the one drawn in its place (not behind another's tab)? */
     isPanelFront(id) {
         id = _dockId(id);
+        const group = this.panelWindows?.get(id);
+        if (group) return !DT.locate(group.root,id)?.node.behind && (!group.max || group.max === id);
         const found = this._dockEntry(id);
         return !!(found && !found.entry.hidden && !found.entry.behind);
     },
@@ -807,12 +811,14 @@ export const DockMixin = {
 
     /** Is the main view behind a panel's tab (Sebastian 2026-11-20: panels can be tabs of the main view)? */
     isViewBehind() {
+        if (this.panelWindows?.has(VIEW_ID)) return !this.isPanelFront(VIEW_ID);
         const v = this.dockLayout && DT.findView(this.dockLayout.root);
         return !!(v && v.node.tab && v.node.behind);
     },
 
     /** Bring the main view to the front of the place it shares with panels as tabs. */
     dockViewFront() {
+        if (this.panelWindows?.has(VIEW_ID)) return this.dockTabFront(VIEW_ID);
         const v = this.dockLayout && DT.findView(this.dockLayout.root);
         if (!v || !v.parent || !v.node.tab || !v.node.behind) return false;
         const mates = DT.tabMates(v.parent.children, v.node.tab);
@@ -832,6 +838,13 @@ export const DockMixin = {
 
     /** Bring a panel to the front of the place it shares. */
     dockTabFront(id) {
+        const group = this.panelWindows?.get(id);
+        if (group) {
+            const {node,parent} = DT.locate(group.root,id);
+            for (const p of DT.tabMates(parent.children,node.tab)) p.behind = p !== node;
+            group.max = null;
+            return this.windowsChanged();
+        }
         const found = this._dockEntry(id);
         if (!found || found.entry.hidden) return;
         const mates = this._dockTabMates(found);
@@ -860,7 +873,10 @@ export const DockMixin = {
     /** Show or hide a panel, keeping the place it had. */
     setPanelDocked(id, visible) {
         if (this.panelWindows?.has(id)) {
-            if (visible) return this.panelWindows.get(id).win.focus();
+            if (visible) {
+                this.dockTabFront(id);
+                return this.panelWindows.get(id).win.focus();
+            }
             this.movePanel(id,null);
         }
         id = _dockId(id);
@@ -948,7 +964,12 @@ export const DockMixin = {
         const before = this._dockShown || new Set();
         const now = new Set();
         // In front counts: a tab brought up is a panel coming into view.
-        for (const p of DT.panels(this.dockLayout.root)) if (!p.hidden && !p.behind) now.add(p.id);
+        for (const p of DT.panels(this.dockLayout.root)) {
+            if (!p._detached && !p.hidden && !p.behind) now.add(p.id);
+        }
+        for (const group of new Set(this.panelWindows?.values())) {
+            for (const p of DT.panels(group.root)) if (!p.behind && p.id !== VIEW_ID) now.add(p.id);
+        }
         this._dockShown = now;
         if (before.has("agentChat") && !now.has("agentChat")) {
             try { this._agentPanelRelease(); }
@@ -1251,7 +1272,7 @@ export const DockMixin = {
         const label = this._dockViewLabel(this.activeTab);
         name.title = label ? `Main view: ${label}` : "Main view";
         // Sharing its place with panels as tabs: the tabs carry the name (the label changes with the tab shown).
-        if (name._tabs) { this._syncDockTabs(); return; }
+        if (name._tabs) { this._syncDockTabs(this.panelWindows?.get(VIEW_ID)?.root); return; }
         const text = this._dockViewText();
         if (name.textContent !== text) name.textContent = text;
     },
@@ -1552,10 +1573,22 @@ export const DockMixin = {
         return found ? found.entry : null;
     },
 
-    isPanelCollapsed(id) { const e = this._dockEntryOf(id); return !!(e && e.collapsed); },
+    isPanelCollapsed(id) {
+        const group = this.panelWindows?.get(id);
+        const entry = group ? DT.locate(group.root,id)?.node : this._dockEntryOf(id);
+        return !!entry?.collapsed;
+    },
 
     /** Fold a panel to its title bar (kept in the layout), or open it again. A tab group folds as one. */
     dockToggleCollapsed(id, on) {
+        const windowGroup = this.panelWindows?.get(id);
+        if (windowGroup) {
+            const {node,parent} = DT.locate(windowGroup.root,id);
+            const collapsed = on ?? !node.collapsed;
+            for (const n of node.tab ? DT.tabMates(parent.children,node.tab) : [node]) n.collapsed = collapsed;
+            windowGroup.max = null;
+            return this.windowsChanged();
+        }
         const found = this._dockEntry(id);
         if (!found) return;
         const e = found.entry;
@@ -1567,10 +1600,16 @@ export const DockMixin = {
         if (this.queuePersistViewerState) this.queuePersistViewerState();
     },
 
-    isPanelMaximized(id) { return this._dockMaxId === id; },
+    isPanelMaximized(id) { return this.panelWindows?.get(id)?.max === id || this._dockMaxId === id; },
 
     /** One panel over the whole viewer between its tab bar and its transport, until pressed again (not saved). */
     dockToggleMaximized(id, on) {
+        const group = this.panelWindows?.get(id);
+        if (group) {
+            if (this.isPanelCollapsed(id)) this.dockToggleCollapsed(id,false);
+            group.max = (on ?? group.max !== id) ? id : null;
+            return this.windowsChanged();
+        }
         const want = on === undefined ? this._dockMaxId !== id : !!on;
         if (want && id === VIEW_ID && this.isViewBehind()) this.dockViewFront();
         if (want && id !== VIEW_ID) {
@@ -1693,6 +1732,8 @@ export const DockMixin = {
 
     /** What a drop does: into a place as a tab, or beside a place (which splits it). */
     _dockDrop(id, target) {
+        const group = this.panelWindows?.get(id);
+        if (group) return this.windowDrop(group,id,target);
         if (!target) return false;
         if (id === VIEW_ID) {
             if (target.kind === "tab") return this.dockViewSwap(target.ref.id);
@@ -1705,30 +1746,33 @@ export const DockMixin = {
     },
 
     _beginDockDrag(id) {
+        const group = this.panelWindows?.get(id);
+        const host = group?.container || this.container;
+        const overlay = group?.overlay || this.dockOverlay;
         this._dockDragId = id;
         // Escape cancels ONE drag. The flag used to be set and never cleared, so after a single Escape every later
         // drag found "nowhere" to drop and panels could not be moved again until the page was reloaded.
         this._dockDragCancelled = false;
         // An embedded frame under the pointer must not take the moves away from the header.
-        this.container?.classList?.add("dock-drag-on");
+        host?.classList?.add("dock-drag-on");
         const el = id === VIEW_ID ? this.dockViewEl : this._dockPanelEl(id);
         if (el) {
             el.classList.add("dock-dragging");
             const bar = el.querySelector(":scope > .panel-titlebar");
             if (bar) bar.classList.add("dragging");
         }
-        if (!this.dockOverlay) return;
+        if (!overlay) return;
 
-        const doc = this.dockOverlay.ownerDocument;
-        this.dockOverlay.innerHTML = "";
+        const doc = overlay.ownerDocument;
+        overlay.innerHTML = "";
         this._dockPreviewEl = doc.createElement("div");
         this._dockPreviewEl.className = "dock-preview";
         this._dockGhostEl = doc.createElement("div");
         this._dockGhostEl.className = "dock-ghost";
         this._dockGhostEl.textContent = id === VIEW_ID ? "Main view" : _dockLabel(id);
-        this.dockOverlay.appendChild(this._dockPreviewEl);
-        this.dockOverlay.appendChild(this._dockGhostEl);
-        this.dockOverlay.classList.add("active");
+        overlay.appendChild(this._dockPreviewEl);
+        overlay.appendChild(this._dockGhostEl);
+        overlay.classList.add("active");
 
         this._dockMeasure();
 
@@ -1738,25 +1782,28 @@ export const DockMixin = {
             this._endDockDrag(id);
         };
         this._dockEscHandler = esc;
-        (this.container.ownerDocument.defaultView || window).addEventListener("keydown", esc, true);
+        (host.ownerDocument.defaultView || window).addEventListener("keydown", esc, true);
     },
 
     _endDockDrag(id) {
-        this.container?.classList?.remove("dock-drag-on");
+        const group = this.panelWindows?.get(id);
+        const host = group?.container || this.container;
+        const overlay = group?.overlay || this.dockOverlay;
+        host?.classList?.remove("dock-drag-on");
         const el = id === VIEW_ID ? this.dockViewEl : this._dockPanelEl(id);
         if (el) {
             el.classList.remove("dock-dragging");
             const bar = el.querySelector(":scope > .panel-titlebar");
             if (bar) bar.classList.remove("dragging");
         }
-        if (this.dockOverlay) {
-            this.dockOverlay.classList.remove("active");
-            this.dockOverlay.innerHTML = "";
+        if (overlay) {
+            overlay.classList.remove("active");
+            overlay.innerHTML = "";
         }
         this._dockPreviewEl = this._dockGhostEl = null;
         this._dockDragId = null;
         if (this._dockEscHandler) {
-            (this.container.ownerDocument.defaultView || window)
+            (host.ownerDocument.defaultView || window)
                 .removeEventListener("keydown", this._dockEscHandler, true);
             this._dockEscHandler = null;
         }
@@ -1765,16 +1812,24 @@ export const DockMixin = {
     // Measured once per drag: nothing moves until the drop, so every pointermove after this is arithmetic — no
     // layout reads, no thrash.
     _dockMeasure() {
+        const group = this.panelWindows?.get(this._dockDragId);
+        if (group) {
+            const main = group.row.getBoundingClientRect();
+            const panels = DT.panels(group.root).filter(p => !p.behind).map(p => ({
+                id:p.id, kind:"panel", r:this._dockNodeEl(p).getBoundingClientRect()
+            }));
+            return this._dockRects = {main,root:main,panels,window:true};
+        }
         const mainArea = (this.dockOverlay && this.dockOverlay.parentNode) || this._dockRootEl.parentNode;
         const view = this.dockViewEl || this.viewport;
         this._dockRects = {
             main: mainArea.getBoundingClientRect(),
             root: this._dockRootEl.getBoundingClientRect(),
-            viewport: view.getBoundingClientRect(),
+            viewport: this.panelWindows?.has(VIEW_ID) ? null : view.getBoundingClientRect(),
             panels: [],
         };
         for (const p of DT.panels(this.dockLayout.root)) {
-            if (p.hidden || p.behind) continue;
+            if (p.hidden || p.behind || p._detached) continue;
             const pel = this._dockPanelEl(p.id);
             if (!pel) continue;
             const r = pel.getBoundingClientRect();
@@ -1808,14 +1863,14 @@ export const DockMixin = {
             const fx = (x - p.r.left) / Math.max(1, p.r.width), fy = (y - p.r.top) / Math.max(1, p.r.height);
             // The main view dropped on a panel's middle trades places with it (not with one of a tab group, nor while
             // it is a tab itself).
-            const tabbed = dragId === VIEW_ID && (DT.locate(this.dockLayout.root, p.id)?.node?.tab || DT.findView(this.dockLayout.root)?.node?.tab);
+            const tabbed = !R.window && dragId === VIEW_ID && (DT.locate(this.dockLayout.root, p.id)?.node?.tab || DT.findView(this.dockLayout.root)?.node?.tab);
             if (fx > 0.3 && fx < 0.7 && fy > 0.3 && fy < 0.7 && !tabbed) return { kind: "tab", ref: p };
             const d = { left: fx, right: 1 - fx, top: fy, bottom: 1 - fy };
             const edge = DT.EDGES.reduce((a, k) => (d[k] < d[a] ? k : a), "left");
             return { kind: "edge", ref: { kind: "panel", id: p.id }, edge, r: p.r, side: edge };
         }
         const v = R.viewport;
-        if (dragId === VIEW_ID) return null;
+        if (R.window || dragId === VIEW_ID) return null;
         if (inside(v)) {
             const fx = (x - v.left) / Math.max(1, v.width), fy = (y - v.top) / Math.max(1, v.height);
             // Above and below are shallower bands than the sides: a strip over or under the picture, not half of it.

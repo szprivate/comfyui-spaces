@@ -135,6 +135,8 @@ class StateFileRouteTests(unittest.TestCase):
                 ok = await c.post("/imageviewer/viewer_state", data=json.dumps(STATE),
                                   headers={"Content-Type": "application/json", "Origin": f"http://{host}"})
                 back = await c.get("/api/imageviewer/viewer_state")
+                self.assertTrue(first.headers["X-Spaces-Profile"])
+                self.assertEqual(first.headers["X-Spaces-Profile"], back.headers["X-Spaces-Profile"])
                 return (first.status, plain.status, other.status, bad.status, ok.status, await ok.json(),
                         back.status, await back.json())
         first, plain, other, bad, ok, okj, back, backj = asyncio.run(go())

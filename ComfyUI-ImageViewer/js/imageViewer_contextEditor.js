@@ -66,8 +66,13 @@ export function installContextEditor(panel, app) {
             return shot.reportValidity();
         }
         editing.beforeChange?.();
-        (editing.extra ??= {}).imageViewerContext = settings;
+        editing.extra = { ...editing.extra, imageViewerContext: settings };
         editing.afterChange?.();
+        // Metadata-only edits can bypass ComfyUI's canvas interaction listeners.
+        // Include the shot in its workflow draft even if no node was edited.
+        const tracker = app.extensionManager?.workflow?.activeWorkflow?.changeTracker;
+        if (tracker?.captureCanvasState) tracker.captureCanvasState();
+        else tracker?.checkState?.();
         close();
         panel.refreshContext();
         panel._stateContextTick();

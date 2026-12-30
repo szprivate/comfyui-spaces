@@ -6,7 +6,13 @@
 
 In Spaces Desktop, click **ComfyUI Graph** on the left rail to show the live workflow. You can also choose **Spaces → Toggle ComfyUI Graph** in the desktop app menu or press **Ctrl+Shift+G** (**Cmd+Shift+G** on macOS). Drag its divider to resize it or double-click its header to maximise. The native graph stays in the main window.
 
-On any Spaces panel, choose **••• → Move to new window**. To combine panels on a second monitor, open another panel’s **•••** menu and choose the existing window. In that window, **Arrange** switches between rows and columns. Drag the divider to adjust proportions. **Move** sends a panel to another window. **Return** puts it back into the main dock. Closing a secondary window returns all its panels. Save a workspace layout to recall the window groups and positions.
+On any Spaces panel, choose **••• → Move to new window**. To combine panels on a second monitor, open another panel’s **•••** menu and choose the existing window. Use the same panel headers in either window.
+
+- Drag a header to the edge of another panel to split it. Drop in the centre to group the panels as tabs.
+- Drag a divider to resize. Double-click a header to maximise or restore that panel within its window.
+- Open **•••** to add or change a panel, move it to another window or choose **Return to main window**. Closing a secondary window returns all its panels.
+
+Save a workspace layout to recall the window positions, splits and tabs.
 
 ## The viewer window in browser mode
 

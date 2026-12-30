@@ -225,6 +225,8 @@ export const WorkspaceMixin = {
                 this._previzCloseAddMenu();
                 return;
             }
+            const group = this.panelWindows?.get(id);
+            if (group) return popup(this,b,this.windowPanelMenu(id,group));
             const control = cls => bar.querySelector(".pt-" + cls);
             const items = [];
             for (const [key,label] of [["switch","Change panel…"],["add","Add panel…"],["max","Maximise / restore"],
@@ -352,7 +354,7 @@ export const WorkspaceMixin = {
     },
 
     workspaceOpenPanel(id) {
-        if (this.panelWindows?.has(id)) return this.panelWindows.get(id).win.focus();
+        if (this.panelWindows?.has(id)) return this.setPanelDocked(id,true);
         const node = this._dockPanelEl(id);
         const drawer = node?.closest(".ws-auto");
         const close = this.isPanelFront(id) && (!drawer || drawer.classList.contains("ws-drawer"));

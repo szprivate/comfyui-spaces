@@ -141,6 +141,8 @@ import { parseScene } from "./imageViewer_scene3d.js";
 import { viewerSettings, applyStartupPrefs, PrefsMixin, pref, setPref, PREF } from "./imageViewer_settings.js";
 
 let globalViewerPanel = null;
+let graphConfigured;
+const firstGraph = new Promise(resolve => { graphConfigured = resolve; });
 const watchedNodeIds  = new Set();
 
 // Tab keys the user opened by hand rather than ones mirroring a node in the
@@ -412,7 +414,9 @@ class ViewerPanel extends HTMLElement {
         let path = 'default';
         try { path = (window?.location?.pathname || 'default'); } catch (e) {}
         // Per context (the viewer context): its own copy (imageViewer_stateContext.js).
-        return contextStorageKey(`imageViewer:state:v1:${path}`, this._stateContext);
+        // Electron reuses the same host and port across ComfyUI user folders.
+        const profile = this.panelWindows && this._stateProfile ? ":profile:" + this._stateProfile : "";
+        return contextStorageKey(`imageViewer:state:v1:${path}${profile}`, this._stateContext);
     }
 
     queuePersistViewerState() {
@@ -512,6 +516,7 @@ class ViewerPanel extends HTMLElement {
         try {
             const raw = window.localStorage.getItem(this._getViewerStateStorageKey());
             if (raw) local = JSON.parse(raw);
+            if (this.panelWindows && local && local.context?.key !== this._stateContext?.key) local = null;
         } catch (e) {
             console.warn('imageViewer restore state parse failed', e);
         }
@@ -764,7 +769,20 @@ class ViewerPanel extends HTMLElement {
         this.currentHistoryKey   = null;
         this.currentHistoryIndex = null;
         this.historyCompare      = null;
-        const fileRead = await stateFileRead;
+        // Electron starts alongside ComfyUI. Wait for the workflow before opening
+        // shared tabs (a restored dirty tab would otherwise block the shot switch).
+        if (this.panelWindows && !this._stateContext) {
+            await Promise.race([firstGraph, new Promise(resolve => setTimeout(resolve, 3000))]);
+        }
+        let fileRead = await stateFileRead;
+        if (this.panelWindows) {
+            let active = this._stateContextNow();
+            while (active?.key !== this._stateContext?.key) {
+                this._stateContext = active;
+                fileRead = await this._stateFileRead(active);
+                active = this._stateContextNow();
+            }
+        }
         this._stateFileReady(fileRead);
         try { this.restoreViewerState(fileRead && fileRead.ok ? fileRead.state : null); }
         finally { this._viewerStateRestored = true; }   // from here on saves are safe
@@ -2023,6 +2041,8 @@ const IMAGE_VIEWER_EXTENSION = {
             },
         },
     ],
+
+    afterConfigureGraph() { graphConfigured(); },
 
     // A workflow saved while the viewer was "bEpic" names its nodes by the old
     // ids: they load as the nodes they are now.

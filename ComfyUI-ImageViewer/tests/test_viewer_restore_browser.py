@@ -292,6 +292,36 @@ class ViewerRestoreTests(unittest.TestCase):
         return fetch(path.includes('viewer_state') ? '/__state' + q : '/__state/other', opts);
     };"""
 
+    def test_desktop_startup_follows_late_workflow_and_user_folder(self):
+        pg = self.new_page()
+        pg.add_init_script("""window.spacesDesktopHost = true;
+            window.__fetchApi = async (path,opts) => {
+                if (!path.includes('viewer_state')) return {ok:false,status:404};
+                const headers = {'X-Spaces-Profile':'new-user'};
+                if (!path.includes('?context=')) return new Response(null,{status:204,headers});
+                return new Response(JSON.stringify({context:{key:'agenty:seq|shot'},savedAt:1,
+                    history:{all:[]},historyTagFilter:'shot-state'}),{headers});
+            };""")
+        pg.goto(f"http://127.0.0.1:{self.port}/restore.html?delay=200")
+        pg.wait_for_function("!!window.__panel")
+        pg.evaluate("""async () => {
+            const {app} = await import('/scripts/app.js');
+            app.graph.extra = {imageViewerContext:{sequence:'seq',shot:'shot'}};
+            window.__ext.afterConfigureGraph();
+        }""")
+        pg.wait_for_function("__panel._viewerStateRestored === true")
+        self.assertEqual(pg.evaluate("__panel._stateContext?.key"),"agenty:seq|shot")
+        self.assertEqual(pg.evaluate("__panel._restoredFrom"),"file")
+        self.assertIn("new-user", pg.evaluate("__panel._getViewerStateStorageKey()"))
+        pg.evaluate("""async () => {
+            const {app} = await import('/scripts/app.js');
+            app.graph.extra = {};
+            await __panel._stateContextSwitch(null);
+        }""")
+        self.assertIsNone(pg.evaluate("__panel._restoredFrom"))
+        self.assertEqual(pg.evaluate("Object.keys(__panel.allTabs)"),[])
+        self.assertEqual(self.errors, [])
+
     def test_ayon_editor_keeps_manual_settings(self):
         pg = self.new_page()
         self.open_viewer(pg)
@@ -341,6 +371,9 @@ class ViewerRestoreTests(unittest.TestCase):
         count = "() => (window.__panel.history.all || []).length"
         offer = "() => !!window.__panel.shadowRoot.querySelector('.iv-ctx-offer')"
         node = """async (on) => { const { app } = await import('/scripts/app.js');
+            app.extensionManager.workflow = {activeWorkflow:{changeTracker:{
+                captureCanvasState: () => { window.capturedShot = app.graph.extra.imageViewerContext.shot; }
+            }}};
             const root = window.__panel.shadowRoot;
             root.querySelector('#context-button').click();
             const form = root.querySelector('#context-editor');
@@ -349,6 +382,7 @@ class ViewerRestoreTests(unittest.TestCase):
             form.requestSubmit(); }"""
         key = "agenty:spec|spec_0210"
         pg.evaluate(node, True)
+        self.assertEqual(pg.evaluate("window.capturedShot"),"spec_0210")
         pg.wait_for_function("() => window.__panel._stateContext && !window.__panel._stateCtxBusy", timeout=8000)
         pg.wait_for_timeout(300)
         self.assertEqual(pg.evaluate(count), 0, "a new context starts empty")

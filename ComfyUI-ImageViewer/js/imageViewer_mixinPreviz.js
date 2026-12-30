@@ -1360,7 +1360,8 @@ export const PrevizMixin = {
      */
     _previzOpenMenu(entries, x, y, anchor = null, menuClass = "") {
         this._previzCloseAddMenu();
-        const host = this._previzMenuHost();
+        const host = anchor && anchor.ownerDocument !== this.container.ownerDocument
+            ? anchor.closest(".panel-container") : this._previzMenuHost();
         if (!host) return null;
         const doc = host.ownerDocument;
 

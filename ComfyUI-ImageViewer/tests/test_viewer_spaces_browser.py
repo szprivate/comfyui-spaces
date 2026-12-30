@@ -119,6 +119,51 @@ class ViewerSpacesTests(unittest.TestCase):
         pg.evaluate("__panel.movePanel('params',null)")
         self.assertEqual(self.errors, [])
 
+    def test_detached_render_headers(self):
+        pg = self.page(True)
+        pg.wait_for_function("__panel._viewerStateRestored === true")
+        with pg.context.expect_page() as popup:
+            pg.evaluate("""() => {
+                const p = __panel
+                for (const id of ['render3d','renderStack']) p.setPanelDocked(id,true)
+                window.g = p.movePanel('render3d')
+                p.movePanel('renderStack',g)
+            }""")
+        win = popup.value
+        win.set_default_timeout(3500)
+        headers = win.locator(".panel-titlebar:visible")
+        self.assertEqual(headers.count(), 2)
+        first = headers.filter(has_text="Render").first
+        first.locator(".ws-more").click()
+        self.assertTrue(win.get_by_text("Return to main window",exact=True).is_visible())
+        win.keyboard.press("Escape")
+        def drag(fraction):
+            src = headers.filter(has_text="AI Render Stack").locator(".pt-name").bounding_box()
+            dst = pg.evaluate("() => __panel.render3dPanel.getBoundingClientRect().toJSON()")
+            win.mouse.move(src["x"]+20, src["y"]+10)
+            win.mouse.down()
+            win.mouse.move(dst["x"]+dst["width"]/2, dst["y"]+fraction*dst["height"], steps=8)
+            win.mouse.up()
+        drag(.88)
+        self.assertEqual(pg.evaluate("g.root.children[0].split || g.root.split"),"col")
+        drag(.5)
+        self.assertEqual(headers.count(),1)
+        self.assertEqual(headers.locator(".pt-tab").count(),2)
+        headers.locator("button.pt-tab").click()
+        self.assertTrue(pg.evaluate("__panel.render3dPanel.clientHeight>0 && __panel.isPanelFront('render3d')"))
+        self.assertFalse(pg.evaluate("__panel.isPanelFront('renderStack')"))
+        pg.evaluate("() => { __panel.movePanel('params',g); }")
+        self.assertEqual(headers.count(), 2)
+        headers.filter(has_text="Inspector").locator(".pt-name").dblclick()
+        self.assertTrue(pg.evaluate("__panel.isPanelMaximized('params')"))
+        headers.filter(has_text="Inspector").locator(".pt-name").dblclick()
+        self.assertFalse(pg.evaluate("__panel.isPanelMaximized('params')"))
+        pg.evaluate("() => {const saved=__panel.serializeDock(); __panel.applyDockData(saved)}")
+        self.assertTrue(pg.evaluate("__panel.render3dPanel.querySelectorAll('.pt-tab').length===2"))
+        pg.evaluate("__panel.panelWindows.get('render3d').win.close()")
+        pg.wait_for_function("__panel.render3dPanel.ownerDocument === document")
+        self.assertEqual(self.errors, [])
+
     def test_desktop_host_without_query_flags(self):
         pg = self.page(desktop_host=True)
         self.assertTrue(pg.locator("#comfyui-image-viewer-panel .ws-comfyGraph").is_visible())

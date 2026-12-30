@@ -46,6 +46,11 @@ def folder(user_root, user="default"):
     return os.path.join(os.path.abspath(user_root), user, FOLDER)
 
 
+def cache_scope(where):
+    """Distinguish ComfyUI profiles sharing one browser origin without exposing paths."""
+    return hashlib.sha256(os.fsencode(os.path.realpath(where))).hexdigest()
+
+
 def names(context=None):
     """(file, copy before) for a context key, or the shared ones for none. Raises ValueError."""
     if context is None or context == "":

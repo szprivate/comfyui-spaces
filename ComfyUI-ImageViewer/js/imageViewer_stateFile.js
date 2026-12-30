@@ -94,12 +94,13 @@ export const StateFileMixin = {
         const read = (async () => {
             try {
                 const res = await api.fetchApi(STATE_FILE_ROUTE + contextQuery(ctx), { cache: "no-store" });
-                if (res && res.status === 204) return { ok: true, state: null };
+                const profile = res?.headers?.get?.("X-Spaces-Profile");
+                if (res && res.status === 204) return { ok: true, state: null, profile };
                 // An older viewer_api without the route: nothing to read, nothing to keep from.
                 if (res && res.status === 404) return { ok: true, state: null, missing: true };
                 if (!res || !res.ok) return { ok: false, why: `HTTP ${res ? res.status : "?"}` };
                 const state = await res.json();
-                return { ok: true, state: state && typeof state === "object" ? state : null };
+                return { ok: true, profile, state: state && typeof state === "object" ? state : null };
             } catch (e) {
                 return { ok: false, why: String(e && e.message || e) };
             }
@@ -110,6 +111,7 @@ export const StateFileMixin = {
 
     /** Called once by init with what _stateFileRead answered. */
     _stateFileReady(result) {
+        if (result?.profile) this._stateProfile = result.profile;
         this._stateFileWritable = !!(result && result.ok && !result.missing);
         if (result && !result.ok) {
             console.warn(`imageViewer: could not read the saved viewer state from ComfyUI's user folder (${result.why}); `

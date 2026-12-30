@@ -1,3 +1,4 @@
+import * as DT from "./imageViewer_dockTree.js";
 // The native ComfyUI Vue tree stays mounted in its original document. The dock
 // supplies its rectangle, preserving LiteGraph's input handlers and workflow.
 export function desktopMode() {
@@ -64,6 +65,7 @@ export const StandaloneMixin = {
 
     panelWindowActions(id) {
         return [
+            ...(this.panelWindows.has(id) ? [{label:"Return to main window", run:() => this.movePanel(id,null)}] : []),
             {label:"Move to new window", run:() => this.movePanel(id)},
             ...groups(this).filter(g => g !== this.panelWindows.get(id)).map(g => ({
                 label:"Move to " + g.win.document.title, run:() => this.movePanel(id,g)
@@ -93,102 +95,44 @@ export const StandaloneMixin = {
             :host {display:block!important;position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important}
             .panel-container {display:flex!important;position:fixed!important;inset:0!important;
                 width:100vw!important;height:100vh!important;transform:none!important}
-            .satellite {display:flex;flex:1;min-width:0;min-height:0;gap:4px;overflow:auto}
-            .satellite > section {display:flex;flex-direction:column;min-width:140px;min-height:100px;
-                flex:1 1 0;overflow:hidden}
-            .satellite > section {position:relative}
-            .pane-divider {position:absolute;inset:0 0 0 auto;width:6px;cursor:col-resize;z-index:10;touch-action:none}
-            .satellite[style*="column"] .pane-divider {inset:auto 0 0;height:6px;width:auto;cursor:row-resize}
-            section:last-child > .pane-divider {display:none}
-            .satellite > section > header {display:flex;gap:6px;align-items:center;padding:5px}
-            .satellite > section > header > span {flex:1}
-            .satellite > section > :last-child {flex:1 1 0!important;display:flex!important;
-                width:100%!important;height:auto!important;max-width:none!important;max-height:none!important;min-width:0!important;min-height:0!important;order:1!important}
-            .satellite > section > div > .panel-titlebar {display:none!important}
+            .satellite {display:flex;flex:1;min-width:0;min-height:0;position:relative;overflow:hidden}
+            .satellite > .dock-split {flex:1 1 0;width:100%;height:100%}
+            .satellite .window-max {position:fixed!important;inset:0!important;width:100%!important;
+                height:100%!important;z-index:100!important;display:flex!important}
         `;
         shadow.append(container,style);
         const row = doc.createElement("div");
         row.className = "satellite";
-        row.style.flexDirection = vertical ? "column" : "row";
+        const overlay = doc.createElement("div");
+        overlay.className = "dock-overlay";
+        row.append(overlay);
         container.append(row);
-        const group = {win,container,row};
-        // Keep a split's proportions as the window changes size or orientation.
-        row.addEventListener("pointerdown", e => {
-            const handle = e.target.closest(".pane-divider");
-            if (!handle) return;
-            const a = handle.parentNode, b = a.nextElementSibling;
-            if (!b) return;
-            const vertical = row.style.flexDirection === "column";
-            const axis = vertical ? "clientY" : "clientX";
-            const size = vertical ? "clientHeight" : "clientWidth";
-            const start = e[axis], length = a[size], total = length + b[size];
-            const weight = Number(a.style.flexGrow) + Number(b.style.flexGrow);
-            handle.setPointerCapture(e.pointerId);
-            handle.onpointermove = ev => {
-                const f = Math.max(.1, Math.min(.9, (length + ev[axis] - start) / total));
-                a.style.flexGrow = weight * f;
-                b.style.flexGrow = weight * (1-f);
-            };
-            handle.onlostpointercapture = () => {
-                handle.onpointermove = null;
-                this.queuePersistViewerState?.();
-            };
-        });
+        const group = {win,container,row,overlay,root:{split:vertical ? "col" : "row",children:[]}};
         win.addEventListener("pagehide", () => {
-            const before = this.panelWindows.size;
-            for (const id of ids(this,group)) this.panelWindows.delete(id);
-            if (this.isConnected && this.panelWindows.size !== before) this.windowsChanged();
+            const members = ids(this,group);
+            for (const id of members) this.panelWindows.delete(id);
+            if (this.isConnected && members.length) this.windowsChanged();
         }, {once:true});
         win.addEventListener("resize", () => this.queuePersistViewerState?.());
         return group;
     },
 
     movePanel(id, target, layout = {}) {
-        const el = panel(this,id);
-        if (!el || id === "comfyGraph") return;
+        if (!panel(this,id) || id === "comfyGraph") return;
         const old = this.panelWindows.get(id);
         const group = target === undefined ? this.newPanelWindow(layout) : target;
-        if (target === undefined && !group) return;
+        if (!group && target !== null) return;
+        if (group === old) return group;
         if (old) {
-            const section = el.closest("section");
+            DT.detach(old.root,id);
+            prune(old.root);
+            old.max = null;
             this.panelWindows.delete(id);
-            section?.remove();
         }
+        if (this._dockMaxId === id) this._dockMaxId = null;
         if (group) {
-            const doc = group.win.document;
-            const section = doc.createElement("section");
-            const header = doc.createElement("header");
-            const title = doc.createElement("span");
-            title.textContent = id === view ? "Main view" : el.querySelector(".pt-name")?.textContent || id;
-            header.append(title);
-            const action = (name,fn) => {
-                const b = doc.createElement("button");
-                b.textContent = name;
-                b.onclick = fn;
-                header.append(b);
-            };
-            action("Arrange", () => {
-                const s = group.row.style;
-                s.flexDirection = s.flexDirection === "column" ? "row" : "column";
-                this.windowsChanged();
-            });
-            const move = doc.createElement("select");
-            const populate = () => {
-                move.replaceChildren(new Option("Move…",""));
-                move.actions = this.panelWindowActions(id);
-                move.actions.forEach((a,i) => move.add(new Option(a.label,String(i))));
-            };
-            populate();
-            move.onpointerdown = populate;
-            move.onchange = () => move.actions[move.value]?.run();
-            header.append(move);
-            action("Return", () => this.movePanel(id,null));
-            const handle = doc.createElement("div");
-            handle.className = "pane-divider";
-            const weight = layout.weights?.[layout.ids.indexOf(id)];
-            section.style.flexGrow = Number.isFinite(weight) && weight > 0 ? weight : 1;
-            section.append(header,handle,el);
-            group.row.append(section);
+            group.max = null;
+            group.root.children.push({id,size:1});
             this.panelWindows.set(id,group);
         }
         this.windowsChanged();
@@ -196,24 +140,75 @@ export const StandaloneMixin = {
         return group;
     },
 
+    windowDrop(group,id,target) {
+        if (!target || target.ref.id === id) return;
+        const node = DT.detach(group.root,id);
+        if (!node) return;
+        delete node.collapsed;
+        const onto = DT.locate(group.root,target.ref.id)?.node || group.root;
+        if (target.kind === "tab") DT.insertAsTab(group.root,onto,node);
+        else group.root = DT.insertBeside(group.root,onto,target.edge,node);
+        prune(group.root);
+        group.max = null;
+        this.windowsChanged();
+    },
+
+    windowPanelMenu(id,group) {
+        const choices = this.panelSwitchGroups().flatMap(g => g.items)
+            .filter(it => it.id !== "comfyGraph" && it.id !== id);
+        const add = (it,replace) => {
+            if (!this.isPanelDocked(it.id)) this.setPanelDocked(it.id,true);
+            this.movePanel(it.id,group);
+            this.windowDrop(group,it.id,{kind:"edge",edge:"right",ref:{id}});
+            if (replace) this.movePanel(id,null);
+        };
+        const items = [...this.panelWindowActions(id),
+            {label:"Add panel",sub:choices.map(it => ({label:it.label,run:()=>add(it,false)}))},
+            {label:"Change panel",sub:choices.map(it => ({label:it.label,run:()=>add(it,true)}))},
+            {label:"Maximise / restore",run:()=>this.dockToggleMaximized(id)},
+            {label:"Collapse / expand",run:()=>this.dockToggleCollapsed(id)}];
+        const base = id.split("@")[0];
+        if (this._dockCanMulti(base)) {
+            for (const [edge,label] of [["bottom","Duplicate below"],["right","Duplicate beside"]]) {
+                items.push({label,run:() => {
+                    const copy = this.dockNewInstance(base,id,edge);
+                    if (!copy) return;
+                    this.movePanel(copy,group);
+                    this.windowDrop(group,copy,{kind:"edge",edge,ref:{id}});
+                }});
+            }
+        }
+        if (id !== view) items.push({label:"Close panel",run:() => {
+            this.movePanel(id,null);
+            if (id.includes("@")) this.dockCloseInstance(id);
+            else this.setPanelDocked(id,false);
+        }});
+        return items;
+    },
+
     windowsChanged() {
         this.applyDockLayout();
         this.queuePersistViewerState?.();
     },
 
-    syncPanelWindows() {
+    syncPanelWindows(place,used) {
         this.graphOpen = this.isPanelFront("comfyGraph");
         for (const group of groups(this)) {
             group.container.className = this.container.className;
             group.container.style.cssText = this.container.style.cssText;
             group.container.dataset.space = this.container.dataset.space || "";
+            place(group.root,group.row,null,0);
+            for (const el of group.row.querySelectorAll(".dock-split")) if (!used.has(el)) el.remove();
+            this._syncDockTabs(group.root);
+            for (const id of ids(this,group)) {
+                panel(this,id).classList.toggle("window-max",group.max === id);
+            }
         }
     },
 
     windowLayout() {
         return groups(this).filter(g => !g.win.closed).map(g => ({
-            weights:[...g.row.children].map(section => Number(section.style.flexGrow)),
-            ids:ids(this,g), vertical:g.row.style.flexDirection === "column",
+            ids:ids(this,g), root:DT.cleanCopy(g.root),
             x:g.win.screenX, y:g.win.screenY, width:g.win.innerWidth, height:g.win.innerHeight
         }));
     },
@@ -225,11 +220,41 @@ export const StandaloneMixin = {
         for (const g of old) g.win.close();
         for (const item of layout.slice(0,16)) {
             if (!Array.isArray(item?.ids)) continue;
-            let group;
-            for (const id of item.ids) {
-                if (typeof id !== "string" || this.panelWindows.has(id) || !panel(this,id)) continue;
-                group = this.movePanel(id,group,item);
+            const available = new Set(item.ids.filter(id => typeof id === "string" && id !== "comfyGraph" &&
+                !this.panelWindows.has(id) && (id === view || this._dockKnown(id)) && panel(this,id)));
+            if (!available.size) continue;
+            const group = this.newPanelWindow(item);
+            if (!group) continue;
+            // Accept the original flat window format as well as nested splits.
+            if (DT.isSplit(item.root)) group.root = DT.cleanCopy(item.root);
+            const take = split => {
+                split.children = split.children.filter(n => {
+                    if (DT.isSplit(n)) { take(n); return true; }
+                    return DT.isPanel(n) && available.delete(n.id);
+                });
+            };
+            take(group.root);
+            for (const id of available) {
+                const size = item.weights?.[item.ids.indexOf(id)];
+                group.root.children.push({id,size:Number.isFinite(size) && size > 0 ? size : 1});
             }
+            prune(group.root);
+            for (const n of DT.panels(group.root)) this.panelWindows.set(n.id,group);
         }
+        this.applyDockLayout();
     },
 };
+
+// Satellite trees have no mandatory viewport, unlike the main dock.
+function prune(split) {
+    split.children = split.children.flatMap(n => {
+        if (!DT.isSplit(n)) return [n];
+        prune(n);
+        if (!n.children.length) return [];
+        if (n.children.length > 1) return [n];
+        const child = n.children[0];
+        child.size = n.size || 1;
+        return [child];
+    });
+    DT.regroupTabs(split);
+}
