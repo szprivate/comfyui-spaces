@@ -13,18 +13,18 @@ ComfyUI Spaces is an AI production studio inside ComfyUI. It combines a 3D appli
 
 ## Install
 
-Stop ComfyUI. With Git and Git LFS installed, open a terminal in `ComfyUI/custom_nodes`.
+For **Spaces Desktop**, install Git, Git LFS and Node.js 22.12 or newer with npm. Clone Spaces into its own folder outside your ComfyUI installations.
 
 ```sh
 git clone --branch standalone https://github.com/szprivate/comfyui-spaces.git
 cd comfyui-spaces
 ```
 
-Run `.\install.bat` on Windows or `./install.sh` on Linux and macOS. Press Enter to skip either the API key or MCP tools menu. See [installation options](docs/install.md) for a custom Python environment or an install without the local Agent.
+Run `install.bat` on Windows or `./install.sh` on Linux and macOS. Pick an existing ComfyUI build. Spaces finds its Python and checks the required packages. No venv activation is needed. On subsequent launches use `start_spaces.bat` or `./start_spaces.sh`.
 
-**Spaces Desktop preview** requires Node.js 22.12 or newer and npm. Run `start_spaces.bat` on Windows or `./start_spaces.sh` on Linux and macOS. Spaces starts ComfyUI or connects to an existing server. Open **ComfyUI Graph** on the left rail. Drag any panel header onto another screen or choose **••• → Move to new window**. See [desktop setup](docs/install.md#spaces-desktop).
+Open **ComfyUI Graph** on the left rail. Drag any panel header onto another screen or choose **••• → Move to new window**. See [desktop setup](docs/install.md#spaces-desktop) to add a build, configure the Agent or share folders.
 
-**Browser mode** remains available. Restart ComfyUI, reload the browser and click **Spaces**. Start by [comparing two images](docs/first-run.md). You won’t need a model or API key.
+For **browser mode**, [install the extension](docs/install.md#browser-extension) in `ComfyUI/custom_nodes`, restart ComfyUI and click **Spaces**. Start by [comparing two images](docs/first-run.md).
 
 ## Choose a task
 

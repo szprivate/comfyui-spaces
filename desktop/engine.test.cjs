@@ -99,3 +99,78 @@ test('named installations accept existing engine settings', () => {
     assert.equal(config({installation:' Portable '}).installation,'Portable');
     assert.throws(() => config({installation:' '}),/Name this installation/);
 });
+
+const {discover,register,extensionArgs,interpreter} = require('./builds.cjs');
+
+function fixtures(t) {
+    const home = fs.mkdtempSync(path.join(dir,'Spaces discovery '));
+    t.after(() => fs.rmSync(home,{recursive:true,force:true}));
+    const touch = filename => {
+        fs.mkdirSync(path.dirname(filename),{recursive:true});
+        fs.writeFileSync(filename,'');
+        return filename;
+    };
+    const build = (...parts) => {
+        const root = path.join(home,...parts);
+        for (const name of ['main.py','nodes.py','folder_paths.py']) touch(path.join(root,name));
+        return root;
+    };
+    return {home,build,touch};
+}
+
+test('discovery finds independent local builds and skips models and incomplete installs', async t => {
+    const {home,build,touch} = fixtures(t);
+    const root = build('ComfyUI-Installs','portable','ComfyUI');
+    const python = touch(path.join(root,'.venv','bin','python'));
+    const second = build('ComfyUI-Installs','testing','ComfyUI');
+    const py2 = touch(path.join(second,'venv','bin','python3'));
+    build('ComfyUI-Installs','models','hidden');
+    touch(path.join(home,'ComfyUI-partial','main.py'));
+    const builds = await discover({home,roots:[home,root,path.join(home,'absent')],platform:'linux'});
+    assert.equal(builds.length,2);
+    assert.deepEqual(new Set(builds.map(b=>b.python)),new Set([python,py2]));
+    assert.equal(builds.find(b=>b.python===python).installation,'portable');
+    const saved = new Map([['portable',config({installation:'portable',root:second,outputDir:home})]]);
+    assert.equal(register(saved,builds,config).length,1);
+    assert.equal(register(saved,builds,config).length,0);
+    assert.equal(saved.get('portable').outputDir,home);
+    assert.equal(saved.get('portable 2').python,python);
+    assert.equal(saved.get('portable 2').reuse,false);
+});
+
+test('Windows portable and macOS Desktop can keep Python outside the core directory',async t=>{
+    const {home,build,touch} = fixtures(t);
+    const portable = build('portable','ComfyUI');
+    const python = touch(path.join(home,'portable','python_embeded','python.exe'));
+    assert.equal(interpreter(portable,portable,'win32'),python);
+    const base = path.join(home,'Documents','ComfyUI');
+    const py = touch(path.join(base,'.venv','bin','python'));
+    const root = build('Applications','ComfyUI.app','Contents','Resources','ComfyUI');
+    const cfg = touch(path.join(home,'ComfyUI','config.json'));
+    fs.writeFileSync(cfg,JSON.stringify({basePath:base}));
+    const builds = await discover({home,appData:home,platform:'darwin',roots:[]});
+    assert.equal(builds.length,1);
+    assert.equal(builds[0].root,fs.realpathSync(root));
+    assert.deepEqual(builds[0].args,['--base-directory',base]);
+    assert.equal(builds[0].python,py);
+});
+
+test('external Spaces is loaded from a private node directory without editing the build', t => {
+    const {home,build,touch} = fixtures(t);
+    const root = build('ComfyUI');
+    const source = path.join(home,'Spaces checkout');
+    touch(path.join(source,'__init__.py'));
+    const data = path.join(home,'Application Support');
+    const [flag,yaml] = extensionArgs(root,[],data,source);
+    assert.equal(flag,'--extra-model-paths-config');
+    const {custom_nodes} = JSON.parse(fs.readFileSync(yaml,'utf8')).spaces;
+    assert.equal(fs.realpathSync(path.join(custom_nodes,'comfyui-spaces')),fs.realpathSync(source));
+    assert.equal(fs.existsSync(path.join(root,'custom_nodes')),false);
+    assert.deepEqual(extensionArgs(root,[],data,source),[flag,yaml]);
+    fs.mkdirSync(path.join(root,'custom_nodes'));
+    fs.symlinkSync(source,path.join(root,'custom_nodes','spaces'),'junction');
+    assert.deepEqual(extensionArgs(root,[],data,source),[]);
+    touch(path.join(home,'existing','custom_nodes','other','__init__.py'));
+    touch(path.join(home,'existing','custom_nodes','other','ComfyUI-ImageViewer','js','imageViewer.js'));
+    assert.throws(()=>extensionArgs(root,['--base-directory',path.join(home,'existing')],data,source), /separate Spaces/);
+});

@@ -32,6 +32,17 @@ class ShellInstallerTest(unittest.TestCase):
             env={"PATH": os.defpath, **env}, capture_output=True, text=True,
         )
 
+    def test_standalone_opens_build_installer_without_python(self):
+        root = self.comfy / "Standalone Spaces"
+        root.mkdir()
+        shutil.copy(self.script, root / "install.sh")
+        launch = root / "start_spaces.sh"
+        launch.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+        launch.chmod(0o755)
+        result = subprocess.run([root / "install.sh"], cwd=self.comfy, env={"PATH": os.defpath},
+                                capture_output=True, text=True, check=True)
+        self.assertEqual(result.stdout.strip(), "--install")
+
     def test_auto_detection_and_override(self):
         env = {}
         for folder, var in (("conda", "CONDA_PREFIX"), ("active", "VIRTUAL_ENV"),

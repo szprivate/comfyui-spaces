@@ -2,6 +2,10 @@
 # Use ComfyUI's interpreter for Spaces. install.py isolates the Agent.
 set -eu
 root=$(CDPATH= cd -P "$(dirname "$0")" && pwd)
+# A standalone checkout starts the build installer without a Python dependency.
+if [ "$(basename "$(dirname "$root")")" != custom_nodes ]; then
+    exec "$root/start_spaces.sh" --install "$@"
+fi
 python=${COMFYUI_PYTHON:-}
 
 if [ -z "$python" ]; then

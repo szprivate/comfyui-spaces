@@ -1,6 +1,14 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 pushd "%~dp0" || exit /b 1
+for %%P in ("..") do set "parentPath=%%~fP"
+for %%P in ("%parentPath%") do set "parent=%%~nxP"
+if /i "%parent%"=="custom_nodes" goto extension
+call start_spaces.bat --install %*
+set "rc=%errorlevel%"
+popd
+exit /b %rc%
+:extension
 echo ComfyUI Spaces setup
 set "rc=1"
 set "py=%COMFYUI_PYTHON%"

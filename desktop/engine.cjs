@@ -1,12 +1,13 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {spawn} = require('node:child_process');
+const {interpreter,isExtension} = require('./builds.cjs');
 
 const folders = {userDir:'user', inputDir:'input', outputDir:'output'};
 const defaults = {
     installation:'Default', userDir: '', inputDir: '', outputDir: '',
     address: 'http://127.0.0.1:8188', autoStart: true, reuse: true,
-    stopOnExit: true, agent: false, python: '', root: '', args: []
+    stopOnExit: true, agent: false, setupAgent: false, python: '', root: '', args: []
 };
 
 function config(input = {}) {
@@ -18,7 +19,7 @@ function config(input = {}) {
         throw Error('Use an HTTP or HTTPS server address without credentials, query or fragment.');
     if (!Array.isArray(c.args) || c.args.some(arg => typeof arg !== 'string'))
         throw Error('Extra ComfyUI arguments must be a JSON array of strings.');
-    for (const key of ['autoStart','reuse','stopOnExit','agent'])
+    for (const key of ['autoStart','reuse','stopOnExit','agent','setupAgent'])
         if (typeof c[key] !== 'boolean') throw Error('Invalid setting ' + key);
     for (const [key, name] of Object.entries(folders)) {
         const value = c[key];
@@ -46,18 +47,17 @@ function folderArguments(c) {
 function command(c) {
     if (!c.local || !c.address.startsWith('http:') || new URL(c.address).pathname !== '/')
         throw Error('Automatic startup requires a local HTTP server without a path.');
+    if (!c.root && !isExtension) throw Error('Choose a local build or select the ComfyUI folder containing main.py.');
     const root = path.resolve(c.root || path.join(__dirname, '../../..'));
     if (!fs.existsSync(path.join(root, 'main.py'))) throw Error('Select the ComfyUI folder containing main.py.');
-    const win = process.platform === 'win32';
-    const dirs = [path.join(root,'.venv'), path.join(root,'venv'), process.env.VIRTUAL_ENV, process.env.CONDA_PREFIX].filter(Boolean);
-    const candidates = dirs.flatMap(dir => win ? [path.join(dir,'Scripts/python.exe'), path.join(dir,'python.exe')]
-                                               : [path.join(dir,'bin/python'), path.join(dir,'bin/python3')]);
-    if (win) candidates.push(path.resolve(root,'../python_embeded/python.exe'));
-    const python = c.python || process.env.COMFYUI_PYTHON || candidates.find(p => fs.existsSync(p));
+    const python = c.python || interpreter(root) || process.env.COMFYUI_PYTHON ||
+        (isExtension && [process.env.VIRTUAL_ENV,process.env.CONDA_PREFIX].filter(Boolean)
+            .flatMap(dir => process.platform === 'win32' ? [path.join(dir,'Scripts/python.exe'),path.join(dir,'python.exe')]
+                : [path.join(dir,'bin/python'),path.join(dir,'bin/python3')]).find(p=>fs.existsSync(p)));
     if (!python || !path.isAbsolute(python) || !fs.existsSync(python))
         throw Error('Choose the absolute path to the Python executable used by ComfyUI.');
     const args = ['-u', 'main.py', ...c.args, ...folderArguments(c), '--listen', '127.0.0.1', '--port', c.port, '--disable-auto-launch'];
-    if (win && /python_embeded/i.test(python)) args.unshift('-s');
+    if (process.platform === "win32" && /python_embed+ed/i.test(python)) args.unshift('-s');
     return {root, python, args};
 }
 
@@ -76,8 +76,7 @@ async function probe(c) {
 
 class Engine {
     constructor(log) { this.log = log; }
-    start(c) {
-        const {root, python, args} = command(c);
+    start({root,python,args}) {
         const fd = fs.openSync(this.log, 'a', 0o600);
         this.failure = null;
         try {
@@ -94,8 +93,8 @@ class Engine {
             child.unref();
         } finally { fs.closeSync(fd); }
     }
-    async connect(c, status, signal) {
-        const deadline = Date.now() + 300000;
+    async connect(c, status, signal, prepare) {
+        let deadline = Date.now() + 300000;
         const alreadyOwned = !!this.child;
         let launched = alreadyOwned;
         status('Checking for ComfyUI…');
@@ -109,7 +108,11 @@ class Engine {
             if (state === 'occupied') throw Error('Server responded without Spaces. Check the address and extension installation.');
             if (!launched) {
                 if (!c.local || !c.autoStart || state !== 'absent') throw Error('Cannot reach ' + c.address);
-                this.start(c);
+                const cmd = command(c);
+                if (prepare) await prepare(cmd);
+                signal.throwIfAborted();
+                deadline = Date.now() + 300000;
+                this.start(cmd);
                 launched = true;
             }
             if (this.failure) throw Error(this.failure);

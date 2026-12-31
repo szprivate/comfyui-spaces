@@ -3,12 +3,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {Engine, config, folders, folderArguments, command} = require('./engine.cjs');
 
+const {discover,register,isExtension,checkout,interpreter} = require('./builds.cjs');
+const {prepare} = require('./prepare.cjs');
 const {allowedPopup} = require('./windows.cjs');
 const title = 'ComfyUI Spaces';
 app.setName(title);
 process.title = title;
 const installations = new Map();
-const file = path.join(app.getPath('userData'), 'engine.json');
+const data = app.getPath('userData');
+const file = path.join(data, 'engine.json');
 const engine = new Engine(path.join(app.getPath('userData'), 'engine.log'));
 let launcher, workspace, task, settings, quitting = false, bounds;
 const secure = {sandbox:true, contextIsolation:true, nodeIntegration:false, webSecurity:true};
@@ -22,9 +25,16 @@ function save() {
 function status(text, error = false, edit = false) {
     launcher?.webContents.send('state', {text, error, edit, settings, installations:[...installations.values()], log:engine.log});
 }
+async function scan(roots) {
+    const builds = await discover({roots,appData:roots ? undefined : app.getPath('appData')});
+    const added = register(installations,builds,config);
+    if (added.length && added.length === installations.size) settings = added[0];
+    if (added.length) save();
+    return added.length;
+}
 function showLauncher(edit = false) {
     if (launcher) return launcher.focus();
-    launcher = new BrowserWindow({title,width:630,height:720,minWidth:470,minHeight:520,backgroundColor:'#151619',
+    launcher = new BrowserWindow({title,width:980,height:690,minWidth:470,minHeight:520,backgroundColor:'#151619',
         webPreferences:{...secure,preload:path.join(__dirname,'preload.cjs')}});
     launcher.removeMenu();
     launcher.webContents.on('will-navigate', e => e.preventDefault());
@@ -35,7 +45,7 @@ function showLauncher(edit = false) {
         if (!workspace) app.quit();
     });
     launcher.loadFile(path.join(__dirname,'index.html')).then(() => {
-        if (edit) status('Choose a ComfyUI installation', false, true);
+        if (edit) status(installations.size ? 'Choose a ComfyUI build' : 'No builds found. Scan a folder or add a build.', false, true);
         else launch(settings);
     });
 }
@@ -98,7 +108,7 @@ async function checkGraph(win, address, toggle = false) {
     if (available !== false || win.isDestroyed() || win !== workspace) return;
     const {response} = await dialog.showMessageBox(win, {
         type:'warning', message:'ComfyUI Graph is missing from this workspace',
-        detail:address + ' did not load the desktop Graph control. Check that the server uses the standalone branch of comfyui-spaces in its active custom_nodes folder. Restart ComfyUI after updating. If another server is running, check Engine settings.',
+        detail:address + ' did not load the desktop Graph control. Check the selected build and engine log. If a separate ComfyUI server is running, stop it and start the build from Spaces. Remote servers need the standalone extension.',
         buttons:['Keep workspace open','Engine settings…','Reload without cache'], defaultId:0, cancelId:0
     });
     if (response === 1) showLauncher(true);
@@ -111,6 +121,8 @@ async function launch(input) {
     let next;
     try {
         const c = config(input);
+        c.lastUsed = installations.get(c.installation)?.lastUsed;
+        if (c.local && c.autoStart && c.root && !c.python) c.python = interpreter(c.root);
         if (engine.child && ['address','root','python','args',...Object.keys(folders)].some(k => JSON.stringify(settings[k]) !== JSON.stringify(c[k]))) {
             if (c.local && c.autoStart && !c.reuse) command(c);
             else if (c.local && c.autoStart) folderArguments(c);
@@ -123,7 +135,8 @@ async function launch(input) {
             settings = c;
             save();
             engine.stop();
-            app.relaunch();
+            const args = process.argv.slice(1).filter(a => !['--settings','--install','--resume-build'].includes(a));
+            app.relaunch({args:[...args,'--resume-build']});
             app.quit();
             return;
         }
@@ -131,7 +144,17 @@ async function launch(input) {
         if (foldersChanged) folderArguments(c);
         settings = c;
         save();
-        const {startedNow} = await engine.connect(c,status,signal);
+        const {startedNow} = await engine.connect(c,status,signal,cmd =>
+            prepare(cmd,c,data,engine.log,status,signal,async ({python},agent) => {
+                const {response} = await dialog.showMessageBox(launcher,{
+                    type:'question', message:'Set up Spaces for ' + c.installation + '?',
+                    detail:'Install required packages into this build’s Python environment?\n' + python +
+                        (agent ? '\nThe Agent uses a separate environment in Spaces.' : '') +
+                        '\nSpaces stays outside the ComfyUI folder.',
+                    buttons:['Cancel','Install and launch'],defaultId:1,cancelId:0
+                });
+                return response === 1;
+            }));
         signal.throwIfAborted();
         if (foldersChanged && !startedNow) {
             await dialog.showMessageBox(launcher, {
@@ -140,6 +163,8 @@ async function launch(input) {
             });
             signal.throwIfAborted();
         }
+        c.lastUsed = Date.now();
+        save();
         status('Opening workspace…');
         if (c.agent && c.local) {
             startAgent(c.address)
@@ -190,11 +215,26 @@ ipcMain.handle('choose-folder', async (event, current) => {
     });
     if (!canceled) return filePaths[0];
 });
+ipcMain.handle('scan-builds', async (event, choose) => {
+    if (event.sender !== launcher?.webContents) return;
+    let roots;
+    if (choose) {
+        const {canceled,filePaths} = await dialog.showOpenDialog(launcher,{properties:['openDirectory']});
+        if (canceled) return;
+        roots = filePaths;
+    }
+    try {
+        const count = await scan(roots);
+        status(count ? 'Added ' + count + (count === 1 ? ' build' : ' builds') : 'No new builds found.',false,true);
+    } catch (e) { status(e.message,true); }
+});
 ipcMain.on('launch',(e,c) => { if (e.sender === launcher?.webContents) launch(c); });
 ipcMain.on('log',e => { if (e.sender === launcher?.webContents) log(); });
 app.on('will-quit',() => { quitting=true; task?.abort(); if (settings?.stopOnExit) engine.stop(); });
-app.whenReady().then(() => {
-    let edit = process.argv.includes('--settings');
+app.whenReady().then(async () => {
+    const setup = process.argv.includes('--install');
+    const first = !fs.existsSync(file);
+    let edit = setup || process.argv.includes('--settings') || !isExtension;
     try {
         const saved = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file,'utf8')) : {};
         const {installations: profiles = [], bounds: savedBounds, ...active} = saved;
@@ -204,6 +244,15 @@ app.whenReady().then(() => {
         if (active.address) installations.set(settings.installation,active);
         if (installations.size > 1) edit = true;
     } catch { settings = config(); edit = true; }
+    if (setup || first) {
+        if (isExtension && !installations.size) {
+            settings = config({...settings,root:path.resolve(checkout,'../..')});
+            installations.set(settings.installation,settings);
+        }
+        try { await scan(); }
+        catch (e) { dialog.showErrorBox('Build scan failed', e.message); edit = true; }
+        if (installations.size > 1) edit = true;
+    }
     Menu.setApplicationMenu(Menu.buildFromTemplate([
         {label:title,submenu:[
             {label:'Choose ComfyUI installation…',click:()=>showLauncher(true)},
@@ -217,5 +266,5 @@ app.whenReady().then(() => {
             {label:'Open engine log',click:log}, {type:'separator'}, {role:'quit'}]},
         {role:'editMenu'}, {role:'viewMenu'}, {role:'windowMenu'}
     ]));
-    if (!quitting) showLauncher(edit);
+    if (!quitting) showLauncher(edit && !(process.argv.includes('--resume-build') && !first && installations.has(settings.installation)));
 });

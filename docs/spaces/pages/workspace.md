@@ -14,6 +14,8 @@ Drag a Spaces panel header out onto the desktop to open a new window. To move it
 
 Save a workspace layout to recall the window positions, splits and tabs.
 
+![A detached ComfyUI Graph with the Return to main window command](../images/desktop-graph.png)
+
 ## The viewer window in browser mode
 
 - Click **Spaces** in the ComfyUI action bar to show or hide the workspace.

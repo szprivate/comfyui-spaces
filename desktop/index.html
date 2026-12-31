@@ -3,8 +3,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'">
 <title>ComfyUI Spaces</title>
 <style>
-*{box-sizing:border-box}body{margin:0;color:#ebedef;background:#151619;font:14px/1.5 system-ui;min-height:100vh;display:grid;align-items:center}
-main{width:min(510px,90%);margin:36px auto}header{display:flex;align-items:center;gap:14px;margin-bottom:26px}
+*{box-sizing:border-box}html{color-scheme:dark}body{margin:0;color:#ebedef;background:#151619;font:14px/1.5 system-ui;min-height:calc(100vh - 80px)}
+main{width:min(1150px,91%);margin:40px auto}header{display:flex;align-items:center;gap:14px;margin-bottom:26px}
 h1{font-size:28px;letter-spacing:-1px;font-weight:400;margin:0}img{width:53px}
 #state{display:flex;align-items:center;gap:10px;overflow-wrap:anywhere;color:#cdd3db}
 #state:before{content:'';flex:none;width:9px;height:9px;background:#ffc26b;border-radius:50%}
@@ -17,8 +17,36 @@ fieldset{margin:18px 0 0;padding:10px 14px 14px;border:1px solid #363940;border-
 legend{font-weight:600}small{color:#bbc1cc}.folder{display:flex;align-items:end;gap:8px}
 .folder label{flex:1;min-width:0;margin-top:8px}
 footer{position:sticky;bottom:0;background:#151619;padding:12px 0}
+.heading{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:38px 0 15px}
+h2{font-size:13px;font-weight:600;letter-spacing:1.6px;color:#a8adb8;text-transform:uppercase;flex:1;margin:0}
+.heading button{background:transparent;color:#bdc7d5;font-size:13px;padding:7px}
+.heading button:hover{color:white;background:#2c2d31}
+#builds{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(265px,100%),1fr));gap:12px}
+.build{border-radius:16px;position:relative;display:flex;background:#212227;border:1px solid #31333a;overflow:hidden}
+.build:hover,.build:focus-within{border-color:#79b9f1}
+.launch{display:flex;text-align:left;align-items:center;gap:17px;width:100%;padding:20px;min-height:118px;background:linear-gradient(115deg,#31416188,transparent 55%)}
+.launch:before{content:'';flex:none;width:52px;height:33px;border:3px solid #8e9bb2;border-radius:6px;box-shadow:0 6px 0 -3px #15181f,0 8px 0 -2px #cbd5e6;background:radial-gradient(ellipse at 60% 15%,#81aaff,#364879 53%,#222735)}
+.build:nth-child(3n+2) .launch{filter:hue-rotate(-35deg)}
+.launch>span{display:grid;gap:4px;min-width:0}
+.launch small,.launch strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.launch small{font-size:13px;font-weight:400;color:#b1bac9;text-align:left}
+.launch strong{font-size:19px;letter-spacing:-.3px}
+.build .configure{position:absolute;top:6px;right:6px;background:transparent;color:#aeb6c4;font-size:18px;padding:3px 8px}
+.build .configure:hover{background:#393c45;color:white}
+.new{background:transparent}
+.new .launch:before{content:'+';display:grid;place-items:center;width:49px;height:49px;font-size:29px;font-weight:400;box-shadow:none;border:0;border-radius:50%;background:#34353b}
+.new .launch{background:#202125}
+details{margin-top:30px}
+form{max-width:680px;margin:auto}
+#state{margin-top:24px;font-size:14px}
+#state:before{background:#7fa8db}
+[hidden]{display:none!important}
+button:disabled{opacity:.6;cursor:progress}
 </style></head>
 <body><main><header><img src="../docs/logos/spaces-white.svg" alt=""><h1>ComfyUI <b>Spaces</b></h1></header>
+<section id="chooser" hidden>
+<div class="heading"><h2>Launch ComfyUI</h2><button id="rescan">Rescan</button><button id="folder">Scan folder…</button></div>
+<div id="builds"></div></section>
 <div id="state" role="status">Starting Spaces…</div>
 <details><summary>Engine settings</summary><form>
 <fieldset><legend>ComfyUI installation</legend>
@@ -29,6 +57,7 @@ footer{position:sticky;bottom:0;background:#151619;padding:12px 0}
 <label><input name="autoStart" type="checkbox"> Start ComfyUI locally if offline</label>
 <label><input name="reuse" type="checkbox"> Connect to an existing server</label>
 <label><input name="stopOnExit" type="checkbox"> Stop ComfyUI on exit if Spaces launched it</label>
+<label><input name="setupAgent" type="checkbox"> Set up the standalone Agent environment</label>
 <label><input name="agent" type="checkbox"> Start local Agent (Windows and macOS)</label>
 <div class="folder"><label>ComfyUI folder<input name="root" placeholder="Folder containing main.py"></label><button type="button" aria-label="Browse for ComfyUI folder">Browse…</button></div>
 <label>ComfyUI Python executable<input name="python" placeholder="Detect environment or portable Python"></label>

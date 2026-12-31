@@ -1,24 +1,32 @@
 # Install ComfyUI Spaces
 
-Choose your operating system below. Both installers set up the creative tools and a local Agent. To skip the Agent, use the [Python commands](#choose-a-python-environment).
+Choose **Spaces Desktop** for a separate app window or [install the extension](#browser-extension) to launch Spaces from ComfyUI in a browser.
 
 ## Spaces Desktop
 
-Install the extension using the steps for your operating system below. For desktop mode, install Node.js 22.12 or newer with npm. Instead of restarting ComfyUI manually, run `start_spaces.bat` on Windows or `./start_spaces.sh` on Linux and macOS from the repository folder. Allow time for the first Electron download.
+You need a working ComfyUI installation, Git with Git LFS, and Node.js 22.12 or newer with npm. Open a terminal in a folder outside ComfyUI and run
 
-Spaces checks `http://127.0.0.1:8188`. It reuses a running ComfyUI with Spaces installed or starts ComfyUI from the parent installation. It looks for a virtual environment or Windows portable Python. If startup fails, check **Open engine log**, enter the folder containing `main.py` and the absolute path to the Python executable, then choose **Save and connect**. Extra arguments use a JSON list such as `["--lowvram"]`.
+```sh
+git clone --branch standalone https://github.com/szprivate/comfyui-spaces.git
+cd comfyui-spaces
+```
 
-- Open **ComfyUI Spaces → Engine settings** with **Ctrl+,** or **Cmd+,**. You can also launch with `--settings`.
-- For a trusted remote server, enter its address and enable **Connect to an existing server**. Install this branch on the server too. Automatic startup applies to local servers only. Windows and macOS can also start the local Agent in a separate terminal. On Linux, run `./agentY/run_agent.sh` separately.
-- By default, quitting stops the ComfyUI process Spaces started. Disable **Stop ComfyUI on exit** to keep jobs running. Separately started servers stay running.
+| Platform | Install and scan | Launch later |
+| --- | --- | --- |
+| Windows | `.\install.bat` | `.\start_spaces.bat` |
+| macOS and Linux | `./install.sh` | `./start_spaces.sh` |
+
+The first run downloads Electron and registers local ComfyUI builds. Click a build card to start it. Only launch builds you trust. Spaces runs that build’s Python directly and prompts before installing missing packages into its environment. It loads the Spaces checkout through a private search path for that process. Keep the checkout in place. You can leave the build’s `custom_nodes` folder untouched.
+
+![Spaces Desktop showing two detected builds, Rescan and Scan folder](spaces/images/desktop-builds.png)
 
 ### Switch installations
 
-1. Open **ComfyUI Spaces → Choose ComfyUI installation…**. Under **Saved installations**, choose **Add installation…**.
-2. Enter a unique name. For a local installation, choose the ComfyUI folder containing `main.py` and check its Python environment. Install Spaces in each ComfyUI you use.
-3. Choose **Save and connect**. With multiple saved installations, Spaces asks which one to use on startup. To run two servers at once, give them different ports.
-
-Finish any running jobs and save your work before confirming **Save and restart**. This stops the local engine that Spaces started. If you connect to an existing server, its address determines which installation you get.
+- Each card represents one installation. Click **⋯** to edit its Python, folders, address and arguments. Open **ComfyUI Spaces → Choose ComfyUI installation…** to switch while working. Save your work and finish jobs before **Save and restart** stops the current local engine.
+- **Rescan** checks common locations, including ComfyUI folders under your home directory and ComfyUI Desktop’s configured location. **Scan folder…** searches a selected build or a folder of builds up to four levels deep. Saved settings are preserved.
+- **Add build** lets you specify an existing folder containing `main.py` or a trusted server address. If Python was missed, enter the path to its executable in **Engine settings**. Extra arguments use a JSON list such as `["--lowvram"]`.
+- If a server is already using the selected port, stop it or choose another port. To reuse a running server, enable **Connect to an existing server**. A separately started or remote server must already have the [Spaces extension](#browser-extension) installed.
+- For the Agent, choose **⋯ → Set up the standalone Agent environment** before starting the build. Configure API keys and MCP tools in **Settings → Spaces Agent**. Windows and macOS can start the local Agent automatically. On Linux, run `./agentY/run_agent.sh` separately.
 
 ### Sign in
 
@@ -32,9 +40,13 @@ Choose **Save and connect**. The folders take effect the next time Spaces starts
 
 ### Troubleshooting
 
-If **ComfyUI Graph** is missing, try **Reload without cache**. Check **ComfyUI Spaces → Engine settings** for the server address. The server supplies the workspace code, even when Electron starts from a separate checkout. Check that the active ComfyUI installation loads the `standalone` branch in `custom_nodes/comfyui-spaces`. Restart that server after updating and reopen Spaces.
+If **ComfyUI Graph** is missing, try **Reload without cache**, check the build address and choose **Open engine log**. Stop any separately started ComfyUI server before launching a local build. If the log reports a duplicate Spaces extension, disable the other copy before starting that build. Update from the Spaces checkout with `git pull --ff-only` and restart the app.
 
 [Work with the graph and extra windows](spaces/pages/workspace.md#desktop-windows)
+
+## Browser extension
+
+Use the following steps for a separately started ComfyUI server. The same installer scripts switch to extension setup when the checkout is directly inside `custom_nodes`.
 
 ## Windows quick start
 
@@ -91,7 +103,7 @@ without a local Agent, use the Python commands below.
 
 ## API keys and MCP tools
 
-Both launchers offer two optional menus in an interactive terminal after the
+Both browser extension installers offer two optional menus in an interactive terminal after the
 Agent installs. Enter one or more numbers separated by commas, or press Enter
 to skip a menu. Rerun the launcher to add more tools or keys later.
 
