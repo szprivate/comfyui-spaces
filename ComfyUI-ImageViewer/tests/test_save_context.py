@@ -76,6 +76,83 @@ class BuildsThePath(unittest.TestCase):
         self.assertEqual(SC.prefix_for(ctx, "pathImages", "x"), "spec/spec_0210/images/v001/spec_0210_v001_")
 
 
+class OtherOutputNodes(unittest.TestCase):
+    def queue(self, prompt, context=None, nodes=None):
+        workflow = {"nodes": nodes or [], "extra": {}}
+        if context is not None:
+            workflow["extra"]["imageViewerContext"] = context
+        original = json.dumps(workflow)
+        data = {"prompt": prompt, "extra_data": {"extra_pnginfo": {"workflow": workflow}}}
+        self.assertIs(SC.prepare_save_nodes(data), data)
+        self.assertEqual(json.dumps(workflow), original)
+        return {key: n["inputs"].get("filename_prefix") for key, n in prompt.items()}
+
+    @staticmethod
+    def saver(kind, **inputs):
+        return {"class_type": kind, "inputs": {"filename_prefix": "original/prefix", **inputs}}
+
+    def test_manual_shot_routes_media_without_editing_workflow(self):
+        cases = [
+            ("SaveImage", {}, "images"), ("SaveVideo", {}, "videos"),
+            ("VHS_VideoCombine", {"format": "video/h264-mp4", "save_output": True}, "videos"),
+            ("SaveAnimatedWEBP", {}, "videos"), ("SaveWEBM", {}, "videos"),
+            ("SZImageSave", {"file_format": "mp4"}, "videos"),
+            ("SaveMask", {"file_format": "png"}, "mattes"), ("SaveAudioMP3", {}, "audio"),
+            ("SaveLatent", {}, "latents"), ("SaveText", {}, "text"),
+            ("SaveGLB", {}, "3d"), ("CheckpointSave", {}, "models"),
+        ]
+        prompt = {k: self.saver(k, **options) for k, options, _ in cases}
+        settings = {"base": "show\\render", "sequence": "SQ", "shot": "SH010", "task": "ai"}
+        result = self.queue(prompt, settings, [{"type": "SaveImage", "widgets_values": ["original/prefix"]}])
+        for kind, _, folder in cases:
+            self.assertEqual(result[kind], f"show/render/SQ/SH010/{folder}/v001/sh010_v001")
+
+    def test_routing_skips_wires_preview_and_unrelated_widgets_and_keeps_spaces_save_controls(self):
+        prompt = {
+            "1": self.saver("SaveImage", filename_prefix=["5", 0]),
+            "2": self.saver("PreviewImage"),
+            "3": self.saver("VHS_VideoCombine", save_output=False),
+            "4": self.saver("LoadImages"),
+            "5": self.saver("ImageViewerSend", save_in_context=False, save_to_output=False),
+            "6": self.saver("bEpicSendToViewer", version=7, suffix="hero"),
+        }
+        paths = self.queue(prompt, {"shot": "sh010"})
+        self.assertEqual(paths.pop("1"), ["5", 0])
+        self.assertEqual(set(paths.values()), {"original/prefix"})
+        self.assertTrue(prompt["5"]["inputs"]["save_to_output"])
+        self.assertEqual(prompt["6"]["inputs"]["version"], 7)
+
+    def test_registered_custom_output_with_no_save_in_name(self):
+        from unittest.mock import patch
+        registry = {"PublishFrames": types.SimpleNamespace(OUTPUT_NODE=True)}
+        with patch.dict(sys.modules, nodes=types.SimpleNamespace(NODE_CLASS_MAPPINGS=registry)):
+            paths = self.queue({"1": self.saver("PublishFrames")}, {"shot": "shot"})
+        self.assertEqual(paths["1"], "shot/images/v001/shot_v001")
+
+    def test_ayon_precedence_and_workflow_only_ayon(self):
+        manual = {"shot": "manual", "base": "out"}
+        node = {"type": "AYON Context", "widgets_values": [AYON_INFO]}
+        expected = "out/spec/spec_0210/images/v001/spec_0210_v001"
+        saver = self.saver("SaveImage")
+        self.assertEqual(self.queue({"1": PROMPT_AYON["1"], "2": saver}, manual)["2"], expected)
+        self.assertEqual(self.queue({"2": saver}, manual, [node])["2"], expected)
+        for mode in (2, 4):
+            self.assertEqual(self.queue({"2": saver}, manual, [dict(node, mode=mode)])["2"],
+                             "out/manual/images/v001/manual_v001")
+
+    def test_no_context_or_opt_out_keeps_the_prefix(self):
+        for context in (None, {}, {"base": "show"}, {"shot": "sh010", "routeOutputs": False}):
+            self.assertEqual(self.queue({"1": self.saver("SaveImage")}, context)["1"], "original/prefix")
+        result = self.queue({"1": PROMPT_AYON["1"], "2": self.saver("SaveVideo")}, {"routeOutputs": False})
+        self.assertEqual(result["2"], "original/prefix")
+
+    def test_invalid_folders_never_become_prefixes(self):
+        saver = self.saver("SaveImage")
+        with self.assertRaises(ValueError):
+            self.queue({"1": saver}, {"shot": "sh010", "base": "../other"})
+        self.assertEqual(saver["inputs"]["filename_prefix"], "original/prefix")
+
+
 class NodeDefinition(unittest.TestCase):
     """The node's inputs and the prefix it saves under, with torch stood in where it is missing."""
 

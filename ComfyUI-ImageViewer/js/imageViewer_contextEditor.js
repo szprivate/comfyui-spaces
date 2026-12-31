@@ -1,11 +1,19 @@
 import { api } from "../../scripts/api.js";
 import { savedAyon } from "./imageViewer_stateContext.js";
-import { shotOf } from "./imageViewer_sendGroups.js";
+import { contextPrefix, shotOf } from "./imageViewer_sendGroups.js";
 
 export function installContextEditor(panel, app) {
     const button = panel.container.querySelector("#context-button");
     const form = panel.container.querySelector("#context-editor");
-    const { base, sequence, shot, task, saved } = form.elements;
+    const { base, sequence, shot, task, saved, routeOutputs } = form.elements;
+    const destination = form.querySelector("#context-destination");
+    const preview = () => {
+        const path = contextPrefix({ base: base.value.trim().replaceAll("\\", "/"),
+            sequence: sequence.value.trim(), shot: shot.value.trim() }).replace(/_$/, "");
+        destination.textContent = !routeOutputs.checked ? "Other nodes use their own filenames."
+            : path ? "Image prefix: output/" + path + " · Wired prefixes stay connected."
+            : "Enter a shot to set filenames automatically when queuing.";
+    };
     const source = form.querySelector("strong");
     const historySource = form.querySelector("#history-source");
     const recovery = form.querySelector("#history-recovery");
@@ -25,6 +33,7 @@ export function installContextEditor(panel, app) {
         sequence.value = values.sequence || "";
         shot.value = values.shot || "";
         task.value = ctx?.parts.task || "";
+        preview();
     };
     const addHistory = ctx => {
         const { project, folder, task } = ctx.parts;
@@ -114,6 +123,7 @@ export function installContextEditor(panel, app) {
         live = savedAyon(ctx?.liveKey);
         source.textContent = live ? "Shot from AYON" : "Shot context";
         base.value = editing.extra?.imageViewerContext?.base || "";
+        routeOutputs.checked = editing.extra?.imageViewerContext?.routeOutputs !== false;
         showFields(ctx);
         if (ctx?.matchedFrom) task.value = editing.extra?.imageViewerContext?.task || "";
         sequence.readOnly = shot.readOnly = !!live;
@@ -131,6 +141,7 @@ export function installContextEditor(panel, app) {
     };
     form.querySelector(":scope > div button[type=button]").onclick = close;
     form.oninput = e => {
+        preview();
         if (saved.value !== "manual" && (e.target === sequence || e.target === shot)) saved.value = "";
         for (const field of [base, sequence, shot, task]) field.setCustomValidity("");
     };
@@ -139,6 +150,8 @@ export function installContextEditor(panel, app) {
         panel.refreshContext();
         if (form.hidden) return;
         const settings = { ...editing.extra?.imageViewerContext };
+        if (routeOutputs.checked) delete settings.routeOutputs;
+        else settings.routeOutputs = false;
         for (const field of [base, sequence, shot, task]) {
             if (field.readOnly) continue;
             const value = field.value.trim().replaceAll("\\", "/");

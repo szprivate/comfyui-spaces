@@ -1,5 +1,7 @@
-"""Resolve the queued workflow's viewer settings and active AYON shot for Send."""
+"""Resolve shot paths for Spaces Save and other ComfyUI output nodes at queue time."""
 import json
+import re
+import sys
 
 PATH_KEYS = ["pathRoot", "pathImages", "pathVideo", "pathMatte"]
 # "auto": images for pictures and 3D files, videos for films.
@@ -39,22 +41,25 @@ def split_folder_path(folder_path):
     return "", ""
 
 
-def _ayon(prompt):
-    for node in prompt.values():
-        if not isinstance(node, dict) or not isinstance(node.get("inputs"), dict):
+def _ayon(nodes):
+    for node in nodes:
+        if not isinstance(node, dict) or node.get("mode") in (2, 4):
             continue
-        kind = str(node.get("class_type", "")).lower()
-        if "ayon" not in kind:
+        if "ayon" not in str(node.get("class_type") or node.get("type") or "").lower():
             continue
-        for val in node["inputs"].values():
-            if not isinstance(val, str) or "{" not in val:
-                continue
-            try:
-                parsed = json.loads(val)
-            except (ValueError, TypeError):
-                continue
-            folder = ayon_folder_path(parsed)
-            if folder:
+        values = node.get("inputs") if "class_type" in node else node.get("widgets_values")
+        if isinstance(values, dict):
+            values = list(values.values())
+        if not isinstance(values, list):
+            continue
+        for val in values:
+            if isinstance(val, str) and "{" in val:
+                try:
+                    val = json.loads(val)
+                except ValueError:
+                    continue
+            folder = ayon_folder_path(val)
+            if isinstance(folder, str) and folder.strip():
                 return folder
     return None
 
@@ -75,12 +80,20 @@ def _legacy_context(prompt):
     return None
 
 
+def _workflow_context(info):
+    workflow = info.get("workflow") if isinstance(info, dict) else None
+    workflow = workflow if isinstance(workflow, dict) else {}
+    extra = workflow.get("extra")
+    return workflow, extra.get("imageViewerContext") if isinstance(extra, dict) else None
+
+
 def find(prompt, extra_pnginfo=None):
     """Use the queued snapshot, never another browser's current selection."""
-    settings = extra_pnginfo
-    for key in ("workflow", "extra", "imageViewerContext"):
-        settings = settings.get(key) if isinstance(settings, dict) else None
-    folder = _ayon(prompt) if isinstance(prompt, dict) else None
+    workflow, settings = _workflow_context(extra_pnginfo)
+    folder = _ayon(prompt.values()) if isinstance(prompt, dict) else None
+    # Unconnected AYON nodes may only appear in the serialized canvas.
+    if not folder and isinstance(workflow.get("nodes"), list):
+        folder = _ayon(workflow["nodes"])
     source = "ayon" if folder else "viewer"
     if not isinstance(settings, dict):
         settings = {} if folder else (_legacy_context(prompt) or {})
@@ -104,16 +117,19 @@ def find(prompt, extra_pnginfo=None):
             "folder": folder or f"{seq}/{shot}", "base": base}
 
 
+def _versioned_path(root, shot, folder, version):
+    v = f"v{int(version):03d}"
+    return f"{root}{folder}/{v}/{shot.lower()}_{v}"
+
+
 def build_paths(sequence, shot, version):
     """The paths the studio's Set Path / Get Path nodes build, letter for letter."""
-    v = f"v{int(version):03d}"
     root = f"./{sequence}/{shot}/"
-    prefix = f"{shot.lower()}_{v}_"
     return {
         "pathRoot": root,
-        "pathImages": f"{root}images/{v}/{prefix}",
-        "pathVideo": f"{root}videos/{v}/{prefix}",
-        "pathMatte": f"{root}mattes/{v}/{prefix}",
+        "pathImages": _versioned_path(root, shot, "images", version) + "_",
+        "pathVideo": _versioned_path(root, shot, "videos", version) + "_",
+        "pathMatte": _versioned_path(root, shot, "mattes", version) + "_",
     }
 
 
@@ -143,13 +159,81 @@ def prefix_for(ctx, path_key="auto", version=1, suffix="", film=False, sequence=
     return f"{ctx['base']}/{out}" if ctx.get("base") else out
 
 
+_SPACES_SAVERS = {"ImageViewerSend", "bEpicSendToViewer"}
+_MOVIE = re.compile(r"video|webm|mp4|mov$|mkv|avi$|animated|gif", re.I)
+
+
+def _other_saver(kind, inputs):
+    # A connection is a [node, slot] pair. It expresses an explicit naming
+    # strategy and must stay connected. Never enable a preview-only writer.
+    if not isinstance(inputs.get("filename_prefix"), str):
+        return False
+    if inputs.get("save_output") is False or inputs.get("save_to_output") is False:
+        return False
+    if "preview" in kind.lower():
+        return False
+    # Some custom savers pass the media on without declaring OUTPUT_NODE.
+    registry = getattr(sys.modules.get("nodes"), "NODE_CLASS_MAPPINGS", {})
+    return ("save" in kind.lower() or kind == "VHS_VideoCombine"
+            or getattr(registry.get(kind), "OUTPUT_NODE", False))
+
+
+def _output_folder(kind, inputs):
+    # VHS uses e.g. "video/h264-mp4" or "image/gif". Some multi-format
+    # writers accept both pictures and films, so check the format first.
+    fmt = inputs.get("file_format") or inputs.get("format")
+    if isinstance(fmt, str) and _MOVIE.search(fmt):
+        return "videos"
+    name = kind.lower()
+    if "mask" in name or "matte" in name:
+        return "mattes"
+    if isinstance(fmt, str) and fmt.lower().lstrip(".") in (
+            "png", "jpg", "jpeg", "tiff", "tif", "exr", "webp", "dpx", "tga"):
+        return "images"
+    if _MOVIE.search(kind) or "video" in inputs:
+        return "videos"
+    if "audio" in name or ("audio" in inputs and "images" not in inputs):
+        return "audio"
+    if "latent" in name:
+        return "latents"
+    if "text" in name:
+        return "text"
+    if any(word in name for word in ("mesh", "3d", "glb", "gltf", "obj", "ply", "stl")):
+        return "3d"
+    if any(word in name for word in ("checkpoint", "lora", "model", "vae", "clip")):
+        return "models"
+    return "images"
+
+
 def prepare_save_nodes(data):
-    """Normalise older prompts before validation, including API calls missing the legacy flag."""
-    for node in (data.get("prompt") or {}).values():
-        if not isinstance(node, dict) or node.get("class_type") not in ("ImageViewerSend", "bEpicSendToViewer"):
+    """Route only the execution prompt. Leave the workflow and its widgets untouched."""
+    prompt = data.get("prompt")
+    if not isinstance(prompt, dict):
+        return data
+    extra = data.get("extra_data")
+    info = extra.get("extra_pnginfo") if isinstance(extra, dict) else None
+    _, settings = _workflow_context(info)
+    route = not isinstance(settings, dict) or settings.get("routeOutputs") is not False
+    others = []
+    for node in prompt.values():
+        if not isinstance(node, dict):
             continue
-        if isinstance(node.get("inputs"), dict):
-            node["inputs"]["save_to_output"] = True
-        # A requeued prompt may carry the previous execution's cache key.
-        node.pop("is_changed", None)
+        kind, inputs = node.get("class_type"), node.get("inputs")
+        if not isinstance(kind, str) or not isinstance(inputs, dict):
+            continue
+        if kind in _SPACES_SAVERS:
+            inputs["save_to_output"] = True
+            # Requeued Spaces Save prompts can carry an old cache key.
+            node.pop("is_changed", None)
+        elif route and _other_saver(kind, inputs):
+            others.append(node)
+    if others:
+        ctx = find(prompt, info)
+        if ctx:
+            root = "/".join(filter(None, (ctx["base"], ctx["sequence"], ctx["shot"]))) + "/"
+            for node in others:
+                inputs = node["inputs"]
+                folder = _output_folder(node["class_type"], inputs)
+                # ComfyUI's savers append their own underscore and counter.
+                inputs["filename_prefix"] = _versioned_path(root, ctx["shot"], folder, 1)
     return data

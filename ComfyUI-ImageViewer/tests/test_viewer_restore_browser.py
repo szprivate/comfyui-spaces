@@ -459,6 +459,29 @@ class ViewerRestoreTests(unittest.TestCase):
         pg.wait_for_function("__panel.history.all?.[0]?.[0]?.filename === 'ai.png'", timeout=6000)
         self.assertEqual(self.errors, [])
 
+    def test_context_prefix_preview_and_workflow_opt_out(self):
+        pg = self.new_page()
+        self.open_viewer(pg)
+        button = pg.locator("#context-button")
+        button.click()
+        form = pg.locator("#context-editor")
+        toggle = form.locator("input[name=routeOutputs]")
+        self.assertTrue(toggle.is_checked())
+        for field, value in [("base", "show"), ("sequence", "sq"), ("shot", "SH010")]:
+            form.locator(f"input[name={field}]").fill(value)
+        self.assertIn("output/show/sq/SH010/images/v001/sh010_v001",
+                      form.locator("#context-destination").inner_text())
+        toggle.uncheck()
+        form.locator("button[type=submit]").click()
+        settings = "async () => (await import('/scripts/app.js')).app.graph.extra.imageViewerContext"
+        self.assertIs(pg.evaluate(settings)["routeOutputs"], False)
+        button.click()
+        self.assertFalse(toggle.is_checked())
+        toggle.check()
+        form.locator("button[type=submit]").click()
+        self.assertNotIn("routeOutputs", pg.evaluate(settings))
+        self.assertFalse(self.errors)
+
     def test_ayon_editor_keeps_manual_settings(self):
         pg = self.new_page()
         self.open_viewer(pg)

@@ -41,6 +41,18 @@ Workflows saved with the old `tab_name` field still load; its value is used as t
 
 Click **Set context** in the top bar. Enter a shot, an optional sequence and task, and an optional base folder relative to ComfyUI's output directory. To reuse an AYON History, select it from **Saved AYON History**. Apply saves these settings with the workflow. Clear sequence, shot and task to return to shared history. An active AYON context supplies sequence and shot. Task separates histories without changing the output path. Muting or bypassing AYON restores the manual selection.
 
+#### Other ComfyUI save nodes
+
+Leave **Route other save nodes to this shot** checked in **Set context**. The menu previews the image prefix. Queue the workflow as usual. Spaces fills in each save or output node’s plain `filename_prefix` when you queue, even if the widget contains a custom name. The original widget value stays in the workflow.
+
+For example, set **Base** to `Reel`, **Sequence** to `rel` and **Shot** to `rel_0050`. Under ComfyUI’s output folder, **Save Image** gets `Reel/rel/rel_0050/images/v001/rel_0050_v001` and **Save Video** gets `Reel/rel/rel_0050/videos/v001/rel_0050_v001`. Each writer adds its own counter and extension.
+
+Spaces recognizes common video, matte, audio, 3D, model, latent and text writers. Unrecognized output types use `images`. A wired prefix takes priority. Nodes without `filename_prefix` keep their own naming rules.
+
+To use the original names again, clear the shot or uncheck **Route other save nodes to this shot** and click **Apply**. This choice belongs to the workflow. Spaces Save has its own controls.
+
+#### Spaces Save options
+
 When a shot is active, Spaces Save offers these controls.
 
 | Input | What it does |
@@ -52,7 +64,7 @@ When a shot is active, Spaces Save offers these controls.
 
 The path is `<base>/<sequence>/<shot>/images/v001/<shot>_v001_<suffix>` under ComfyUI's output folder. From AYON the sequence and shot are the last two parts of the active instance's folder path (`/03_sequences/spec/spec_0210` gives `spec/spec_0210`). The Save heading in the Inspector panel shows the path before you run. An image sequence drops the trailing `_` (`spec_0210_v001.1001.exr`) and, like any sequence, moves to the next version rather than write over one. The node only reads the context; it changes nothing in AYON or agentY.
 
-API clients should pass the workflow in `extra_pnginfo.workflow` to include manual settings.
+API clients posting to `/prompt` should include the workflow in `extra_data.extra_pnginfo.workflow`. Manual settings live in `workflow.extra.imageViewerContext`. Set `routeOutputs` to `false` there to keep other nodes’ prefixes.
 
 ## Destutter
 
