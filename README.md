@@ -13,18 +13,36 @@ Spaces is an AI production studio for ComfyUI. It combines a 3D application, a c
 
 ## Install
 
-For **Spaces Desktop**, install Git with Git LFS. Clone Spaces into its own folder outside ComfyUI.
+**Spaces Desktop** can install ComfyUI for you or use a build you already have. For [browser mode](docs/install.md#browser-extension), follow the extension instructions instead.
+
+### 1. Get Spaces
+
+Install [Git](https://git-scm.com/downloads) and [Git LFS](https://git-lfs.com/). Open Terminal or PowerShell in a writable folder **outside ComfyUI** and run
 
 ```sh
+git lfs install
 git clone --branch standalone https://github.com/szprivate/comfyui-spaces.git
 cd comfyui-spaces
 ```
 
-Open **install.bat** on Windows, **install.command** on macOS, or run `./install.sh` on Linux. Setup installs a private Node.js runtime if needed. Choose **Install build** for the latest stable ComfyUI with Manager, or **Use existing build**. No virtual environment activation is needed. Launch again with `start_spaces.bat` or `./start_spaces.sh`.
+### 2. Open the installer
 
-Open **ComfyUI Graph** on the left rail. Drag any panel header onto another screen or choose **••• → Move to new window**. See [desktop setup](docs/install.md#spaces-desktop) to add a build, configure the Agent or share folders.
+| Platform | First run | Launch later |
+| --- | --- | --- |
+| macOS | Double-click **install.command** or run `./install.command` | `./start_spaces.sh` |
+| Windows | Double-click **install.bat** or run `.\install.bat` | `.\start_spaces.bat` |
+| Linux | `./install.sh` | `./start_spaces.sh` |
 
-For **browser mode**, [install the extension](docs/install.md#browser-extension) in `ComfyUI/custom_nodes`, restart ComfyUI and click **Spaces**. Start by [comparing two images](docs/first-run.md).
+Keep the terminal open while setup downloads Electron and, if needed, a private copy of Node.js. Spaces handles Python automatically.
+
+### 3. Choose a ComfyUI build
+
+- **New installation** — Choose a folder and [processing hardware](docs/install.md#install-a-new-build). Click **Install build**, then **Launch Spaces**. Setup installs the latest stable ComfyUI with Manager enabled. Models are separate.
+- **Existing installation** — Click **Use existing build** and select its card. If it’s missing, choose **Scan folder…** and select the folder containing `main.py`.
+
+Open **ComfyUI Graph** on the left rail and [compare two images](docs/first-run.md). You can do this without a model or API key.
+
+[Installer screenshots and troubleshooting](docs/install.md#spaces-desktop) · [Set up the Agent](docs/install.md#desktop-agent) · [Update Spaces](docs/install.md#update-spaces-desktop)
 
 ## Choose a task
 

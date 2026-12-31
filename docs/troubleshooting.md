@@ -1,10 +1,12 @@
 # Troubleshooting
 
-Run checks from the Spaces root with ComfyUI’s Python. Start with `python install.py check`. Add `--agent` only if you installed the local host.
+For **Spaces Desktop**, start with [installer and launch troubleshooting](install.md#troubleshooting).
+
+For the **browser extension**, run checks from the Spaces root with ComfyUI’s Python. Start with `python install.py check`. Add `--agent` only if you installed the local host.
 
 | Symptom | First check |
 | --- | --- |
-| Missing node or sidebar | Check the first import error in the ComfyUI console. Confirm that the root `__init__.py` is directly inside `custom_nodes/comfyui-spaces`. Restart ComfyUI, then reload the browser. |
+| Browser extension missing a node or sidebar | Check the first import error in the ComfyUI console. Confirm that the root `__init__.py` is directly inside `custom_nodes/comfyui-spaces`. Restart ComfyUI, then reload the browser. |
 | Duplicate routes or node IDs | Check every custom node search path. Load each extension only once, then restart ComfyUI. |
 | Colour table unavailable | From the root of a trusted clone with Git LFS installed, rerun `python install.py install`. A pointer-only archive needs a complete checkout. Inspect modified tables before restoring them. |
 | No remote tracking branch | Run `git branch -vv` in the Spaces folder. Check that the branch tracks the intended remote before updating. |

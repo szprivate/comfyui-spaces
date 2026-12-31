@@ -4,7 +4,7 @@ Spaces is an AI production studio for ComfyUI. It combines a 3D application, a c
 
 ## Start here
 
-1. [Install Spaces](install.md) and choose a ComfyUI build or open **Spaces** in your browser.
+1. [Install Spaces Desktop](install.md#spaces-desktop) with a new or existing ComfyUI build, or [install the browser extension](install.md#browser-extension).
 2. [Compare two images](first-run.md) to learn how a node sends results to History.
 3. [Tour the spaces](spaces/index.md) to pick your next task. Each guide starts with a panel map and a short exercise.
 
