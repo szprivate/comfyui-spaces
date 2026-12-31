@@ -1,4 +1,4 @@
-// SZ Math node UI:
+// Spaces Math node UI:
 //  - starts with two operand widgets (a, b)
 //  - "Add input" / "Remove input" buttons add/remove extra operand sockets
 //  - shows the computed result as a read-only preview inside the node

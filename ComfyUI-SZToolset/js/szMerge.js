@@ -1,4 +1,4 @@
-// SZ Nuke Merge node UI:
+// Spaces Nuke Merge node UI:
 //  - relabels the "source"/"destination" input slots to "A"/"B" (Nuke convention).
 // The underlying input names are unchanged, so existing workflow connections are
 // preserved; this only changes the displayed slot label. Labels are matched by

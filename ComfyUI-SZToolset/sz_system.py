@@ -1,4 +1,4 @@
-"""SZ System: the canvas-menu actions that act on the server itself.
+"""Spaces System: the canvas-menu actions that act on the server itself.
 
 Clearing VRAM/RAM needs nothing here -- the JS calls ComfyUI's own /free
 endpoint, which parks the request as a queue flag so the unload happens on the
@@ -131,10 +131,10 @@ try:
     _LAUNCH_ARGV, _LAUNCH_NOTES = _launch_command()
     for _missing in _LAUNCH_NOTES:
         logging.warning(
-            "[SZ System] extra model paths config '%s' is already gone; a "
+            "[Spaces System] extra model paths config '%s' is already gone; a "
             "reboot from the canvas menu will start without it.", _missing)
 except Exception as e:  # pragma: no cover - never break the import
-    logging.warning("[SZ System] could not snapshot the launch command: %s", e)
+    logging.warning("[Spaces System] could not snapshot the launch command: %s", e)
 
 
 def _restart():
@@ -153,19 +153,19 @@ def _restart():
         try:
             with open(session + ".reboot", "w"):
                 pass
-            print("\n[SZ System] Restarting...\n", flush=True)
+            print("\n[Spaces System] Restarting...\n", flush=True)
             os._exit(0)
         except OSError as e:
-            logging.error("[SZ System] comfy-cli restart failed (%s); "
+            logging.error("[Spaces System] comfy-cli restart failed (%s); "
                           "falling back to a direct relaunch.", e)
 
-    print(f"\n[SZ System] Restarting: {_LAUNCH_ARGV}\n", flush=True)
+    print(f"\n[Spaces System] Restarting: {_LAUNCH_ARGV}\n", flush=True)
     try:
         os.execv(sys.executable, _LAUNCH_ARGV)
     except Exception as e:
         # execv has replaced nothing if it raised, so the server is still up
         # and can report the failure on the next request.
-        logging.error("[SZ System] restart failed: %s", e)
+        logging.error("[Spaces System] restart failed: %s", e)
 
 
 try:
@@ -192,4 +192,4 @@ try:
             "dropped_configs": _LAUNCH_NOTES,
         })
 except Exception as e:  # pragma: no cover - registration guard (e.g. reload)
-    print(f"[SZ System] failed to register the reboot route: {e}")
+    print(f"[Spaces System] failed to register the reboot route: {e}")

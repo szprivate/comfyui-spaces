@@ -66,7 +66,7 @@ Spaces is an independent project. ComfyUI is a trademark of Comfy Org. Comfy Org
 Copyright (c) 2026 SebastianZilius
 
 Spaces and its first-party components use the [GNU General Public License version 3 only](LICENSE) (`GPL-3.0-only`),
-including the [Viewer](ComfyUI-ImageViewer/LICENSE), [SZToolset](ComfyUI-SZToolset/LICENSE),
+including the [Viewer](ComfyUI-ImageViewer/LICENSE), [Spaces Tools](ComfyUI-SZToolset/LICENSE),
 [Agent](agentY/LICENSE), [core](agentY-core/LICENSE), [connector](agentY-comfyuiConnect/LICENSE)
 and [MCP](agentY-mcp/LICENSE). The [desktop launcher](desktop) and motion graphics renderer use the same licence.
 

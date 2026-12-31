@@ -1,4 +1,4 @@
-// SZ System: "Clear VRAM", "Clear RAM" and "Reboot ComfyUI" on the canvas
+// Spaces System: "Clear VRAM", "Clear RAM" and "Reboot ComfyUI" on the canvas
 // right-click menu (and as commands, so they can be given a keybinding in
 // Settings > Keybindings).
 //
@@ -28,7 +28,7 @@ const REBOOT_SHUTDOWN_MS = 20000;
 function toast(severity, summary, detail, life = 4000) {
     const add = app.extensionManager?.toast?.add;
     if (add) app.extensionManager.toast.add({ severity, summary, detail, life });
-    else console.log(`[SZ System] ${summary}${detail ? ` -- ${detail}` : ""}`);
+    else console.log(`[Spaces System] ${summary}${detail ? ` -- ${detail}` : ""}`);
 }
 
 function gib(bytes) {
@@ -199,19 +199,19 @@ const ACTIONS = [
     {
         id: "sztoolset.system.clearVram",
         content: "Clear VRAM",
-        label: "SZ System: Clear VRAM (unload models)",
+        label: "Spaces System: Clear VRAM (unload models)",
         run: () => clearMemory({ label: "Clear VRAM", freeCache: false, pool: "vram" }),
     },
     {
         id: "sztoolset.system.clearRam",
         content: "Clear RAM",
-        label: "SZ System: Clear RAM (unload models + node cache)",
+        label: "Spaces System: Clear RAM (unload models + node cache)",
         run: () => clearMemory({ label: "Clear RAM", freeCache: true, pool: "ram" }),
     },
     {
         id: "sztoolset.system.reboot",
         content: "Reboot ComfyUI",
-        label: "SZ System: Reboot ComfyUI",
+        label: "Spaces System: Reboot ComfyUI",
         run: reboot,
     },
 ];

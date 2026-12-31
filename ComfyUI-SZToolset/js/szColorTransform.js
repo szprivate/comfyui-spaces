@@ -1,4 +1,4 @@
-// SZ Color Transform (OCIO) node UI:
+// Spaces Color Transform (OCIO) node UI:
 //   * The colorspace and display/view lists belong to the selected OCIO config,
 //     but INPUT_TYPES can only bake in the lists of the config a fresh node
 //     starts on. So whenever "ocio_config" changes, the lists are refetched

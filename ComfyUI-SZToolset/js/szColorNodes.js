@@ -1,4 +1,4 @@
-// SZ Nuke Grade / ColorCorrect node UI:
+// Spaces Nuke Grade / ColorCorrect node UI:
 //   * Colour knobs work like Nuke's -- one ganged value per knob with its
 //     r/g/b components hiding behind it. The components are only shown while
 //     "per_channel" is on, and dragging the ganged value keeps them in sync,

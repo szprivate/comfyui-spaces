@@ -32,6 +32,10 @@ async def check():
     for prefix in ("/agent/", "/imageviewer/", "/sztoolset/"):
         assert any(path.startswith(prefix) for path in paths), prefix
     tools = sys.modules[nodes.NODE_CLASS_MAPPINGS["SZColorTransform"].__module__]
+    for key in tools.NODE_CLASS_MAPPINGS:
+        assert nodes.NODE_DISPLAY_NAME_MAPPINGS[key].startswith("Spaces "), key
+    assert nodes.NODE_DISPLAY_NAME_MAPPINGS["SZImageLoad"] == "Spaces Image Load (OIIO)"
+    assert nodes.NODE_DISPLAY_NAME_MAPPINGS["get_path_ayon"] == "Spaces Get Path (AYON)"
     tools._sz_get_processor(tools._SZ_DEFAULT_CONFIG, tools._SZ_DEFAULT_INPUT,
                             tools._SZ_DEFAULT_OUTPUT, tools._SZ_DEFAULT_VIEW)
     print(len(added), "nodes loaded, three web roots and route groups, OCIO OK")

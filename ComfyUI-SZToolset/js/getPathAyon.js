@@ -1,4 +1,4 @@
-// SZ Get Path (AYON) node UI:
+// Spaces Get Path (AYON) node UI:
 //  - adds an "Open in Explorer" button that opens the node's resolved "path"
 //    output (from its most recent run) in Windows Explorer.
 // The server keeps the last resolved path per node id, so the workflow needs to
@@ -25,13 +25,13 @@ app.registerExtension({
                     .then((res) => res.json().then((data) => ({ ok: res.ok, data })))
                     .then(({ ok, data }) => {
                         if (!ok) {
-                            alert(`[SZ Open in Explorer]\n${data?.message ?? "Unknown error"}`);
+                            alert(`[Spaces Open in Explorer]\n${data?.message ?? "Unknown error"}`);
                         } else {
                             console.log("[get_path_ayon] opened", data.path);
                         }
                     })
                     .catch((err) => {
-                        alert(`[SZ Open in Explorer]\nRequest failed: ${err}`);
+                        alert(`[Spaces Open in Explorer]\nRequest failed: ${err}`);
                     });
             });
 

@@ -1,12 +1,12 @@
-// SZ Canvas: slice links by dragging (Houdini-style gesture).
+// Spaces Canvas: slice links by dragging (Houdini-style gesture).
 //
 //   Hold the bound "cut" key and drag the mouse across one or more connections;
 //   a red cut line is drawn along the drag, and every link the line crosses is
 //   removed on release.
 //
-// KEYBINDING: this registers a ComfyUI command ("SZ Canvas: Cut links") with
+// KEYBINDING: this registers a ComfyUI command ("Spaces Canvas: Cut links") with
 // NO default key, so it never collides. Assign a key in Settings > Keybindings
-// (search "SZ Canvas"). ComfyUI fires the command on the bound keydown, which
+// (search "Spaces Canvas"). ComfyUI fires the command on the bound keydown, which
 // ARMS the gesture; it disarms on the next non-modifier keyup (or window blur).
 //
 // Implementation notes (all verified against the @comfyorg/litegraph build):
@@ -91,7 +91,7 @@ app.registerExtension({
     commands: [
         {
             id: COMMAND_ID,
-            label: "SZ Canvas: Cut links (hold + drag across wires)",
+            label: "Spaces Canvas: Cut links (hold + drag across wires)",
             function: arm,
         },
     ],

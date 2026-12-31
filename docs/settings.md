@@ -10,14 +10,14 @@ Changes apply immediately. **Show advanced settings** reveals less common option
 | --- | --- |
 | Folders the viewer may open | Allow a project directory in addition to ComfyUI input, output and temp. Add only the directory you need. [Access rules](spaces/pages/reference.md#folders) |
 | Viewing and playback | Sequence frame rate defaults to 25 fps, loop mode to loop, comparison to vertical and History to 100 snapshots. Changing playback fps does not set the Send node’s export fps. |
-| Canvas tools | Choose the [image and video drop nodes](tools.md#load-an-image-or-video). Both default to SZ Image Load. Toggle alignment, cutting links and multi-connect. Alignment defaults to 180 ms. Set it to 0 for instant placement. Bind gesture keys under **Settings → Keybinding**. [Gesture guide](tools.md) |
+| Canvas tools | Choose the [image and video drop nodes](tools.md#load-an-image-or-video). Both default to Spaces Image Load (OIIO). Toggle alignment, cutting links and multi-connect. Alignment defaults to 180 ms. Set it to 0 for instant placement. Bind gesture keys under **Settings → Keybinding**. [Gesture guide](tools.md) |
 | Where the viewer sits | Choose placement and how the viewer detaches. Advanced controls set dock dimensions. [Docking](spaces/pages/workspace.md) |
 | File browser | Choose media types, sequence folding and start folder. A start folder must already be allowed. |
 | Colours | Follow ComfyUI or choose a preset. **Everywhere** includes the Agent, menus and Groups panel. **On the Edit page** limits the palette to Edit. Expand **Each colour** for individual overrides. |
 | Annotate | Set the drawing colour, stroke size and text size. |
 | 3D space and previz | Set grid, material, background, frame rate, scene length and camera resolution. Render defaults apply to shots without saved choices. |
 | Paint Generate workflows | Manage the workflow files offered for generation in [Paint](spaces/pages/paint.md). |
-| Comp | Select an OCIO configuration and adjust the memory cache. This is separate from the individual [SZ Color Transform](tools.md) node. |
+| Comp | Select an OCIO configuration and adjust the memory cache. This is separate from the individual [Spaces Color Transform](tools.md) node. |
 | Experimental | Review the cost warning before enabling experimental Atlas camera movement. |
 
 ## Spaces Agent

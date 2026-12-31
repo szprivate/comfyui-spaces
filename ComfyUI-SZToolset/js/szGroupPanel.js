@@ -1,4 +1,4 @@
-// SZ Group Panel: a list of the graph's groups, with an eye per row that
+// Spaces Group Panel: a list of the graph's groups, with an eye per row that
 // bypasses everything inside it. It opens from a button in the canvas's own
 // lower-right button bar (beside the minimap) and floats above that bar.
 //
@@ -86,7 +86,7 @@ function commitGraphEdit(graph) {
 function toast(severity, summary, detail, life = 3000) {
     const add = app.extensionManager?.toast?.add;
     if (add) app.extensionManager.toast.add({ severity, summary, detail, life });
-    else console.log(`[SZ Groups] ${summary}${detail ? ` -- ${detail}` : ""}`);
+    else console.log(`[Spaces Groups] ${summary}${detail ? ` -- ${detail}` : ""}`);
 }
 
 async function confirmAction(title, message) {
@@ -1796,7 +1796,7 @@ app.registerExtension({
     commands: [
         {
             id: "sztoolset.groups.toggle",
-            label: "SZ: Toggle Groups panel",
+            label: "Spaces: Toggle Groups panel",
             icon: "pi pi-objects-column",
             function: () => setOpen(!isOpen()),
         },

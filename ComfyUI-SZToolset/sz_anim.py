@@ -95,7 +95,7 @@ class Animation:
         try:
             data = json.loads(raw) if isinstance(raw, str) else raw
         except (TypeError, ValueError):
-            print("\033[93m[SZ] animation: unreadable keys, ignored\033[0m")
+            print("\033[93m[Spaces] animation: unreadable keys, ignored\033[0m")
             return
         tracks = (data or {}).get("tracks") or {}
         for name, keys in tracks.items():

@@ -7,7 +7,7 @@
 //      The viewport also takes the viewer's own drag payload, so a row of the
 //      file browser (or a history thumbnail) dropped on the picture opens there
 //      — those name real files on disk and make ordinary, persisted tabs.
-//   2. History → graph: use the configured image or video loader. SZ reads
+//   2. History → graph: use the configured image or video loader. Spaces Image Load reads
 //      local paths directly and can also read files uploaded to ComfyUI input.
 //      Dropping ONTO an existing loader node (VHS or native Load Image/Video)
 //      replaces that node's media in place instead of adding a new node — the

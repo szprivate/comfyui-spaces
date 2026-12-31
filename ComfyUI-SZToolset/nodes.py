@@ -17,7 +17,7 @@ try:
     import PyOpenColorIO as ocio
 except ImportError as e:
     raise ImportError(
-        "sz_templates: PyOpenColorIO is required for SZColorTransform. "
+        "Spaces Color Transform requires PyOpenColorIO. "
         "Install it with: pip install opencolorio"
     ) from e
 from server import PromptServer
@@ -40,7 +40,7 @@ SZ_PATHS_STORE = {}
 
 
 def _sz_build_paths(SequenceName, ShotName, Version):
-    """Build the SZ path dictionary from a sequence / shot / version.
+    """Build the Spaces path dictionary from a sequence / shot / version.
 
     Shared by SZSetPath and get_path_ayon so both produce identical paths:
     a root ``./<Seq>/<Shot>/`` plus images / videos / mattes subfolders that
@@ -98,7 +98,7 @@ class SZGetPath:
     def get_path(self, paths_id, path_key, suffix):
         paths_to_use = SZ_PATHS_STORE.get(paths_id, {})
         if not paths_to_use:
-            print(f"\033[93mWarning: [SZGetPath] Path ID '{paths_id}' not found. Has the corresponding SetPaths node executed?\033[0m")
+            print(f"\033[93mWarning: [Spaces Get Path] Path ID '{paths_id}' not found. Has the corresponding Spaces Set Path node executed?\033[0m")
         return (f"{paths_to_use.get(path_key, '')}{suffix}",)
 
     # ------------------------------------------------------------------
@@ -141,7 +141,7 @@ class SZGetPath:
         try:
             os.startfile(target_dir)
         except Exception as e:
-            print(f"[SZGetPath] unable to open explorer for {target_dir}: {e}")
+            print(f"[Spaces Get Path] unable to open explorer for {target_dir}: {e}")
         return ()
 
 # ---------------------------------------------------------------------------
@@ -161,7 +161,7 @@ try:
         paths_to_use = SZ_PATHS_STORE.get(paths_id, {})
         if not paths_to_use:
             msg = f"Path ID '{paths_id}' not found. Run the workflow first."
-            print(f"[SZGetPath] {msg}")
+            print(f"[Spaces Get Path] {msg}")
             return web.json_response({"status": "error", "message": msg}, status=404)
 
         # The stored path is either a directory root (ends with "/") or a filename prefix.
@@ -176,7 +176,7 @@ try:
 
         full = os.path.abspath(os.path.join(base, rel))
         target_dir = full if rel.endswith(("/", "\\")) else os.path.dirname(full)
-        print(f"[SZGetPath] base={base!r}  rel={rel!r}  →  {target_dir}")
+        print(f"[Spaces Get Path] base={base!r}  rel={rel!r}  →  {target_dir}")
 
         try:
             os.makedirs(target_dir, exist_ok=True)
@@ -187,12 +187,12 @@ try:
             os.startfile(target_dir)
             status = "ok"
         except Exception as e:
-            print(f"[SZGetPath] unable to open explorer for {target_dir}: {e}")
+            print(f"[Spaces Get Path] unable to open explorer for {target_dir}: {e}")
             status = str(e)
 
         return web.json_response({"status": status, "path": target_dir})
 except Exception as _e:
-    print(f"[SZGetPath] could not register /sztoolset/open_path route: {_e}")
+    print(f"[Spaces Get Path] could not register /sztoolset/open_path route: {_e}")
 
 
 # ---------------------------------------------------------------------------
@@ -291,7 +291,7 @@ SZ_AYON_LAST_PATH = {}
 
 
 def _sz_open_dir_for_rel(rel):
-    """Resolve a SZ relative path against ComfyUI's output directory and open
+    """Resolve a relative Spaces path against ComfyUI's output directory and open
     the containing folder in Windows Explorer. Path prefixes ending in a
     separator are opened as-is; filename prefixes open their parent directory.
     Returns the folder that was opened."""
@@ -310,7 +310,7 @@ def _sz_open_dir_for_rel(rel):
 
 
 class get_path_ayon:
-    """SZ Get Path (AYON): like SZGetPath, but the SequenceName / ShotName
+    """Spaces Get Path (AYON): like SZGetPath, but the SequenceName / ShotName
     come from an AYON context node in the workflow rather than a manual
     SZSetPath node.
 
@@ -1186,7 +1186,7 @@ class SZCrop:
     def crop(self, image, top, bottom, left, right, inverse=False, crop_data=None, animation=""):
         if inverse:
             if crop_data is None:
-                print("\033[93mWarning: [SZCrop] inverse=True but no crop_data connected. Passing image through.\033[0m")
+                print("\033[93mWarning: [Spaces Nuke Crop] inverse=True but no crop_data connected. Passing image through.\033[0m")
                 return (image, None)
             if crop_data.get("boxes"):
                 return self._uncrop_animated(image, crop_data)
@@ -1803,12 +1803,12 @@ class SZImageLoad:
             import OpenImageIO as oiio
         except Exception as e:
             raise RuntimeError(
-                "SZImageLoad requires the OpenImageIO python module. "
+                "Spaces Image Load requires the OpenImageIO python module. "
                 "Install it with: pip install OpenImageIO") from e
 
         files = self._gather_files(image_path, load_sequence, frame_start, frame_end)
         if not files:
-            raise RuntimeError(f"SZImageLoad: no file found for path '{image_path}'")
+            raise RuntimeError(f"Spaces Image Load: no file found for path '{image_path}'")
 
         rgb_list, alpha_list = [], []
         base_h = base_w = None
@@ -1821,7 +1821,7 @@ class SZImageLoad:
                 base_h, base_w = h, w
             elif (h, w) != (base_h, base_w):
                 # resize mismatched sequence frames to match the first frame
-                print(f"\033[93mWarning: [SZImageLoad] '{os.path.basename(f)}' is "
+                print(f"\033[93mWarning: [Spaces Image Load] '{os.path.basename(f)}' is "
                       f"{w}x{h}, expected {base_w}x{base_h}; resizing to match.\033[0m")
                 rt = torch.from_numpy(rgb).permute(2, 0, 1).unsqueeze(0)
                 rt = F.interpolate(rt, size=(base_h, base_w), mode='bilinear', align_corners=False)
@@ -1962,7 +1962,7 @@ try:
         return web.Response(body=data, content_type=content_type,
                             headers={"Cache-Control": "no-store"})
 except Exception as e:  # pragma: no cover - registration guard (e.g. reload)
-    print(f"[SZImageLoad] failed to register preview route: {e}")
+    print(f"[Spaces Image Load] failed to register preview route: {e}")
 
 
 # ---------------------------------------------------------------------------
@@ -2074,7 +2074,7 @@ def _sz_save_audio(audio, path, fmt):
                 w.close()
             return path
         except Exception as e:
-            print(f"\033[93m[SZImageSave] AIFF write unavailable ({e}); writing WAV instead.\033[0m")
+            print(f"\033[93m[Spaces Image Save] AIFF write unavailable ({e}); writing WAV instead.\033[0m")
             path = os.path.splitext(path)[0] + ".wav"
 
     import wave
@@ -2191,7 +2191,7 @@ class SZImageSave:
             import OpenImageIO as oiio
         except Exception as e:
             raise RuntimeError(
-                "SZImageSave requires the OpenImageIO python module. "
+                "Spaces Image Save requires the OpenImageIO python module. "
                 "Install it with: pip install OpenImageIO") from e
 
         ext = (file_format or "exr").lower().lstrip(".")
@@ -2234,7 +2234,7 @@ class SZImageSave:
         # jpeg-family formats cannot store alpha
         want_alpha = msk is not None and ext not in ("jpg", "jpeg", "jpe")
         if msk is not None and not want_alpha:
-            print(f"\033[93m[SZImageSave] '{ext}' has no alpha channel; ignoring mask.\033[0m")
+            print(f"\033[93m[Spaces Image Save] '{ext}' has no alpha channel; ignoring mask.\033[0m")
 
         numbered = include_frame_number or batch > 1
         saved = []
@@ -2268,16 +2268,16 @@ class SZImageSave:
             spec = oiio.ImageSpec(w, h, nch, oiio_type)  # 4ch auto-names R,G,B,A
             out = oiio.ImageOutput.create(path)
             if out is None:
-                raise RuntimeError(f"SZImageSave: no OpenImageIO writer for '{path}'")
+                raise RuntimeError(f"Spaces Image Save: no OpenImageIO writer for '{path}'")
             if not out.open(path, spec):
-                raise RuntimeError(f"SZImageSave: could not open '{path}': {out.geterror()}")
+                raise RuntimeError(f"Spaces Image Save: could not open '{path}': {out.geterror()}")
             if not out.write_image(pix):
                 err = out.geterror()
                 out.close()
-                raise RuntimeError(f"SZImageSave: failed writing '{path}': {err}")
+                raise RuntimeError(f"Spaces Image Save: failed writing '{path}': {err}")
             out.close()
             saved.append(path)
-            print(f"[SZImageSave] wrote {path}")
+            print(f"[Spaces Image Save] wrote {path}")
 
         # optional audio: one sidecar file for the whole sequence
         if audio is not None:
@@ -2286,9 +2286,9 @@ class SZImageSave:
             try:
                 written = _sz_save_audio(audio, audio_path, audio_format)
                 if written:
-                    print(f"[SZImageSave] wrote {written}")
+                    print(f"[Spaces Image Save] wrote {written}")
             except Exception as e:
-                print(f"\033[91m[SZImageSave] audio save failed: {e}\033[0m")
+                print(f"\033[91m[Spaces Image Save] audio save failed: {e}\033[0m")
 
         if numbered:
             pattern = f"{full_prefix}.{'#' * frame_padding}.{ext}"
@@ -2340,7 +2340,7 @@ def _sz_ocio_config_names():
         names.extend(entry[0]
                      for entry in ocio.BuiltinConfigRegistry().getBuiltinConfigs())
     except Exception as e:
-        print(f"[SZColorTransform] built-in OCIO configs unavailable: {e}")
+        print(f"[Spaces Color Transform] built-in OCIO configs unavailable: {e}")
     return names
 
 
@@ -2348,7 +2348,7 @@ _SZ_OCIO_CONFIG_NAMES = _sz_ocio_config_names()
 
 if not _SZ_OCIO_CONFIG_NAMES:
     raise RuntimeError(
-        "SZColorTransform: no OCIO config found. Expected "
+        "Spaces Color Transform: no OCIO config found. Expected "
         f"'{_SZ_OCIO_BUNDLED}', a config in $OCIO, or configs built into "
         "PyOpenColorIO.")
 
@@ -2447,10 +2447,10 @@ _, _SZ_COLORSPACES, _SZ_VIEWS = _sz_ocio(_SZ_DEFAULT_CONFIG)
 (_SZ_DEFAULT_INPUT, _SZ_DEFAULT_OUTPUT,
  _SZ_DEFAULT_VIEW) = _sz_ocio_defaults(_SZ_DEFAULT_CONFIG)
 
-print(f"[SZColorTransform] {len(_SZ_OCIO_CONFIG_NAMES)} OCIO configs "
+print(f"[Spaces Color Transform] {len(_SZ_OCIO_CONFIG_NAMES)} OCIO configs "
       f"available, starting on '{_SZ_DEFAULT_CONFIG}' "
       f"({len(_SZ_COLORSPACES)} colorspaces)")
-print(f"[SZColorTransform] default: '{_SZ_DEFAULT_INPUT}' -> "
+print(f"[Spaces Color Transform] default: '{_SZ_DEFAULT_INPUT}' -> "
       f"'{_SZ_DEFAULT_OUTPUT}' (view: {_SZ_DEFAULT_VIEW})")
 
 # Processors are built on demand (one per config/input/output/view combination)
@@ -2515,7 +2515,7 @@ try:
             },
         }, headers={"Cache-Control": "no-store"})
 except Exception as e:  # pragma: no cover - registration guard (e.g. reload)
-    print(f"[SZColorTransform] failed to register config route: {e}")
+    print(f"[Spaces Color Transform] failed to register config route: {e}")
 
 
 class SZColorTransform:
@@ -2692,7 +2692,7 @@ class SZMath:
             r = v[0]
             for x in v[1:]:
                 if x == 0:
-                    print("\033[93m[SZMath] divide by zero; skipping zero divisor\033[0m")
+                    print("\033[93m[Spaces Math] divide by zero; skipping zero divisor\033[0m")
                     continue
                 r /= x
             return r
@@ -2774,7 +2774,7 @@ class SZMath:
         try:
             result = self._apply(operation, operands, float(param))
         except Exception as e:
-            print(f"\033[91m[SZMath] error computing '{operation}': {e}\033[0m")
+            print(f"\033[91m[Spaces Math] error computing '{operation}': {e}\033[0m")
             result = 0.0
 
         # power on a negative base with a fractional exponent yields a complex
@@ -2924,8 +2924,8 @@ class SZMathExpression:
 
     The operands ``a`` and ``b`` are always available as widgets; further
     operands (``c``, ``d`` ...) are added on demand from the node UI, exactly
-    like SZ Math, and are referenced by name inside the expression. The same
-    function set as SZ Math is available (floor, ceil, sqrt, clamp_min ...)
+    like Spaces Math, and are referenced by name inside the expression. The same
+    function set as Spaces Math is available (floor, ceil, sqrt, clamp_min ...)
     plus the usual trig / log helpers and the constants pi, e and tau.
 
     Example: ``ceil(sqrt(a * a + b * b)) + clamp_min(c, 0)``
@@ -2982,7 +2982,7 @@ class SZMathExpression:
             tree = ast.parse(expr, mode="eval")
             result = _sz_eval_expr(tree, names)
         except Exception as e:
-            print(f"\033[91m[SZMathExpression] error in '{expr}': {e}\033[0m")
+            print(f"\033[91m[Spaces Math Expression] error in '{expr}': {e}\033[0m")
             return {"ui": {"text": [f"error: {e}"]}, "result": (0.0, 0)}
 
         # a negative base to a fractional power yields a complex number
@@ -2991,12 +2991,12 @@ class SZMathExpression:
         try:
             result = float(result)
         except (TypeError, ValueError):
-            print(f"\033[91m[SZMathExpression] '{expr}' did not evaluate "
+            print(f"\033[91m[Spaces Math Expression] '{expr}' did not evaluate "
                   f"to a number\033[0m")
             return {"ui": {"text": ["error: not a number"]}, "result": (0.0, 0)}
 
         try:
-            int_result = int(result)  # truncate toward zero, like SZ Math
+            int_result = int(result)  # truncate toward zero, like Spaces Math
         except (ValueError, OverflowError):
             int_result = 0
 
@@ -3718,32 +3718,32 @@ NODE_CLASS_MAPPINGS = {
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
-    "SZVaceKeyframeReplacer": "SZ WAN VACE keyframe generator",
-    "SZSetPath": "SZ Set Path",
-    "SZGetPath": "SZ Get Path",
-    "get_path_ayon": "SZ Get Path (AYON)",
-    "SZMerge": "SZ Nuke Merge",
-    "SZConstant": "SZ Nuke Constant",
-    "SZShuffle": "SZ Nuke Shuffle",
-    "SZChannelMerge": "SZ Nuke ChannelMerge",
-    "SZReformat": "SZ Nuke Reformat",
-    "SZTransform": "SZ Nuke Transform",
-    "SZBlur": "SZ Nuke Blur",
-    "SZEdgeDetect": "SZ Nuke EdgeDetect",
-    "SZCrop": "SZ Nuke Crop",
-    "SZPremult": "SZ Nuke Premult",
-    "SZUnpremult": "SZ Nuke Unpremult",
-    "SZRetime": "SZ Nuke Retime",
-    "SZConvertFPS": "SZ Convert FPS",
-    "SZFloatToInt": "SZ Float to Int",
-    "SZIntToFloat": "SZ Int to Float",
-    "SZMath": "SZ Math",
-    "SZMathExpression": "SZ Math Expression",
-    "SZImageLoad": "SZ Image Load (OIIO)",
-    "SZImageSave": "SZ Image Save (OIIO)",
-    "SZColorTransform": "SZ Color Transform (OCIO)",
-    "SZGrade": "SZ Nuke Grade",
-    "SZColorCorrect": "SZ Nuke ColorCorrect",
+    "SZVaceKeyframeReplacer": "Spaces WAN VACE keyframe generator",
+    "SZSetPath": "Spaces Set Path",
+    "SZGetPath": "Spaces Get Path",
+    "get_path_ayon": "Spaces Get Path (AYON)",
+    "SZMerge": "Spaces Nuke Merge",
+    "SZConstant": "Spaces Nuke Constant",
+    "SZShuffle": "Spaces Nuke Shuffle",
+    "SZChannelMerge": "Spaces Nuke ChannelMerge",
+    "SZReformat": "Spaces Nuke Reformat",
+    "SZTransform": "Spaces Nuke Transform",
+    "SZBlur": "Spaces Nuke Blur",
+    "SZEdgeDetect": "Spaces Nuke EdgeDetect",
+    "SZCrop": "Spaces Nuke Crop",
+    "SZPremult": "Spaces Nuke Premult",
+    "SZUnpremult": "Spaces Nuke Unpremult",
+    "SZRetime": "Spaces Nuke Retime",
+    "SZConvertFPS": "Spaces Convert FPS",
+    "SZFloatToInt": "Spaces Float to Int",
+    "SZIntToFloat": "Spaces Int to Float",
+    "SZMath": "Spaces Math",
+    "SZMathExpression": "Spaces Math Expression",
+    "SZImageLoad": "Spaces Image Load (OIIO)",
+    "SZImageSave": "Spaces Image Save (OIIO)",
+    "SZColorTransform": "Spaces Color Transform (OCIO)",
+    "SZGrade": "Spaces Nuke Grade",
+    "SZColorCorrect": "Spaces Nuke ColorCorrect",
 }
 
 # include viewer mappings imported above

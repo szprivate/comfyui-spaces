@@ -65,7 +65,7 @@ nav:
       - Execution modes: agent/execution_modes.md
       - Tutorials: agent/tutorials.md
   - Tools:
-      - Canvas and SZ nodes: tools.md
+      - Canvas tools and nodes: tools.md
       - Viewer nodes: spaces/pages/nodes.md
   - Integrations:
       - Overview: integrations.md

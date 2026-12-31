@@ -1,4 +1,4 @@
-// SZ Image Load (OIIO) node UI:
+// Spaces Image Load (OIIO) node UI:
 //   * Shows a live preview of image_path directly on the node. The browser can't
 //     decode EXR / DPX / TIFF, so the pixels are rendered server-side and served
 //     by the /sztoolset/imageload/preview route as a PNG (single image) or an

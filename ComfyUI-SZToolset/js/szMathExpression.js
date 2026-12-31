@@ -1,4 +1,4 @@
-// SZ Math Expression node UI:
+// Spaces Math Expression node UI:
 //  - starts with two operand widgets (a, b) plus the expression field
 //  - "Add input" / "Remove input" buttons add/remove extra operand sockets
 //    (c, d, ...) that the formula can reference by name

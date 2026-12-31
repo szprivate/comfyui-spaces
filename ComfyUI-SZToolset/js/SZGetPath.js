@@ -9,7 +9,7 @@ export function registerSZGetPath(nodeType) {
             const paths_id = this.widgets.find(w => w.name === "paths_id")?.value;
             const path_key = this.widgets.find(w => w.name === "path_key")?.value;
             const suffix = this.widgets.find(w => w.name === "suffix")?.value;
-            console.log("[SZGetPath] explorer button clicked", {paths_id, path_key, suffix});
+            console.log("[Spaces Get Path] explorer button clicked", {paths_id, path_key, suffix});
             const url = api.apiURL("/sztoolset/open_path");
             fetch(url, {
                 method: "POST",
@@ -19,13 +19,13 @@ export function registerSZGetPath(nodeType) {
             .then(res => res.json().then(data => ({ ok: res.ok, data })))
             .then(({ ok, data }) => {
                 if (!ok) {
-                    alert(`[SZ Open in Explorer]\n${data?.message ?? "Unknown error"}`);
+                    alert(`[Spaces Open in Explorer]\n${data?.message ?? "Unknown error"}`);
                 } else {
-                    console.log("[SZGetPath] opened", data.path);
+                    console.log("[Spaces Get Path] opened", data.path);
                 }
             })
             .catch(err => {
-                alert(`[SZ Open in Explorer]\nRequest failed: ${err}`);
+                alert(`[Spaces Open in Explorer]\nRequest failed: ${err}`);
             });
         });
     };

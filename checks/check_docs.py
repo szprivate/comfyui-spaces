@@ -56,13 +56,18 @@ def main():
                 errors.append(f"{path.relative_to(ROOT)}: missing {url}")
     # Inspect the registration table without importing ComfyUI or GPU dependencies.
     tree = ast.parse((ROOT / "ComfyUI-SZToolset/nodes.py").read_text(encoding="utf-8"))
-    mapping = next(n.value for n in tree.body if isinstance(n, ast.Assign)
-                   and getattr(n.targets[0], "id", None) == "NODE_CLASS_MAPPINGS")
-    registered = {ast.literal_eval(k) for k in mapping.keys}
+    mappings = {n.targets[0].id: n.value for n in tree.body if isinstance(n, ast.Assign)
+                and isinstance(n.targets[0], ast.Name)}
+    registered = {ast.literal_eval(k) for k in mappings["NODE_CLASS_MAPPINGS"].keys}
+    labels = ast.literal_eval(mappings["NODE_DISPLAY_NAME_MAPPINGS"])
     guide = (ROOT / "docs/tools.md").read_text(encoding="utf-8")
-    documented = set(re.findall(r"^\| SZ[^|]+\| `(\w+)`", guide, re.MULTILINE))
-    if registered != documented:
-        errors.append(f"Check workflow IDs in tools.md: {sorted(registered ^ documented)}")
+    documented = {key: name.strip() for name, key in
+                  re.findall(r"^\| ([^|]+)\| `(\w+)`", guide, re.MULTILINE)}
+    for key in sorted(registered | labels.keys() | documented.keys()):
+        if key not in registered or not labels.get(key, "").startswith("Spaces "):
+            errors.append(f"Check Spaces node registration for {key}")
+        if labels.get(key) != documented.get(key):
+            errors.append(f"Check node name in tools.md for {key}: expected {labels.get(key)!r}")
     index = json.loads((SITE / "search/search_index.json").read_text(encoding="utf-8"))
     indexed = {entry["location"].split("#")[0] for entry in index["docs"]}
     for page in pages:

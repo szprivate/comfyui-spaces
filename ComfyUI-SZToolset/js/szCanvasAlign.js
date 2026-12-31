@@ -1,4 +1,4 @@
-// SZ Canvas: align & distribute selected nodes (Houdini-style gesture).
+// Spaces Canvas: align & distribute selected nodes (Houdini-style gesture).
 //
 //   Hold the bound "align" key and drag the mouse over the canvas to lay out the
 //   currently selected nodes so they no longer overlap:
@@ -13,7 +13,7 @@
 //   shift/ctrl-click the rest). Nodes that joined the selection together (one
 //   box-select) keep their on-screen order among themselves.
 //
-// GRID: a second command ("SZ Canvas: Arrange selected nodes in a grid",
+// GRID: a second command ("Spaces Canvas: Arrange selected nodes in a grid",
 // also in the canvas / node right-click menu and the selection toolbox) packs
 // the selection into a tidy grid of rows and columns, in the same order.
 //
@@ -24,7 +24,7 @@
 // measured from the DOM, which can be larger than node.size.
 //
 // KEYBINDING: this registers ComfyUI commands with NO default key, so they never
-// collide. Assign keys in Settings > Keybindings (search "SZ Canvas").
+// collide. Assign keys in Settings > Keybindings (search "Spaces Canvas").
 // ComfyUI fires the align command on the bound keydown, which ARMS the gesture;
 // it disarms on the next non-modifier keyup (or window blur). Working with
 // ComfyUI's dispatch this way -- instead of racing it for the raw key -- is also
@@ -295,12 +295,12 @@ app.registerExtension({
     commands: [
         {
             id: COMMAND_ID,
-            label: "SZ Canvas: Align / distribute selected nodes (hold + drag)",
+            label: "Spaces Canvas: Align / distribute selected nodes (hold + drag)",
             function: arm,
         },
         {
             id: GRID_COMMAND_ID,
-            label: "SZ Canvas: Arrange selected nodes in a grid",
+            label: "Spaces Canvas: Arrange selected nodes in a grid",
             icon: "pi pi-th-large",
             tooltip: "Arrange selected nodes in a grid",
             function: arrangeGrid,
@@ -326,7 +326,7 @@ app.registerExtension({
         // on both renderers; the pointerup/keyup syncs catch anything it misses.
         const prevSel = app.canvas.onSelectionChange;
         app.canvas.onSelectionChange = function (...args) {
-            try { syncSelectionOrder(); } catch (err) { console.warn("[SZ align] selection sync", err); }
+            try { syncSelectionOrder(); } catch (err) { console.warn("[Spaces align] selection sync", err); }
             return prevSel?.apply(this, args);
         };
         const lateSync = () => requestAnimationFrame(() => syncSelectionOrder());
