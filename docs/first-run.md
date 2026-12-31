@@ -9,17 +9,17 @@ After [installing Spaces](install.md), open the graph.
 
 1. Start a blank workflow.
 2. Add **Load Image** and choose the first picture. Add **Spaces Save** from **Spaces → Viewer**.
-3. Connect the **IMAGE** output to **input**. Set **group** to `Review`. Leave **save_to_output** off for this temporary comparison.
+3. Connect the **IMAGE** output to **input**. Set **group** to `Review`. Choose **png** and set **filename_prefix** to `Review/image`.
 4. Queue the workflow. In browser mode, click **Spaces**. Find the result in **History** under **Review**.
-5. Choose the second image in **Load Image** and queue again. Hold **Shift** and click the two thumbnails. Drag the divider to compare details. Press **C** over the Viewer to cycle comparison modes or exit.
+5. Choose the second image in **Load Image** and queue again. Click the first thumbnail, **Shift**-click the second and press **C**. Drag the divider to compare details. Press **C** over the Viewer to cycle comparison modes or exit.
 
 ![Wipe comparison between two renders](spaces/images/compare-wipe.jpg)
 
-## Keep the result
+## Where the files go
 
-History previews can be temporary. To retain future runs, enable **save_to_output** on the Spaces Save node, choose a format and queue again. Save the workflow separately to keep the graph.
+Spaces Save writes a file on every run. Look in `Review` under ComfyUI’s output folder. If **Save in context** is on, the shot path takes precedence. Save the workflow separately to keep the graph.
 
-For an existing generation graph, branch its final image output into the Spaces Save node. Keep your existing save node connected. You can compare two generations using the same steps.
+Already using **Save Image** or another save node? Queue it as usual. Spaces shows new saved media under **ComfyUI** in History. Adding a second save node would write a second copy.
 
 ## Continue
 

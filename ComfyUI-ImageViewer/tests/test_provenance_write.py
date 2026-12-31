@@ -1,8 +1,7 @@
 """Provenance beside what ImageViewerSend saves (provenance_write.py): the graph, how it was made, and no secrets.
 
 A saved file gets `agent_metadata/<name>.agenty.json` (only the key "provenance" is set in it; the rest stays) and
-`agent_metadata/<name>.prov.json.gz` (the redacted API graph and UI workflow), in a folder beside it. The node writes it for its temp PNGs and for "save to
-output", best effort. A fake key in a partner node's `api_key` widget must be in neither file.
+`agent_metadata/<name>.prov.json.gz` (the redacted API graph and UI workflow), in a folder beside it. The node writes it for saved outputs and any preview proxies, best effort. A fake key in a partner node's `api_key` widget must be in neither file.
 Run: python -m unittest tests.test_provenance_write   (or discover -s tests)
 """
 import gzip
@@ -189,7 +188,8 @@ def _node_module(tmp):
         send_sync=lambda e, d: sent.append((e, d)), last_prompt_id="run-9")})
     saved = {k: sys.modules.get(k) for k in ("folder_paths", "server")}
     sys.modules.update(folder_paths=fp, server=srv)
-    name = "imageviewer_nodes_prov_under_test"
+    # Each fixture binds its own folder_paths and PromptServer at import time.
+    name = "imageviewer_nodes_prov_under_test_" + os.path.basename(tmp)
     pkg = types.ModuleType(name)
     pkg.__path__ = [os.path.join(ROOT, "src")]
     sys.modules[name] = pkg
@@ -232,9 +232,10 @@ class NodeWritesProvenance(unittest.TestCase):
         self.nodes.provenance_write.wait()          # written off the node's thread
         return self.sent[-1][1]["tabs"]["tab"]
 
-    def test_the_temp_pngs_the_viewer_shows_are_annotated(self):
+    def test_default_output_files_are_annotated(self):
         frames = self.run_node()
         self.assertEqual(len(frames), 2)
+        self.assertTrue(all(f["type"] == "output" for f in frames))
         for i, fr in enumerate(frames):
             side = json.loads(slurp(SC(fr["path"]), "r"))["provenance"]
             self.assertEqual((side["output_node"], side["output_index"], side["prompt_id"]), ("10", i, "run-9"))
@@ -250,7 +251,63 @@ class NodeWritesProvenance(unittest.TestCase):
             graph = json.loads(gzip.decompress(slurp(GZ(p))).decode("utf-8"))
             self.assertEqual(graph["prompt"]["9"]["inputs"]["api_key"], "<redacted>")
 
-    def test_a_failing_writer_never_fails_the_node(self):
+    def test_legacy_false_writes_repeated_runs_and_never_falls_back_to_temp(self):
+        from unittest.mock import patch
+        node = self.nodes.ImageViewerSend()
+        mask = torch.rand(1, 8, 8)
+        names = set()
+        for _ in range(2):
+            result = node.send(mask, save_to_output=False, filename_prefix="masks/test")
+            self.assertEqual(result["ui"]["spaces_save"], [True])
+            entry, = result["ui"]["images"]
+            self.assertIs(result["result"][0], mask)
+            self.assertEqual(entry["type"], "output")
+            self.assertTrue(os.path.isfile(os.path.join(self.dirs["output"], "masks", entry["filename"])))
+            names.add(entry["filename"])
+        self.assertEqual(len(names), 2)
+        count = len(self.sent)
+        with patch.object(self.nodes.file_writer, "write_output", side_effect=OSError("disk full")):
+            with self.assertRaisesRegex(OSError, "disk full"):
+                node.send(mask)
+        self.assertEqual(len(self.sent), count)
+
+    def test_legacy_false_persists_video_and_model(self):
+        class Media:
+            def save_to(self, path):
+                with open(path, "wb") as stream:
+                    stream.write(b"test")
+
+        class Video(Media):
+            def get_frame_rate(self):
+                return 24
+
+            def get_components(self):
+                raise AssertionError("plain MP4 should use save_to")
+
+        class Model(Media):
+            format = "glb"
+
+            def get_bytes(self):
+                return b"test"
+
+        for item, fmt, key in [(Video(), "mp4", "images"), (Model(), "png", "3d")]:
+            result = self.nodes.ImageViewerSend().send(item, save_to_output=False, file_format=fmt)
+            entry, = result["ui"][key]
+            self.assertEqual(entry["type"], "output")
+            self.assertTrue(os.path.isfile(os.path.join(self.dirs["output"], entry["filename"])))
+            self.assertIs(result["result"][0], item)
+
+    def test_audio_batch_writes_a_wav_per_item(self):
+        import wave
+        audio = {"waveform": torch.zeros(2, 2, 160), "sample_rate": 16000}
+        result = self.nodes.ImageViewerSend().send(audio, save_to_output=False)
+        self.assertEqual(len(result["ui"]["audio"]), 2)
+        for entry in result["ui"]["audio"]:
+            self.assertEqual(entry["type"], "output")
+            with wave.open(os.path.join(self.dirs["output"], entry["filename"])) as wav:
+                self.assertEqual((wav.getnchannels(), wav.getframerate(), wav.getnframes()), (2, 16000, 160))
+
+    def test_a_failing_provenance_writer_never_fails_the_node(self):
         pw = self.nodes.provenance_write
         for name in ("annotate", "annotate_async"):         # in the thread, and before it starts
             real = getattr(pw, name)
@@ -280,7 +337,7 @@ class NodeWritesProvenance(unittest.TestCase):
             pw.annotate = real
         self.assertTrue(seen and seen[0])                 # the graph as it was when the node ran
 
-    def test_without_a_prompt_nothing_is_written(self):
+    def test_without_a_prompt_no_provenance_is_written(self):
         node = self.nodes.ImageViewerSend()
         node.send(torch.rand(1, 8, 8, 3), tab_name="shots2", unique_id="11")
         path = self.sent[-1][1]["tabs"]["tab"][0]["path"]

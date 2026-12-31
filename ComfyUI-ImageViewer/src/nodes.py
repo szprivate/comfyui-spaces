@@ -652,15 +652,12 @@ def _context_prefix(filename_prefix, prompt, on, path_key, version, suffix, file
 
 
 class ImageViewerSend:
+    DESCRIPTION = "Saves to disk on every run, adds the result to Spaces History and passes the input through."
+
     @classmethod
     def IS_CHANGED(cls, **kwargs):
-        # The queue handler supplies node["is_changed"] for contextual saves.
-        # Direct execution without a viewer context keeps normal caching.
-        return False
-
-    def __init__(self):
-        self.output_dir = folder_paths.get_temp_directory()
-        self.type = "temp"
+        # Saving is a side effect. A repeated queue still needs a new file.
+        return float("nan")
 
     @classmethod
     def INPUT_TYPES(s):
@@ -672,12 +669,9 @@ class ImageViewerSend:
                 # moves a value it holds into `group`. An API prompt may still
                 # pass it: it is the group when `group` is empty.
                 "tab_name": ("STRING", {"default": "", "tooltip": "Old name of group."}),
-                # "save to ./output" mode. When off (default) the node behaves
-                # exactly as before — temp PNGs pushed to the viewer only. When
-                # on, the incoming frames are ALSO persisted to ComfyUI's output
-                # dir in `file_format`. The JS hides the three config widgets
-                # below while this is off.
-                "save_to_output": ("BOOLEAN", {"default": False}),
+                # Keep the hidden boolean in place for positional workflow values.
+                # Old prompts may still send False. It no longer controls writing.
+                "save_to_output": ("BOOLEAN", {"default": True}),
                 "file_format": (_FILE_FORMATS, {"default": _DEFAULT_FORMAT}),
                 # Only reaches an encoder when file_format is a video container;
                 # the JS hides it for still-image formats, driven by the format
@@ -743,7 +737,7 @@ class ImageViewerSend:
     OUTPUT_NODE = True
     CATEGORY = "Spaces/Viewer"
 
-    def send(self, input, tab_name="", save_to_output=False,
+    def send(self, input, tab_name="", save_to_output=True,
              file_format="png", fps=24.0, filename_prefix="ImageViewer",
              is_sequence=False, first_frame_number=1001, padding=4,
              bit_depth="auto", compression="auto", quality=None, compress_level=None,
@@ -755,8 +749,7 @@ class ImageViewerSend:
                    "quality": quality, "compress_level": compress_level, "codec": codec,
                    "alpha": alpha}
         group = " ".join(str(group or tab_name or "").split())
-        safe_label = group.replace(" ", "_") if group else "send"
-        filename_prefix = _context_prefix(filename_prefix, prompt, save_to_output and save_in_context, path_key,
+        filename_prefix = _context_prefix(filename_prefix, prompt, save_in_context, path_key,
                                           version, suffix, file_format, is_sequence, extra_pnginfo)
 
         # Destutter first, so what is shown, saved and passed on is the mended film.
@@ -766,52 +759,28 @@ class ImageViewerSend:
             except Exception as e:  # noqa: BLE001
                 print(f"\033[91m[ImageViewerSend] destutter failed: {e}\033[0m")
 
-        # A MESH or 3D file opens as a 3D tab, and "save to output" writes it
-        # the way core's Save 3D Model does — in file_format when that is a 3D
-        # format (converted), else in the format it came as.
+        # Do not publish a successful preview when the output write failed.
+        # Let ComfyUI report writer errors with the original path and cause.
         if model_writer is not None and model_writer.is_model_input(input):
-            return self._send_model(input, safe_label, save_to_output,
-                                    filename_prefix, unique_id, prompt, extra_pnginfo,
-                                    file_format, group=group, caption=label)
-        if model_writer is not None and model_writer.is_model_format(file_format):
-            print(f"[93m[ImageViewerSend] .{file_format} is a 3D format and the input is "
-                  f"not a mesh — saving it as png[0m")
-            file_format = "png"
-
-        # Three source kinds feed the viewer tab:
-        #   • a ComfyUI VIDEO object   → decoded to a playable file and shown as
-        #     a <video> (always, even with the toggle off — it can't preview as
-        #     temp PNGs); persisted to ./output when the toggle is on.
-        #   • save-to-output on        → frames persisted in the chosen format
-        #     (mp4/exr/tiff/...) and those files shown in the viewer.
-        #   • otherwise                → the temp-PNG preview path used forever.
-        # write_output/write_video_input return viewer frame dicts (saved files
-        # for video and browser images, temp PNG proxies for exr/tiff/...).
-        tab_frames = None
-        saved = []
-        if file_writer is not None and file_writer.is_video_input(input):
-            try:
+            saved, _, tab_frames = model_writer.save_model_input(
+                input, filename_prefix, prompt, extra_pnginfo, file_format)
+        elif file_writer is None:
+            raise RuntimeError("Spaces Save could not load the file writer.")
+        elif isinstance(input, dict) and "waveform" in input and "sample_rate" in input:
+            saved, tab_frames = file_writer.write_audio_input(input, filename_prefix)
+        else:
+            if model_writer is not None and model_writer.is_model_format(file_format):
+                file_format = "png"
+            settings = dict(sequence=is_sequence, first_frame=first_frame_number,
+                            padding=padding, options=options, mask=mask)
+            if file_writer.is_video_input(input):
                 saved, tab_frames = file_writer.write_video_input(
-                    input, save_to_output, filename_prefix, file_format, fps,
-                    prompt, extra_pnginfo, options=options,
-                    sequence=is_sequence, first_frame=first_frame_number,
-                    padding=padding, mask=mask)
-            except Exception as e:
-                print(f"\033[91m[ImageViewerSend] video input failed: {e}\033[0m")
-                tab_frames = None
-        elif save_to_output and file_writer is not None:
-            try:
+                    input, True, filename_prefix, file_format, fps, prompt, extra_pnginfo, **settings)
+            else:
                 saved, tab_frames = file_writer.write_output(
-                    input, filename_prefix, file_format, fps,
-                    prompt, extra_pnginfo,
-                    sequence=is_sequence, first_frame=first_frame_number,
-                    padding=padding, options=options, mask=mask)
-            except Exception as e:
-                print(f"\033[91m[ImageViewerSend] save to output failed: {e}\033[0m")
-                tab_frames = None
-        if tab_frames is None:
-            tab_frames = _temp_frames(input, safe_label, unique_id,
-                                      self.output_dir, self.type)
+                    input, filename_prefix, file_format, fps, prompt, extra_pnginfo, **settings)
+        if not saved or not tab_frames:
+            raise RuntimeError("Spaces Save did not produce an output file. Check the input media.")
 
         _name_frames(tab_frames, group, label)
         _stamp_prompt_id(tab_frames)
@@ -830,46 +799,20 @@ class ImageViewerSend:
         # everything that asks ComfyUI for them. That is also the message the
         # frontend draws a node's inline preview from; the node's JS turns that
         # preview off, because this node's picture belongs in the viewer.
-        return {"ui": self._history(tab_frames, saved), "result": (input, )}
+        # Flag our richer viewer event even for branch runs without a canvas node.
+        ui = self._history(tab_frames, saved)
+        ui["spaces_save"] = [True]
+        return {"ui": ui, "result": (input, )}
 
     @staticmethod
     def _history(tab_frames, saved):
-        """What this run produced, in the form history records it.
-
-        A video is the video file (its companion PNG is a thumbnail, not an
-        output). Saved stills are the files written to ./output — an EXR, not
-        the PNG proxy the viewer shows for it. Otherwise it is the temp PNGs,
-        which is what PreviewImage records too."""
-        frames = tab_frames or []
-        videos = [f.get("path") for f in frames if f.get("kind") == "video"]
-        if videos:
-            return _history_ui(videos, animated=True)
-        if saved:
-            return _history_ui(saved)
-        return _history_ui([f.get("path") for f in frames])
-
-    def _send_model(self, mesh, label, save_to_output, filename_prefix,
-                    unique_id, prompt, extra_pnginfo, file_format=None,
-                    group="", caption=""):
-        frames = []
-        try:
-            if save_to_output:
-                _saved, _results, frames = model_writer.save_model_input(
-                    mesh, filename_prefix, prompt, extra_pnginfo, file_format)
-            else:
-                frames = _model_frames(mesh, label, unique_id, self.output_dir)
-        except Exception as e:
-            print(f"\033[91m[ImageViewerSend] 3D input failed: {e}\033[0m")
-
-        _name_frames(frames, group, caption)
-        _stamp_prompt_id(frames)
-        PromptServer.instance.send_sync("imageviewer.viewer.update", {
-            "tabs": {"tab": frames},
-            "unique_id": unique_id,
-        })
-        # Recorded in history the way SaveGLB records it, under "3d".
-        return {"ui": _history_ui([f.get("path") for f in frames], key="3d"),
-                "result": (mesh, )}
+        """Report primary outputs, excluding video posters, model sidecars and preview proxies."""
+        kind = tab_frames[0].get("kind")
+        if kind == "video":
+            return _history_ui([f["path"] for f in tab_frames], animated=True)
+        if kind == "model":
+            return _history_ui([f["path"] for f in tab_frames], key="3d")
+        return _history_ui(saved, key="audio" if kind == "audio" else "images")
 
 
 _TOOL_GROUP_TIP = ("The group its picture goes into in the viewer's Viewer tab. Empty: "

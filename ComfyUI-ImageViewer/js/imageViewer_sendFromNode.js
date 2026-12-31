@@ -66,9 +66,8 @@ const VIEWABLE_TYPES = new Set(["IMAGE", "MASK", "VIDEO", "MESH", "SPLAT"]);
 const SEND_NODE = "ImageViewerSend";
 let sinkSeq = 0;
 
-// What the sink is set to beyond the node's own defaults: show the picture
-// (no file written), and wire it to the branch.
-const SINK_SETTINGS = { tab_name: "", save_to_output: false, filename_prefix: "ImageViewer" };
+// A queued branch uses the same persistent output as a Spaces Save node.
+const SINK_SETTINGS = { tab_name: "", save_to_output: true, filename_prefix: "ImageViewer" };
 
 /**
  * Every required input of the send node at its declared default, read from

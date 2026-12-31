@@ -20,7 +20,7 @@ export const LAYOUT = [
     { key: "folders", title: "Folders the viewer may open", family: "connections",
       rows: ["folders"] },
     { key: "view", title: "Viewing and playback", family: "canvas",
-      rows: ["fps", "loop", "compareMode", "showInfo", "historyLimit"] },
+      rows: ["fps", "loop", "compareMode", "showInfo", "followOutputs", "historyLimit"] },
     { key: "gestures", title: "Canvas tools", family: "canvas",
       rows: ["dropImage", "dropVideo", "sztoolset.CanvasTools.align", "sztoolset.CanvasTools.alignDuration",
              "sztoolset.CanvasTools.cut", "sztoolset.CanvasTools.multiConnect"] },

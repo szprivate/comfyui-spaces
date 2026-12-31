@@ -5069,8 +5069,7 @@ class Pipeline:
             if not produced:
                 session["done"] = "failed"
                 return json.dumps({"error": "the run produced no fetchable output, so there "
-                                   "is nothing to judge. If the saver is the ComfyUI Image Viewer "
-                                   "node, turn its `save_to_output` ON.", "next": "failed"})
+                                   "is nothing to judge. Check the save node and ComfyUI output folder.", "next": "failed"})
             out_path = produced[0]
             _loop.pair_output(thread, out_path, v=entry["v"])
 
@@ -5523,9 +5522,7 @@ class Pipeline:
                 if not produced:
                     return json.dumps({
                         "error": "the run produced no fetchable output, so there is nothing "
-                                 "to judge and the loop cannot turn. If your saver is the "
-                                 "ComfyUI Image Viewer node, turn its `save_to_output` ON — only "
-                                 "then are files written where the agent can fetch them.",
+                                 "to judge. Check the save node and ComfyUI output folder.",
                         "varied": f"{tid}.{tparam}", "history": history,
                         "original_value": original})
                 outputs.extend(produced)

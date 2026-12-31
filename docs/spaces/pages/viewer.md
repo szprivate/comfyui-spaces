@@ -27,8 +27,12 @@ Next, [draw a mask](#drawing-masks), [compare more takes](#comparing) or right-c
 
 ## Loading media
 
-- **Spaces Save** node: each run adds its output to the [History](history.md), in the group named by the node's `group` input.
-- Right-click a node ▸ **Send to Image Viewer**. A loader node opens its file directly; any other node runs its branch first. With several nodes selected, all of them are sent.
+Queue a workflow with **Save Image**, **Save Video** or another node that reports saved media to ComfyUI. New images, videos, audio and 3D files appear under **ComfyUI** in [History](history.md). Spaces reads the saved files directly. You don’t need an extra node or another copy.
+
+This follows new outputs from the current session. It skips temporary previews and cached results. To turn it off, go to **Settings → Spaces Workspace → Viewing and playback → Show ComfyUI outputs in History**.
+
+- [Spaces Save](nodes.md#spaces-save) writes to disk on every run. Its results appear once in the node’s chosen History group.
+- Right-click a node ▸ **Send to Image Viewer**. A loader opens its file directly. Running another node’s branch saves the result with Spaces Save.
 - Double-click or drag files in the [file browser](workspace.md#file-browser), or drop them from the desktop.
 
 A new render replaces the image on screen only while the newest History item is displayed. Otherwise it is added to the History and you stay where you are.

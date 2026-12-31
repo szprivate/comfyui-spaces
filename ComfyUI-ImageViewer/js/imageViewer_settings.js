@@ -84,6 +84,7 @@ export const PREF = {
     compareMode:    P + "View.CompareMode",
     showInfo:       P + "View.ShowInfo",
     hiddenOverlays: P + "View.HiddenOverlays",
+    followOutputs:  P + "History.FollowOutputs",
     historyLimit:   P + "History.Limit",
     density: P + "Dock.Density",
     dockSide:       P + "Dock.Side",
@@ -338,6 +339,12 @@ function defs() {
             // (OVERLAYS above), comma-separated. State, not a choice here.
             id: PREF.hiddenOverlays, category: sec("View", "HiddenOverlays"),
             name: "Overlays switched off", type: "hidden", defaultValue: "",
+        },
+        {
+            id: PREF.followOutputs, category: sec("View", "FollowOutputs"),
+            name: "Show ComfyUI outputs in History",
+            tooltip: "Add new media saved by other nodes in this session to the ComfyUI group. Temporary previews are skipped.",
+            type: "boolean", defaultValue: true, sortOrder: 685,
         },
         {
             id: PREF.historyLimit, category: sec("View", "HistoryLimit"),

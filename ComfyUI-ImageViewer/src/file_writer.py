@@ -1,8 +1,7 @@
-"""File-writing backend for ImageViewerSend's "save to ./output" mode.
+"""File-writing backend for Spaces Save.
 
-When the node's `save_to_output` toggle is on it persists the incoming frames to
-ComfyUI's output directory in a chosen format instead of only pushing temp PNGs
-to the viewer. Image formats (exr / tiff / png / jpg / dpx / ...) are written
+The node persists each input to ComfyUI's output directory. Other tools can
+also use the video writer for temporary previews. Image formats (exr / tiff / png / jpg / dpx / ...) are written
 with OpenImageIO — the same writer used by bepic_templates' bEpic_imageSave —
 and video formats (mp4 / mov / webm) are encoded with imageio + imageio_ffmpeg, or PyAV
 where imageio is not installed.
@@ -1108,11 +1107,39 @@ def video_rate(video_obj, fps=None):
         return 24.0
 
 
+def write_audio_input(audio, filename_prefix):
+    """Save each standalone ComfyUI AUDIO batch item as a multichannel PCM WAV."""
+    import wave
+
+    samples = audio["waveform"]
+    if hasattr(samples, "detach"):
+        samples = samples.detach().cpu().float().numpy()
+    samples = np.asarray(samples, dtype=np.float32)
+    if samples.ndim == 2:
+        samples = samples[None]
+    rate = int(audio["sample_rate"])
+    if samples.ndim != 3 or not all(samples.shape) or rate <= 0:
+        raise ValueError("Spaces Save requires a non-empty AUDIO waveform and a positive sample rate.")
+    folder, name, counter, subfolder = _prepare_output(filename_prefix, 0, 0)
+    saved, frames = [], []
+    for index, channels in enumerate(samples, counter):
+        filename = f"{name}_{index:05}_.wav"
+        path = os.path.join(folder, filename)
+        pcm = np.rint(np.clip(channels.T, -1, 1) * 32767).astype("<i2")
+        with wave.open(path, "wb") as stream:
+            stream.setparams((len(channels), 2, rate, len(pcm), "NONE", "not compressed"))
+            stream.writeframes(pcm.tobytes())
+        saved.append(path)
+        frames.append({"kind": "audio", "type": "output", "path": path, "filename": filename,
+                       "subfolder": subfolder, "name": filename, "external": True, "fps": 24.0})
+    return saved, frames
+
+
 def write_video_input(video_obj, save_to_output, filename_prefix, file_format, fps,
                       prompt=None, extra_pnginfo=None, options=None,
                       sequence=False, first_frame=1001, padding=4, mask=None):
     """Handle a ComfyUI VIDEO input: always produce a viewer-playable file, and
-    persist it to ./output when the toggle is on. Returns (saved_paths,
+    persist it to ./output for Spaces Save. Returns (saved_paths,
     viewer_frames). mp4 targets use the video's own encoder (keeps audio); other
     formats extract the frames and reuse write_output. Persisted videos also get
     a same-named companion PNG carrying the ComfyUI workflow."""
@@ -1122,7 +1149,7 @@ def write_video_input(video_obj, save_to_output, filename_prefix, file_format, f
     rate = video_rate(video_obj, fps)
     ext = (file_format or "mp4").lower().lstrip(".")
 
-    # Native mp4 path (preserves audio): used when just previewing (toggle off)
+    # Native mp4 path (preserves audio): used when other tools request a preview
     # or when the requested output format is mp4.
     # A codec, a bit depth or an alpha of the node's own is written frame by frame (with the sound) below.
     plain_mp4 = ext == "mp4" and not wants_own_video(options, ext) and mask is None \

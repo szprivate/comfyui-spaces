@@ -49,7 +49,7 @@ const TOOL_WIDGETS = {
     sam3: [SAM3_POS_WIDGET, SAM3_NEG_WIDGET, SAM3_BOX_POS_WIDGET, SAM3_BOX_NEG_WIDGET],
 };
 
-// "save to ./output" toggle and the config widgets it shows/hides.
+// Hidden legacy slot. Saved workflows store widget values by position.
 export const OUTPUT_TOGGLE = "save_to_output";
 export const FORMAT_WIDGET = "file_format";
 export const FPS_WIDGET    = "fps";
@@ -59,11 +59,11 @@ export const SEQUENCE_WIDGETS = ["first_frame_number", "padding"];
 // (`imageviewer_formats`), and a menu is narrowed to that format's entries.
 export const FORMAT_OPTION_WIDGETS = ["bit_depth", "compression", "quality", "compress_level", "codec", "alpha"];
 const CODEC_WIDGET = "codec";
-// Destutter's switch and the sensitivity it shows while on (any input, saving or not).
+// Destutter's switch and the sensitivity it shows while on (any input).
 export const DESTUTTER_TOGGLE = "destutter";
 export const DESTUTTER_WIDGETS = ["destutter_sensitivity"];
 // Saving into the shot the viewer context names (2026-12-11): shown only while the
-// workflow has such a node and saving is on; then they stand in for filename_prefix.
+// workflow has such a node; then they stand in for filename_prefix.
 export const CONTEXT_TOGGLE = "save_in_context";
 export const CONTEXT_WIDGETS = ["path_key", "version", "suffix"];
 const PREFIX_WIDGET = "filename_prefix";
@@ -405,10 +405,6 @@ export function registerSendNode(nodeType, nodeData) {
         // drawn from onDrawBackground and ignores that flag.
         this.hideOutputImages = true;
         this.onDrawBackground = function () {};
-        // Re-sync the save-to-output config widgets whenever the toggle flips —
-        // and whenever the format changes, since that decides whether fps means
-        // anything.
-        resyncOnChange(this, OUTPUT_TOGGLE);
         resyncOnChange(this, FORMAT_WIDGET);
         resyncOnChange(this, SEQUENCE_TOGGLE);
         resyncOnChange(this, CODEC_WIDGET);
@@ -454,9 +450,8 @@ export function registerSendNode(nodeType, nodeData) {
     /** Where the node will save when it saves into the workflow's shot ("" when it will not). */
     nodeType.prototype.imageViewerSavePreview = function () {
         const shot = this._imageViewerShot;
-        const saving = !!(getToolWidget(this, OUTPUT_TOGGLE) || {}).value;
         const ctxW = getToolWidget(this, CONTEXT_TOGGLE);
-        if (!shot || !saving || !ctxW || !ctxW.value) return "";
+        if (!shot || !ctxW || !ctxW.value) return "";
         const fmt = (getToolWidget(this, FORMAT_WIDGET) || {}).value;
         const film = isVideoFormat(this, fmt);
         const seq = !film && !isModelFormat(this, fmt) && !!(getToolWidget(this, SEQUENCE_TOGGLE) || {}).value;
@@ -465,17 +460,14 @@ export function registerSendNode(nodeType, nodeData) {
                                      suffix: val("suffix", ""), film, sequence: seq });
     };
 
-    // The per-format settings (bit depth, compression, quality …) follow the
-    // format too: see FORMAT_OPTION_WIDGETS.
-    // Show file_format / fps / filename_prefix only while save_to_output is on,
-    // then reflow the node to the new widget layout. Two of them are narrower
-    // still, and they are opposites: fps sets the encoder's frame rate, so a
-    // still-image format has nothing for it to do, while is_sequence renames
-    // still images and means nothing for a video. The sequence numbering fields
-    // follow is_sequence itself.
+    // Keep the old widget serializable without exposing a preview-only mode.
+    // Called after creation and configuration, including workflows saved with false.
     nodeType.prototype.imageViewerSyncOutputWidgets = function () {
-        const toggle = getToolWidget(this, OUTPUT_TOGGLE);
-        const saving = !!(toggle && toggle.value);
+        const legacy = getToolWidget(this, OUTPUT_TOGGLE);
+        if (legacy) {
+            if (legacy.value !== true) legacy.value = true;
+            hideWidget(this, legacy);
+        }
         const fmt    = getToolWidget(this, FORMAT_WIDGET);
         const isVideo = isVideoFormat(this, fmt && fmt.value);
         // A 3D format writes a model: no frame rate, no frame numbering.
@@ -490,18 +482,18 @@ export function registerSendNode(nodeType, nodeData) {
         const inShot = !!this._imageViewerShot && !!getToolWidget(this, CONTEXT_TOGGLE);
         const shotOn = inShot && !!getToolWidget(this, CONTEXT_TOGGLE).value;
         for (const name of OUTPUT_CFG_WIDGETS) {
-            let show = saving;
-            if (name === CONTEXT_TOGGLE) show = saving && inShot;
-            else if (CONTEXT_WIDGETS.includes(name)) show = saving && shotOn;
-            else if (name === PREFIX_WIDGET) show = saving && !shotOn;
-            else if (name === FPS_WIDGET) show = saving && isVideo && !hasVideoInput(this);
-            else if (name === SEQUENCE_TOGGLE) show = saving && !isVideo && !isModel;
-            else if (SEQUENCE_WIDGETS.includes(name)) show = saving && !isVideo && !isModel && seqOn;
+            let show = true;
+            if (name === CONTEXT_TOGGLE) show = inShot;
+            else if (CONTEXT_WIDGETS.includes(name)) show = shotOn;
+            else if (name === PREFIX_WIDGET) show = !shotOn;
+            else if (name === FPS_WIDGET) show = isVideo && !hasVideoInput(this);
+            else if (name === SEQUENCE_TOGGLE) show = !isVideo && !isModel;
+            else if (SEQUENCE_WIDGETS.includes(name)) show = !isVideo && !isModel && seqOn;
             else if (FORMAT_OPTION_WIDGETS.includes(name)) {
                 const w = getToolWidget(this, name);
                 const offer = narrowForCodec(name, formatOptionFor(this, name, fmt && fmt.value), codecOffer,
                                              codecW && codecW.value, this._imageViewerCodecFacts);
-                show = saving && !isModel && !!offer;
+                show = !isModel && !!offer;
                 // A menu holds every format's entries; while it is up it lists
                 // this format's only, and a value left over from another format
                 // goes back to "auto". Hidden, it is left alone — the backend
@@ -559,7 +551,6 @@ export function registerSendNode(nodeType, nodeData) {
         }
         // Idempotent — a node restored from a workflow may or may not have gone
         // through onNodeCreated first, depending on the frontend version.
-        resyncOnChange(this, OUTPUT_TOGGLE);
         resyncOnChange(this, FORMAT_WIDGET);
         resyncOnChange(this, SEQUENCE_TOGGLE);
         resyncOnChange(this, CODEC_WIDGET);

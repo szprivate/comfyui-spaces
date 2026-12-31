@@ -407,8 +407,8 @@ try:
             raise RuntimeError("PromptServer.instance.app is not ready yet")
         router = ps.app.router
         if hasattr(ps, "add_on_prompt_handler"):
-            from .save_context import fingerprint_context
-            ps.add_on_prompt_handler(fingerprint_context)
+            from .save_context import prepare_save_nodes
+            ps.add_on_prompt_handler(prepare_save_nodes)
 
         def _add(method, path, handler):
             try:
@@ -1854,7 +1854,8 @@ try:
         async def _imageviewer_browse_frames(request):
             """Turn browsed paths into viewer frames.
 
-            Body: {"paths": [abs path, ...]}. Answers with one frame dict per
+            Body: {"paths": [abs path or ComfyUI output reference, ...]}.
+            Answers with one frame dict per
             readable file — the same shape the resolver hands the viewer for a
             loader node, so a video arrives with its fps, frame count and a
             cached poster instead of the viewer having to guess at them.
@@ -1874,12 +1875,25 @@ try:
             if not isinstance(paths, list):
                 paths = []
 
+            return web.json_response(await _media_work(_browse_frames, paths))
+
+        def _browse_frames(paths):
             image_exts, video_exts = _browse_exts()
             frames, missing = [], []
             for raw in paths[:_BROWSE_FRAME_CAP]:
-                if not raw or not isinstance(raw, str):
+                if isinstance(raw, dict):
+                    # An executed node reports a path relative to the engine's output
+                    # folder. Never guess a client-side path or fall back to input.
+                    name, folder = raw.get("filename"), raw.get("subfolder") or ""
+                    if raw.get("type") != "output" or not isinstance(name, str) or not isinstance(folder, str):
+                        continue
+                    p = _resolve_comfy_ref(name, "output", folder)
+                    if not p or "\x00" in p:
+                        continue
+                elif raw and isinstance(raw, str):
+                    p = os.path.abspath(raw)
+                else:
                     continue
-                p = os.path.abspath(raw)
                 if not path_access.is_allowed(p) or not os.path.isfile(p):
                     missing.append(raw)
                     continue
@@ -1903,7 +1917,7 @@ try:
                     print(f"[ImageViewer] browse_frames failed for {p}: {e}")
                     missing.append(raw)
 
-            return web.json_response({"frames": frames, "missing": missing})
+            return {"frames": frames, "missing": missing}
 
         async def _imageviewer_push(request):
             """Show files in a viewer tab that did not come through a save node.

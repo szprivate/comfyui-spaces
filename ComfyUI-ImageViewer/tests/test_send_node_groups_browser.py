@@ -127,7 +127,7 @@ class SendNodeGroupsTests(unittest.TestCase):
           const order = n.widgets.map((w) => w.name);
           // A workflow saved before the shot choices: 18 values in the server's order.
           const old = __DEF.slice(0, 18).map((name, i) => name === 'filename_prefix' ? 'shots/hero'
-                        : name === 'group' ? 'Characters' : name === 'save_to_output' ? true
+                        : name === 'group' ? 'Characters' : name === 'save_to_output' ? false
                         : name === 'destutter_sensitivity' ? 0.8 : n.widgets.find((w) => w.name === name).value);
           n.configure({ widgets_values: old });
           const v = (name) => n.widgets.find((w) => w.name === name).value;
@@ -141,6 +141,7 @@ class SendNodeGroupsTests(unittest.TestCase):
         self.assertEqual((st["prefix"], st["group"], st["saving"], st["sens"]), ("shots/hero", "Characters", True, 0.8))
         self.assertEqual((st["key"], st["version"]), ("auto", 1), "what the old workflow did not hold keeps its default")
         saved = dict(zip(st["def"], st["saved"]))
+        self.assertIs(saved["save_to_output"], True)
         self.assertEqual(len(st["saved"]), len(st["def"]))
         self.assertEqual((saved["filename_prefix"], saved["group"], saved["tab_name"]), ("shots/hero", "Characters", ""))
         self.assertEqual(st["saved"][st["def"].index("filename_prefix")], "shots/hero", "saved in the server's order")
@@ -149,9 +150,10 @@ class SendNodeGroupsTests(unittest.TestCase):
     def test_the_shot_choices_show_with_a_context_node_and_replace_the_prefix(self):
         pg = self.page()
         pg.evaluate("""() => { const n = new __Node(); __app.graph._nodes = [n]; window.__n = n;
-                               n.widgets.find((w) => w.name === 'save_to_output').value = true;
                                n.imageViewerSyncOutputWidgets(); }""")
         shown = pg.evaluate("() => __shown(__n)")
+        self.assertNotIn("save_to_output", shown)
+        self.assertIn("file_format", shown)
         self.assertIn("filename_prefix", shown)
         self.assertNotIn("path_key", shown)
         pg.evaluate("""(info) => { __app.graph._nodes.push({ id: 1, type: 'AYON Context', mode: 0,
@@ -163,19 +165,14 @@ class SendNodeGroupsTests(unittest.TestCase):
         self.assertNotIn("filename_prefix", shown)
         pre = pg.evaluate("() => __n.imageViewerSavePreview()")
         self.assertEqual(pre, "spec/spec_0210/images/v001/spec_0210_v001_")
-        # Switched off: the prefix is back; saving off: none of them.
+        # Disabling shot routing brings back the prefix. Saving stays enabled.
         pg.evaluate("""() => { const w = __n.widgets.find((w) => w.name === 'save_in_context');
                                w.value = false; w.callback && w.callback(false); }""")
         shown = pg.evaluate("() => __shown(__n)")
         self.assertIn("filename_prefix", shown)
         self.assertIn("save_in_context", shown)
         self.assertNotIn("path_key", shown)
-        pg.evaluate("""() => { const w = __n.widgets.find((w) => w.name === 'save_to_output');
-                               w.value = false; w.callback && w.callback(false); }""")
-        self.assertNotIn("save_in_context", pg.evaluate("() => __shown(__n)"))
-        # The context node gone: the choices go with it.
-        pg.evaluate("""() => { const w = __n.widgets.find((w) => w.name === 'save_to_output'); w.value = true;
-                               w.callback && w.callback(true); __app.graph._nodes = [__n]; }""")
+        pg.evaluate("() => { __app.graph._nodes = [__n]; }")
         pg.wait_for_function("() => !__shown(__n).includes('save_in_context')", timeout=4000)
         self.assertEqual(self.errors, [])
 
@@ -183,7 +180,7 @@ class SendNodeGroupsTests(unittest.TestCase):
         pg = self.page()
         st = pg.evaluate("""async (info) => {
           const P = window.__panel;
-          const n = new __Node(); n.widgets.find((w) => w.name === 'save_to_output').value = true;
+          const n = new __Node();
           __app.graph._nodes = [n, { id: 1, type: 'AYON Context', mode: 0, widgets: [{ name: 'ayon_context_info', value: info }] }];
           n._imageViewerShot = null; n._imageViewerShotKey = '';
           await new Promise((r) => setTimeout(r, 1300));                   // the context watch
@@ -197,7 +194,7 @@ class SendNodeGroupsTests(unittest.TestCase):
                    kept: JSON.parse(localStorage.getItem('imageviewer.viewer.paramGroupFolds') || '{}') };
         }""", AYON)
         self.assertEqual(st["heads"], ["viewer", "save", "sequence", "destutter"])
-        self.assertEqual(st["saveRows"], ["save_to_output", "file_format", "save_in_context", "path_key", "version", "suffix"])
+        self.assertEqual(st["saveRows"], ["file_format", "save_in_context", "path_key", "version", "suffix"])
         self.assertEqual(st["note"], "→ spec/spec_0210/images/v001/spec_0210_v001_")
         self.assertTrue(st["folded"])
         self.assertEqual(st["kept"], {"sequence": True})

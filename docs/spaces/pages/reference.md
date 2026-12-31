@@ -27,7 +27,7 @@ Both are read on every request, so no restart is needed.
 
 ## Temp files
 
-What a Spaces Save node shows is written to ComfyUI's temp folder as `ImageViewer_*` files. Each node keeps its newest renders within the two limits above and deletes older ones. **Tools → Clear viewer temp files** deletes them all and clears the History.
+Viewer tools can write temporary previews under ComfyUI’s temp folder. The limits above apply to those previews. **Tools → Clear viewer temp files** clears History and removes temporary viewer files. Files written by Spaces Save and other save nodes stay on disk.
 
 ## Log Monitor
 

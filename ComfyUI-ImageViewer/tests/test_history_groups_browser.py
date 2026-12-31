@@ -121,6 +121,30 @@ class HistoryGroupsTests(unittest.TestCase):
                     idx)
         return "() => [...window.__panel.container.querySelectorAll('#thumb-ctx-menu .thumb-ctx-item')]"
 
+    def test_executed_outputs_land_once_without_a_spaces_node(self):
+        pg = self.page()
+        pg.evaluate("""() => {
+            window.resultsPanel = [...document.querySelectorAll('comfyui-image-viewer-panel')].at(-1);
+            const orig = window.__fetchApi;
+            window.__fetchApi = (url, opts) => {
+                if (url !== '/imageviewer/browse_frames') return orig(url, opts);
+                const frames = JSON.parse(opts.body).paths.map(f => ({path: '/out/' + f.filename, external: true}));
+                return {ok: true, json: async () => ({frames})};
+            };
+            const file = filename => ({type:'output', subfolder:'', filename});
+            const emit = (node, output) => window.__api.dispatch('executed', {prompt_id:'p1', node, output});
+            window.__api.dispatch('execution_cached', {prompt_id:'p1', nodes:['7']});
+            emit('7', {images:[file('cached.png')]});
+            emit('8', {images:[file('own.png')], spaces_save:[true]});
+            emit('9', {images:[file('first.png'), file('second.png'), {type:'temp',filename:'preview.png'}],
+                       other:[file('first.png')]});
+        }""")
+        pg.wait_for_function("window.resultsPanel.history?.all?.length >= 2", timeout=4000)
+        self.assertEqual(pg.evaluate("""() => window.resultsPanel.history.all.map(([f]) =>
+            [f.path, f.group, f.fromNode, f.prompt_id])"""),
+            [["/out/first.png", "ComfyUI", "9", "p1"], ["/out/second.png", "ComfyUI", "9", "p1"]])
+        self.assertFalse(self.errors)
+
     def test_arrows_follow_reflow_and_leave_frame_stepping_outside_history(self):
         pg = self.page()
         pg.evaluate("""() => {
@@ -412,7 +436,9 @@ class HistoryGroupsTests(unittest.TestCase):
         win = pop.value
         win.wait_for_load_state()
         pg.wait_for_function("() => window.__panel.historyStrip.ownerDocument !== document", timeout=10000)
-        win.wait_for_timeout(300)
+        # A headless popup defaults to 800x600, where compact mode hides History.
+        win.set_viewport_size({"width": 1500, "height": 950})
+        win.locator('.history-group[data-group="Characters"]').wait_for(state="visible")
         self.drag_heading(pg, win, "Places", "Characters")
         pg.wait_for_function("window.__panel.historyGroupOrder.length > 0", timeout=3000)
         self.assertEqual(self.strip(pg)["rows"][0:3], ["# Places (1)", 1, "# Characters (2)"])

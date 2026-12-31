@@ -4,7 +4,11 @@
 
 ## Spaces Save
 
-Find **Spaces Save** under **Spaces → Viewer**. It previews images, masks, videos, sounds and 3D models in History. Enable **save_to_output** to write files to disk. By default it only creates a preview. Its `image` output passes the input through.
+Find **Spaces Save** under **Spaces → Viewer**. Every run writes the result to disk and adds it to History. This also applies to workflows saved with writing disabled. A failed write stops the run and reports the error in ComfyUI. The `image` output passes the input through.
+
+Choose a format and filename prefix for images, masks, videos or 3D models. Standalone audio saves as one 16-bit WAV per batch item. Files go to ComfyUI’s output folder unless you use a [shot path](#saving-into-the-shot).
+
+If your workflow already saves files, [History can display those outputs automatically](viewer.md#loading-media). Use Spaces Save when you want to control the group, label, format or shot path.
 
 The workflow ID remains `ImageViewerSend`. Existing workflows using the deprecated **Spaces Image Save (OIIO)** keep their original writer and its `path` output.
 
@@ -14,7 +18,6 @@ Its settings come in groups, in this order: **In the viewer** (group, label), **
 |---|---|
 | `group` | The History group its renders go into. Empty: named after the node feeding it |
 | `label` | Shown on the thumbnail |
-| `save_to_output` | Also write the result to ComfyUI's output folder |
 | `file_format` | png, exr, tiff, jpg, dpx, tga, webp, psd, ora, mp4, mov, webm; for 3D: glb, gltf, obj, ply, stl, usd |
 | `filename_prefix` | Where and under what name it saves, e.g. `shots/shotA`. With a shot context (below) the shot's path takes its place |
 | `save_in_context`, `path_key`, `version`, `suffix` | Only with a shot in the viewer. See [Saving into the shot](#saving-into-the-shot) |
@@ -38,7 +41,7 @@ Workflows saved with the old `tab_name` field still load; its value is used as t
 
 Click **Set context** in the top bar. Enter a shot, an optional sequence and task, and an optional base folder relative to ComfyUI's output directory. To reuse an AYON History, select it from **Saved AYON History**. Apply saves these settings with the workflow. Clear sequence, shot and task to return to shared history. An active AYON context supplies sequence and shot. Task separates histories without changing the output path. Muting or bypassing AYON restores the manual selection.
 
-With a shot and `save_to_output` enabled, Spaces Save offers these controls.
+When a shot is active, Spaces Save offers these controls.
 
 | Input | What it does |
 |---|---|

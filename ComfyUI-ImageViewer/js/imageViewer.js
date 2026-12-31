@@ -29,6 +29,7 @@ import { PageDockMixin } from "./imageViewer_mixinPageDock.js";
 import { ReconnectMixin } from "./imageViewer_mixinReconnect.js";
 import { StateFileMixin, pickNewerState } from "./imageViewer_stateFile.js";
 import { installContextEditor } from "./imageViewer_contextEditor.js";
+import { followComfyOutputs } from "./imageViewer_comfyOutputs.js";
 import { contextStorageKey } from "./imageViewer_stateContext.js";
 import { ModelMixin }    from "./imageViewer_mixinModel.js";
 import { PrevizMixin }   from "./imageViewer_mixinPreviz.js";
@@ -2121,6 +2122,7 @@ const IMAGE_VIEWER_EXTENSION = {
             registerSpacesSidebar();
         }
 
+        followComfyOutputs(api, globalViewerPanel, () => pref(PREF.followOutputs));
         api.addEventListener("executed", (e) => {
             if (globalViewerPanel && globalViewerPanel.refreshBtn) {
                 globalViewerPanel.refreshBtn.classList.remove('running');

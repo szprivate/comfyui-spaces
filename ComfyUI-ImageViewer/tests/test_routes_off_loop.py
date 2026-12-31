@@ -123,6 +123,19 @@ class RoutesOffLoopTests(unittest.TestCase):
     def _slow_paths(self):
         return [os.path.join(self.dirs["output"], f"slow_{i:02d}.png") for i in range(10)]
 
+    def test_comfy_output_refs_use_only_the_output_folder_off_loop(self):
+        async def browse(client):
+            refs = [{"filename": os.path.basename(p), "type": "output"} for p in self._slow_paths()[:2]]
+            refs.extend([{"filename": "../in/input.png", "type": "output"},
+                         {"filename": "fast.png", "type": "temp"},
+                         {"filename": "missing.png", "type": "output"}])
+            r = await client.post("/imageviewer/browse_frames", json={"paths": refs})
+            return (await r.json())["frames"]
+        Image.new("RGB", (4, 4)).save(os.path.join(self.dirs["input"], "input.png"))
+        gap, (frames,) = self._while_busy(lambda client: [browse(client)])
+        self.assertLess(gap, STALL_BUDGET_S)
+        self.assertEqual([f["path"] for f in frames], self._slow_paths()[:2])
+
     def test_a_probe_of_the_whole_history_runs_off_the_loop(self):
         async def probe(client):
             r = await client.post("/imageviewer/probe_paths", json={"paths": [{"path": p} for p in self._slow_paths()]

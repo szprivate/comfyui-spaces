@@ -2,8 +2,7 @@
 
 run_workflow_now answered {"status": "done", "outputs": []} "Workflow ran but
 produced no output files." for runs that errored, were served from ComfyUI's cache
-or went through a viewer node that only buffers; the agent then re-ran the same
-graph. why_no_outputs reads the history and the graph and names the cause.
+or produced no files. why_no_outputs reads the history and names the cause.
 
     python -m unittest tests.test_why_no_outputs
 """
@@ -42,8 +41,8 @@ class WhyNoOutputs(unittest.TestCase):
                  outputs={"23": {"images": []}})
         self.assertIn("cached - nothing new was run", why_no_outputs(h))
 
-    def test_viewer_with_save_off(self):
-        self.assertIn("save_to_output", why_no_outputs(hist(), graph(False)))
+    def test_legacy_false_does_not_suggest_a_removed_toggle(self):
+        self.assertNotIn("save_to_output", why_no_outputs(hist(), graph(False)))
 
     def test_output_node_ran_without_files(self):
         out = why_no_outputs(hist(outputs={"23": {"text": ["x"]}}), graph(True))
@@ -61,7 +60,7 @@ class WhyNoOutputs(unittest.TestCase):
         lines = asyncio.run(go())
         self.assertEqual(len(lines), 1)
         self.assertIn(NO_OUTPUT_MARKER, lines[0])
-        self.assertIn("save_to_output", lines[0].split(NO_OUTPUT_MARKER, 1)[1])
+        self.assertIn("No output node ran", lines[0].split(NO_OUTPUT_MARKER, 1)[1])
 
 
 if __name__ == "__main__":

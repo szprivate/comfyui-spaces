@@ -539,7 +539,7 @@ class RefineToolTests(unittest.TestCase):
         pipe = _pipe()
         out = self._run(pipe, outputs=[], verdicts=[], condition="her position matches")
         self.assertIn("error", out)
-        self.assertIn("save_to_output", out["error"])
+        self.assertIn("save node", out["error"])
         self.assertNotIn("status", out)
 
     def test_an_ambiguous_target_refuses_before_anything_runs(self):

@@ -2119,7 +2119,7 @@ def _sz_next_version(folder, basename):
 class SZImageSave:
     # Preserve the OIIO writer and its path output for saved workflows.
     DEPRECATED = True
-    DESCRIPTION = "Deprecated. For new workflows, use Spaces Save and enable save_to_output to write files."
+    DESCRIPTION = "Deprecated. For new workflows, use Spaces Save."
     BIT_DEPTHS = ["auto", "uint8", "uint16", "half", "float"]
     AUDIO_FORMATS = ["wav", "aiff"]
 

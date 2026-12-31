@@ -143,20 +143,13 @@ def prefix_for(ctx, path_key="auto", version=1, suffix="", film=False, sequence=
     return f"{ctx['base']}/{out}" if ctx.get("base") else out
 
 
-def fingerprint_context(data):
-    """Comfy checks IS_CHANGED without hidden inputs. Snapshot the shot at queue time."""
-    prompt = data.get("prompt") or {}
-    info = (data.get("extra_data") or {}).get("extra_pnginfo")
-    fingerprint = None
-    for node in prompt.values():
+def prepare_save_nodes(data):
+    """Normalise older prompts before validation, including API calls missing the legacy flag."""
+    for node in (data.get("prompt") or {}).values():
         if not isinstance(node, dict) or node.get("class_type") not in ("ImageViewerSend", "bEpicSendToViewer"):
             continue
-        inputs = node.get("inputs") or {}
-        if inputs.get("save_to_output") and inputs.get("save_in_context", True):
-            if fingerprint is None:
-                try:
-                    fingerprint = json.dumps(find(prompt, info), sort_keys=True)
-                except ValueError:
-                    fingerprint = float("nan")  # let execution report invalid paths
-            node["is_changed"] = [fingerprint]
+        if isinstance(node.get("inputs"), dict):
+            node["inputs"]["save_to_output"] = True
+        # A requeued prompt may carry the previous execution's cache key.
+        node.pop("is_changed", None)
     return data

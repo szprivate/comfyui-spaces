@@ -172,24 +172,31 @@ export const HistoryMixin = {
      * `focus` (the agent asked to have it seen) always shows it; so does the
      * first render of a viewer that has no tab at all. -> the Viewer tab's key.
      */
-    takeRenderInViewer(snapshot, { group = "", nodeId = null, focus = false } = {}) {
-        if (!Array.isArray(snapshot) || !snapshot.length) return null;
+    takeRenderInViewer(snapshot, options) {
+        return this.takeRendersInViewer([snapshot], options);
+    },
+
+    // One refresh per batch. Each generated asset stays separately selectable.
+    takeRendersInViewer(snapshots, { group = "", nodeId = null, focus = false, passive = false } = {}) {
         const tab = HISTORY_VIEW_TAB;
-        const shot = JSON.parse(JSON.stringify(snapshot));
+        const shots = snapshots.filter(s => Array.isArray(s) && s.length).map(s => JSON.parse(JSON.stringify(s)));
+        if (!shots.length) return null;
         const g = groupFromLabel(group);
-        if (g && !snapshotGroup(shot)) setSnapshotGroup(shot, g);
-        if (nodeId != null && shot[0] && typeof shot[0] === "object") shot[0].fromNode = String(nodeId);
+        for (const shot of shots) {
+            if (g && !snapshotGroup(shot)) setSnapshotGroup(shot, g);
+            if (nodeId != null && shot[0] && typeof shot[0] === "object") shot[0].fromNode = String(nodeId);
+        }
         const fresh = !this.allTabs[tab];
         const onNewest = this.activeTab === tab && !this.historyCompare && !this.isComparing
             && (!this.isViewingHistory || this.currentHistoryIndex === 0);
         if (focus || onNewest || (fresh && !this.activeTab)) {
-            this.showInViewerTab([shot], { show: focus || fresh, nodeId });
+            this.showInViewerTab(shots, { show: focus || (fresh && !passive), nodeId });
             return tab;
         }
-        this.pushHistorySnapshot(tab, shot);
+        for (const shot of [...shots].reverse()) this.pushHistorySnapshot(tab, shot);
         if (fresh) {
             // The tab is made for it, behind whatever is up.
-            this.allTabs[tab] = JSON.parse(JSON.stringify(shot));
+            this.allTabs[tab] = shots[0];
             this.tabLabels[tab] = VIEWER_TAB_LABEL;
             if (nodeId != null) this.tabSourceNodeIds[tab] = nodeId;
             if (!(this.tabOrder || []).includes(tab)) this.tabOrder = [...(this.tabOrder || []), tab];

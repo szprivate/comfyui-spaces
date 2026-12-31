@@ -142,20 +142,24 @@ class NodeSavesIntoTheShot(unittest.TestCase):
         self.nodes, self.dirs, self.pkg, self.sent = _node_module(self.tmp)
 
     def saved(self, **kw):
-        out = self.nodes.ImageViewerSend().send(torch.rand(1, 8, 8, 3), save_to_output=True,
+        out = self.nodes.ImageViewerSend().send(torch.rand(1, 8, 8, 3), save_to_output=False,
                                                  file_format="png", unique_id="3", **kw)
         return [os.path.join(i.get("subfolder", ""), i["filename"]) for i in out["ui"]["images"]]
 
-    def test_manual_snapshot_and_cache(self):
-        settings = dict(base="show", sequence="sq", shot="sh")
+    def test_requeued_and_legacy_prompts_always_save(self):
+        for kind in ("ImageViewerSend", "bEpicSendToViewer"):
+            for inputs in ({}, {"save_to_output": False}):
+                node = {"class_type": kind, "inputs": inputs, "is_changed": ["old"]}
+                SC.prepare_save_nodes({"prompt": {"3": node}})
+                self.assertIs(node["inputs"]["save_to_output"], True)
+                self.assertNotIn("is_changed", node)
+        cls = self.nodes.ImageViewerSend
+        self.assertNotEqual(cls.IS_CHANGED(), cls.IS_CHANGED())
+        self.assertIs(cls.INPUT_TYPES()["required"]["save_to_output"][1]["default"], True)
+
+    def test_manual_shot_with_legacy_false(self):
+        settings = dict(base="show", sequence="sq", shot="next")
         info = {"workflow": {"extra": {"imageViewerContext": settings}}}
-        node = {"class_type": "ImageViewerSend", "inputs": {"save_to_output": True}}
-        data = {"prompt": {"3": node}, "extra_data": {"extra_pnginfo": info}}
-        SC.fingerprint_context(data)
-        first = node["is_changed"]
-        settings["shot"] = "next"
-        SC.fingerprint_context(data)
-        self.assertNotEqual(first, node["is_changed"])
         files = self.saved(prompt={}, extra_pnginfo=info)
         self.assertTrue(files[0].replace(chr(92), "/").startswith("show/sq/next/images/v001/next_v001_"))
         files = self.saved(prompt={}, extra_pnginfo=info, save_in_context=False, filename_prefix="mine/pic")
