@@ -9,6 +9,8 @@
 
 ## Spaces Desktop
 
+Working with AYON? Finish Desktop setup once, then [connect Spaces to AYON Launcher](ayon.md).
+
 Install [Git](https://git-scm.com/downloads) and [Git LFS](https://git-lfs.com/). You’ll need internet access during setup and several GB of free space for a new build, plus room for your models. On Linux, use a graphical desktop with `curl` and `tar` available.
 
 Open Terminal or PowerShell in the folder where you want to keep Spaces, outside ComfyUI. Run these commands once.

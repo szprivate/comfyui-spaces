@@ -140,6 +140,14 @@ class OtherOutputNodes(unittest.TestCase):
             self.assertEqual(self.queue({"2": saver}, manual, [dict(node, mode=mode)])["2"],
                              "out/manual/images/v001/manual_v001")
 
+    def test_launcher_task_routes_a_workflow_from_another_shot(self):
+        settings = {"launcher": True, "ayonKey": "ayon:Reel|/shots/rel/rel_0050|ai"}
+        prompt = {"1": PROMPT_AYON["1"], "2": self.saver("SaveImage")}
+        path = self.queue(prompt, settings)["2"]
+        self.assertEqual(path, "rel/rel_0050/images/v001/rel_0050_v001")
+        with self.assertRaises(ValueError):
+            self.queue(prompt, dict(settings, ayonKey="ayon:Reel|/shots/../bad|ai"))
+
     def test_no_context_or_opt_out_keeps_the_prefix(self):
         for context in (None, {}, {"base": "show"}, {"shot": "sh010", "routeOutputs": False}):
             self.assertEqual(self.queue({"1": self.saver("SaveImage")}, context)["1"], "original/prefix")

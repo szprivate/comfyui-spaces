@@ -113,6 +113,11 @@ export function savedAyon(key) {
 export function viewerContext(graph) {
     const manual = graph?.extra?.imageViewerContext || {};
     const base = str(manual.base);
+    const launch = globalThis.spacesAyon?.context;
+    if (launch) {
+        const ctx = ayonContext({ ...launch, base });
+        return { ...ctx, liveKey: ctx.key, source: "AYON Launcher" };
+    }
     const ctx = stateContextFromNodes(canvasStateNodes(graph));
     if (ctx?.parts.folder) {
         const override = manual.taskOverride;

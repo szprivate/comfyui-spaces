@@ -94,6 +94,12 @@ def find(prompt, extra_pnginfo=None):
     # Unconnected AYON nodes may only appear in the serialized canvas.
     if not folder and isinstance(workflow.get("nodes"), list):
         folder = _ayon(workflow["nodes"])
+    # A launcher session can open a workfile copied from another task.
+    # Its active task takes precedence over AYON nodes serialized in that file.
+    if isinstance(settings, dict) and settings.get("launcher") is True:
+        key = settings.get("ayonKey")
+        if isinstance(key, str) and key.startswith("ayon:") and key.count("|") == 2:
+            folder = key.split("|")[1]
     source = "ayon" if folder else "viewer"
     if not isinstance(settings, dict):
         settings = {} if folder else (_legacy_context(prompt) or {})

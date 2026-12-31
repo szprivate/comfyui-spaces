@@ -7,6 +7,10 @@ const {discover,register,isExtension,checkout,interpreter} = require('./builds.c
 const {installBuild,targets} = require('./installer.cjs');
 const {prepare} = require('./prepare.cjs');
 const {allowedPopup} = require('./windows.cjs');
+const {AyonSession,actions} = require('./ayon.cjs');
+const ayon = process.env.SPACES_AYON_SESSION ? new AyonSession(process.env.SPACES_AYON_SESSION) : null;
+delete process.env.SPACES_AYON_SESSION;
+const ayonWindows = new WeakSet();
 const title = 'Spaces';
 app.setName(title);
 process.title = title;
@@ -25,7 +29,10 @@ const file = path.join(data, 'engine.json');
 const engine = new Engine(path.join(app.getPath('userData'), 'engine.log'));
 let launcher, workspace, installation, task, settings, quitting = false, bounds;
 const secure = {sandbox:true, contextIsolation:true, nodeIntegration:false, webSecurity:true};
-if (!app.requestSingleInstanceLock()) app.quit();
+if (!app.requestSingleInstanceLock()) {
+    if (ayon) dialog.showErrorBox('Spaces is already open','Close Spaces before launching a new AYON task.');
+    app.quit();
+}
 app.on('second-instance', () => (launcher || workspace)?.focus());
 function save() {
     const {local, port, ...active} = settings;
@@ -133,9 +140,11 @@ async function launch(input) {
     let next;
     try {
         const c = config(input);
+        if (ayon && !c.local) throw Error('Select a local ComfyUI build for AYON. The Loader needs local asset paths.');
         c.lastUsed = installations.get(c.installation)?.lastUsed;
         if (c.local && c.autoStart && c.root && !c.python) c.python = interpreter(c.root);
         if (engine.child && ['address','root','python','args',...Object.keys(folders)].some(k => JSON.stringify(settings[k]) !== JSON.stringify(c[k]))) {
+            if (ayon) throw Error('To switch engines, quit Spaces, choose the build in Spaces Desktop and launch again through AYON.');
             if (c.local && c.autoStart && !c.reuse) command(c);
             else if (c.local && c.autoStart) folderArguments(c);
             const {response} = await dialog.showMessageBox(launcher, {
@@ -201,6 +210,7 @@ async function launch(input) {
         next.on('page-title-updated', event => event.preventDefault());
         guard(next,new URL(c.address).origin);
         next.webContents.session.setPermissionRequestHandler((_wc,permission,done) => done(permission === 'fullscreen'));
+        if (ayon) ayonWindows.add(next.webContents);
         await next.loadURL(c.address + '/?image_viewer_only=1&spaces_desktop=1');
         signal.throwIfAborted();
         const previous = workspace;
@@ -209,6 +219,7 @@ async function launch(input) {
         current.on('close', () => { if (workspace === current) { bounds=current.getNormalBounds(); save(); } });
         current.on('closed', () => { if (workspace === current) { workspace=null; if (!launcher) app.quit(); } });
         current.webContents.on('did-finish-load', () => checkGraph(current,c.address));
+        if (ayon) ayon.attach(current, reportAyonError);
         current.show();
         checkGraph(current,c.address);
         previous?.close();
@@ -219,6 +230,24 @@ async function launch(input) {
     }
 }
 function log() { if (fs.existsSync(engine.log)) shell.openPath(engine.log); }
+function reportAyonError(error) {
+    dialog.showErrorBox('AYON session unavailable',error.message + '\nRestart Spaces from the AYON Launcher.');
+}
+function ayonActions() {
+    return actions.map(([name,label]) => ({label, enabled: !!workspace, click: () => {
+        if (!workspace || !ayon?.started) return;
+        try { ayon.action(name); } catch (error) { reportAyonError(error); }
+    }}));
+}
+ipcMain.on('ayon-context', event => {
+    event.returnValue = ayonWindows.has(event.sender) && event.senderFrame === event.sender.mainFrame
+        ? ayon.context : null;
+});
+ipcMain.on('ayon-menu', event => {
+    if (ayon && event.sender === workspace?.webContents && event.senderFrame === event.sender.mainFrame)
+        Menu.buildFromTemplate(ayonActions()).popup({window: workspace});
+});
+
 ipcMain.handle('choose-folder', async (event, current) => {
     if (event.sender !== launcher?.webContents) return;
     const {canceled, filePaths} = await dialog.showOpenDialog(launcher, {

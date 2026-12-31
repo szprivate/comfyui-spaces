@@ -7,7 +7,7 @@
 
 Spaces is an AI production studio for ComfyUI. It combines a 3D application, a camera tracker, a non-linear video editor, a 2D retouching tool and a node-based compositor. The built-in ComfyUI Agent can use any OpenAI-compatible LLM endpoint.
 
-[Install](docs/install.md) · [First workflow](docs/first-run.md) · [Tour the spaces](docs/spaces/index.md) · [Documentation](docs/index.md)
+[Install](docs/install.md) · [AYON Launcher](docs/ayon.md) · [First workflow](docs/first-run.md) · [Tour the spaces](docs/spaces/index.md) · [Documentation](docs/index.md)
 
 ![Viewer with grouped render history and the file browser](docs/spaces/images/viewer.jpg)
 

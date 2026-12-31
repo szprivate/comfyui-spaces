@@ -28,6 +28,7 @@ import { DockMixin }     from "./imageViewer_mixinDock.js";
 import { PageDockMixin } from "./imageViewer_mixinPageDock.js";
 import { ReconnectMixin } from "./imageViewer_mixinReconnect.js";
 import { StateFileMixin, pickNewerState } from "./imageViewer_stateFile.js";
+import { bindLaunch, desktopAyon } from "./imageViewer_ayon.js";
 import { installContextEditor } from "./imageViewer_contextEditor.js";
 import { followComfyOutputs } from "./imageViewer_comfyOutputs.js";
 import { contextStorageKey } from "./imageViewer_stateContext.js";
@@ -2073,6 +2074,7 @@ const IMAGE_VIEWER_EXTENSION = {
     ],
 
     afterConfigureGraph() {
+        bindLaunch(app.rootGraph || app.graph);
         // A completed workflow load can switch directly. Keep the debounce
         // for edits and transient empty graphs.
         const panel = globalViewerPanel || document.querySelector("comfyui-image-viewer-panel");
@@ -2082,6 +2084,7 @@ const IMAGE_VIEWER_EXTENSION = {
     // A workflow saved while the viewer was "bEpic" names its nodes by the old
     // ids: they load as the nodes they are now.
     beforeConfigureGraph(graphData) {
+        bindLaunch(graphData);
         try { renameLegacyNodes(graphData); } catch (e) {}
     },
 
@@ -2097,6 +2100,7 @@ const IMAGE_VIEWER_EXTENSION = {
         _setViewerPanelToggle(false, { syncDisplay: true });
         _updateActionBarButtonState();
         window.imageViewerApi = Object.assign(window.imageViewerApi || {}, {
+            ...desktopAyon(app, globalViewerPanel),
             show: () => _setViewerPanelToggle(true, { syncDisplay: true }),
             // What the user picked in the history strip, for agentY (imageViewer_historySelection.js).
             historySelection: () => globalViewerPanel?.agentHistorySelection?.() || null,

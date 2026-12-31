@@ -482,6 +482,23 @@ class ViewerRestoreTests(unittest.TestCase):
         self.assertNotIn("routeOutputs", pg.evaluate(settings))
         self.assertFalse(self.errors)
 
+    def test_launcher_menu_and_context(self):
+        pg = self.new_page()
+        pg.add_init_script("""window.spacesDesktopHost = true;
+            window.spacesAyon = {context: {project:'Reel', folder:'/shots/rel/rel_0050', task:'ai'},
+                menu: () => { window.menuOpened = true; }};""")
+        self.open_viewer(pg)
+        pg.locator("#ayon-menu").click()
+        self.assertTrue(pg.evaluate("window.menuOpened"))
+        pg.locator("#context-button").click()
+        for field, value in [("sequence", "rel"), ("shot", "rel_0050"), ("task", "ai")]:
+            control = pg.locator(f"#context-editor input[name={field}]")
+            self.assertEqual(control.input_value(), value)
+            self.assertFalse(control.is_editable())
+        pg.locator("#context-editor input[name=base]").fill("renders")
+        pg.locator("#context-editor button[type=submit]").click()
+        self.assertEqual(pg.evaluate("__panel._stateContextNow().key"), "ayon:Reel|/shots/rel/rel_0050|ai")
+
     def test_ayon_editor_keeps_manual_settings(self):
         pg = self.new_page()
         self.open_viewer(pg)

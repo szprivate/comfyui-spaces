@@ -15,6 +15,17 @@ export function installContextEditor(panel, app) {
             : "Enter a shot to set filenames automatically when queuing.";
     };
     const source = form.querySelector("strong");
+    const launcher = globalThis.spacesAyon;
+    if (launcher) {
+        const menu = button.ownerDocument.createElement("button");
+        menu.id = "ayon-menu";
+        menu.textContent = "AYON ▾";
+        menu.title = "Workfiles, Loader and Publisher";
+        menu.onclick = () => launcher.menu();
+        button.before(menu);
+        task.readOnly = true;
+        saved.closest("label").hidden = true;
+    }
     const historySource = form.querySelector("#history-source");
     const recovery = form.querySelector("#history-recovery");
     recovery.onclick = () => {
@@ -127,10 +138,11 @@ export function installContextEditor(panel, app) {
         showFields(ctx);
         if (ctx?.matchedFrom) task.value = editing.extra?.imageViewerContext?.task || "";
         sequence.readOnly = shot.readOnly = !!live;
-        loadHistories(ctx);
+        if (launcher) source.textContent = "AYON Launcher · " + ctx.parts.project;
+        else loadHistories(ctx);
         form.hidden = false;
         button.setAttribute("aria-expanded", "true");
-        (live ? task : sequence).focus();
+        (launcher ? base : live ? task : sequence).focus();
     };
     panel.container.addEventListener("pointerdown", e => {
         if (!form.contains(e.target) && e.target !== button) close();
