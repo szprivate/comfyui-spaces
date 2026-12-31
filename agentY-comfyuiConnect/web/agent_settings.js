@@ -269,8 +269,8 @@ const KEY_NOTES = {
     + "here if you use it.",
 };
 
-function injectStyles() {
-  if (document.getElementById("agentY-settings-styles")) return;
+function injectStyles(doc = document) {
+  if (doc.getElementById("agentY-settings-styles")) return;
   const css = `
   /* The long-term memory viewer's dark palette and cards, as in the side panel
      (agent_chat.js): a surface, a hairline border, a 4px accent edge on each group. */
@@ -365,7 +365,7 @@ function injectStyles() {
   .ays-fieldnote{margin:-2px 0 6px calc(42% + 10px);}
   .ays-btnrow{display:flex;gap:8px;flex-wrap:wrap;}
   `;
-  document.head.append(el("style", { id: "agentY-settings-styles", textContent: css }));
+  doc.head.append(el("style", { id: "agentY-settings-styles", textContent: css }));
 }
 
 // The OpenAI-compatible providers the user registered (data.custom_providers): a
@@ -963,7 +963,7 @@ const GROUP_FAMILY = {
   ollama: "models", strata: "models", anthropic: "models", dashscope: "models", pricing: "models",
   connections: "connections", "files & logs": "connections", prompts: "connections",
   system_prompts: "connections",
-  canvas: "canvas", annotation: "canvas", annotate: "canvas",
+  canvas: "canvas", "load & save nodes": "canvas", annotation: "canvas", annotate: "canvas",
   "output checks": "checks", qa: "checks", refine: "checks",
   slack: "integrations", mcp: "integrations", deadline: "integrations", execution: "integrations",
   memory: "memory", embedder: "memory", llm: "memory",   // memory.llm = the memory writer
@@ -2305,8 +2305,8 @@ export async function closeHostDialogs(doc = document, waitMs = 600) {
   return !doc.querySelector(OPEN_DIALOG);
 }
 
-export async function renderAgentSettings() {
-  injectStyles();
+export async function renderAgentSettings(doc = document) {
+  injectStyles(doc);
   let data;
   // Set when the host did not answer and the settings were read from its files
   // instead (ComfyUI's /agent/offline_settings runs the checkout's own reader).
@@ -2353,7 +2353,10 @@ export async function renderAgentSettings() {
   const viewerBtn = (key, emoji, label, open) => {
     const btn = el("button", { className: "ays-btn" });
     setButtonIcon(btn, key, `${emoji}  ${label}`, label);
-    btn.addEventListener("click", async () => { if (await closeHostDialogs()) open(); });
+    btn.addEventListener("click", async () => {
+      if (doc !== document) window.focus();
+      if (await closeHostDialogs(doc)) open();
+    });
     return btn;
   };
   const logViewBtn = viewerBtn("logViewer", "📜", "Message-history log…", () => window.agentYOpenLogViewer?.());

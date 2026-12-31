@@ -22,7 +22,7 @@ ComfyUI runs the scheduler. The Agent can use the same queue through `/agentY/po
 
 ## Setup
 
-1. **Key.** Settings → Spaces Agent → Add API key → *vast.ai (Farm GPUs)* or *RunPod (Farm GPUs)*. The server URL is already filled
+1. **Key.** Engine settings → Agent → Add API key → *vast.ai (Farm GPUs)* or *RunPod (Farm GPUs)*. The server URL is already filled
    in. Alternatively set `VAST_API_KEY` or `RUNPOD_API_KEY` in ComfyUI’s environment. Restart ComfyUI after changing keys.
 2. **Machine image.** Farm > Setup > Machine image defaults to `ghcr.io/szprivate/agenty-farm:latest`, built from
    `deploy/farm-image` by the *Farm image* GitHub workflow on every change there. GitHub publishes a new package as

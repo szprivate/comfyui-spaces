@@ -48,7 +48,7 @@ In Slack: your profile → **⋮** → *Copy member ID* (looks like `U01ABCDEF`)
 
 ### 3. Put the three values in agentY
 
-**Settings → Spaces Agent → Authentication (.env)**:
+**Engine settings → Agent → Authentication (.env)**:
 
 ```
 SLACK_BOT_TOKEN       xoxb-…

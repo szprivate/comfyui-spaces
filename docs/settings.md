@@ -1,6 +1,19 @@
 # Settings reference
 
-Open ComfyUI Settings and choose **Spaces Workspace** or **Spaces Agent**. Both pages open with every section collapsed. Use **Find settings** at the top to open matching sections. Clear the search to return to the sections you opened.
+Open **Spaces → Engine settings** with **Cmd+,** on macOS or **Ctrl+,** on Windows and Linux. In the Viewer, choose **Tools → Engine settings**. The browser extension uses the same Tools menu and opens preferences in a separate window.
+
+| Page | What you can change |
+| --- | --- |
+| Builds & engine | Choose or remove an installation, configure startup and folders, install the Agent and connect MCP clients. [Desktop setup](install.md#spaces-desktop) |
+| Workspace | Adjust playback, files, appearance, canvas tools and individual spaces. |
+| Agent | Manage models, API keys, MCP servers, memory and safety settings. |
+| [Hotkeys](spaces/pages/hotkeys.md#rebinding) | Inspect and edit shortcuts for Spaces and ComfyUI on a visual keyboard. |
+
+**Builds & engine** is available before launch in the desktop app. The other pages use the running workspace and its active ComfyUI profile. Launch a build first.
+
+Select a category to see just its controls, or **All settings** to browse the page. **Find settings** searches across categories. Turn on **Show advanced settings** to include the less common controls.
+
+![Workspace settings with Canvas tools selected](spaces/images/engine-workspace.png)
 
 ## Spaces Workspace
 
@@ -10,7 +23,7 @@ Changes apply immediately. **Show advanced settings** reveals less common option
 | --- | --- |
 | Folders the viewer may open | Allow a project directory in addition to ComfyUI input, output and temp. Add only the directory you need. [Access rules](spaces/pages/reference.md#folders) |
 | Viewing and playback | Sequence frame rate defaults to 25 fps, loop mode to loop, comparison to vertical and History to 100 snapshots. Changing playback fps does not set the Spaces Save node’s export fps. |
-| Canvas tools | Choose the [image and video drop nodes](tools.md#load-an-image-or-video). Both default to Spaces Image Load (OIIO). Toggle alignment, cutting links and multi-connect. Alignment defaults to 180 ms. Set it to 0 for instant placement. Bind gesture keys under **Settings → Keybinding**. [Gesture guide](tools.md) |
+| Canvas tools | Choose the [image and video drop nodes](tools.md#load-an-image-or-video). Both default to Spaces Image Load (OIIO). Toggle alignment, cutting links and multi-connect. Alignment defaults to 180 ms. Set it to 0 for instant placement. Bind gesture keys under **Engine settings → Hotkeys**. [Gesture guide](tools.md) |
 | Where the viewer sits | Choose placement and how the viewer detaches. Advanced controls set dock dimensions. [Docking](spaces/pages/workspace.md) |
 | File browser | Choose media types, sequence folding and start folder. A start folder must already be allowed. |
 | Colours | Follow ComfyUI or choose a preset. **Everywhere** includes the Agent, menus and Groups panel. **On the Edit page** limits the palette to Edit. Expand **Each colour** for individual overrides. |
@@ -22,7 +35,7 @@ Changes apply immediately. **Show advanced settings** reveals less common option
 
 ## Spaces Agent
 
-Select **Save Agent settings** before switching pages or closing Settings. Check the displayed host and path before editing. The application search uses group titles and labels. Enable advanced settings to include memory, files and logs.
+Select **Save Agent settings** before closing Engine settings. Check the displayed host and path before editing. The application search uses group titles and labels. Enable advanced settings to include memory, files and logs.
 
 | Task | Where to look |
 | --- | --- |

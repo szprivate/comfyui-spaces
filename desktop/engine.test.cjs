@@ -218,3 +218,36 @@ test('log tail follows appended UTF-8, removes ANSI formatting and bounds large 
     fs.writeFileSync(file,'truncated');
     assert.deepEqual(await tail.read(),{reset:true,text:'truncated'});
 });
+
+test('only the active workspace can attach a sandboxed settings pane, reused until close', () => {
+    const {EventEmitter} = require('node:events');
+    const launcher = {getContentSize:()=>[970,720],isDestroyed:()=>false,contentView:{
+        addChildView:v=>{launcher.pane=v;}, removeChildView:()=>{launcher.pane=null;}
+    }};
+    const messages=[];
+    const host={webContents:{send:(...msg)=>messages.push(msg),getURL:()=>'http://127.0.0.1:8188/'}};
+    class Pane {
+        constructor(opts) {this.webContents=opts.webContents;}
+        setBounds(rect) {this.rect=rect;}
+        setVisible(on) {this.visible=on;}
+    }
+    const prefs = require('./preferences.cjs').preferences(()=>launcher,()=>host,Pane,
+        (view,origin,child)=>{assert.equal(origin,'http://127.0.0.1:8188');assert.ok(child);});
+    const details={frameName:'spaces-preferences',url:'about:blank'};
+    assert.equal(prefs.open(host,details).action,'deny');
+    prefs.select('agent');
+    assert.equal(prefs.open({},details).action,'deny');
+    assert.equal(prefs.open(host,{...details,url:'https://example.com/'}).action,'deny');
+    assert.equal(prefs.open(host,{...details,frameName:'another'}),null);
+    const wc=Object.assign(new EventEmitter(),{focus(){},isDestroyed:()=>false,close(){this.emit('destroyed');}});
+    assert.equal(prefs.open(host,details).createWindow({webContents:wc}),wc);
+    assert.deepEqual(launcher.pane.rect,{x:0,y:72,width:970,height:648});
+    prefs.select('engine');
+    assert.equal(launcher.pane.visible,false);
+    prefs.select('hotkeys');
+    assert.equal(launcher.pane.visible,true);
+    assert.equal(prefs.open(host,details).action,'deny');
+    assert.deepEqual(messages,[['show-preferences','agent'],['show-preferences','hotkeys']]);
+    prefs.close();
+    assert.equal(launcher.pane,null);
+});

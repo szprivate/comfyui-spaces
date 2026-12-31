@@ -1,4 +1,4 @@
-const {app, BrowserWindow, ipcMain, Menu, shell, dialog, screen} = require('electron');
+const {app, BrowserWindow, WebContentsView, ipcMain, Menu, shell, dialog, screen} = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const {Engine, config, folders, folderArguments, command} = require('./engine.cjs');
@@ -38,6 +38,7 @@ if (fs.existsSync(privateNode)) process.env.PATH = privateNode + path.delimiter 
 const file = path.join(data, 'engine.json');
 const engine = new Engine(path.join(app.getPath('userData'), 'engine.log'));
 let launcher, workspace, installation, task, settings, quitting = false, bounds;
+const prefs = require('./preferences.cjs').preferences(()=>launcher,()=>workspace,WebContentsView,guard);
 const secure = {sandbox:true, contextIsolation:true, nodeIntegration:false, webSecurity:true};
 const log = installLogWindow(engine, () => settings.installation, secure);
 if (!app.requestSingleInstanceLock()) {
@@ -62,11 +63,17 @@ async function scan(roots,manual = false) {
     if (added.length) save();
     return added.length;
 }
-function showLauncher(edit = false) {
-    if (launcher) return launcher.focus();
-    launcher = new BrowserWindow({title,width:980,height:690,minWidth:470,minHeight:520,backgroundColor:'#151619',
+function showLauncher(edit = false, page = 'engine') {
+    if (launcher) {
+        launcher.focus();
+        launcher.webContents.send('settings-page',page);
+        return;
+    }
+    launcher = new BrowserWindow({title,width:1060,height:800,minWidth:470,minHeight:520,backgroundColor:'#151619',
         webPreferences:{...secure,preload:path.join(__dirname,'preload.cjs')}});
     launcher.removeMenu();
+    launcher.on('resize',prefs.resize);
+    launcher.on('closed',prefs.close);
     launcher.webContents.on('will-navigate', e => e.preventDefault());
     launcher.webContents.setWindowOpenHandler(() => ({action:'deny'}));
     launcher.on('closed', () => {
@@ -78,6 +85,7 @@ function showLauncher(edit = false) {
     launcher.loadFile(path.join(__dirname,'index.html')).then(() => {
         if (edit) status(installations.size ? 'Choose a ComfyUI build' : 'Install a new build or scan a folder to find an existing one.', false, true);
         else launch(settings);
+        if (edit) launcher?.webContents.send('settings-page',page);
     });
 }
 function guard(win, origin, child = false) {
@@ -87,9 +95,9 @@ function guard(win, origin, child = false) {
     win.webContents.on('will-redirect', (event,url) => { if (!allowed(url)) event.preventDefault(); });
     // Preserve window.opener for OAuth postMessage and same-origin panels.
     // Never propagate the workspace preload to a provider's window.
-    win.webContents.setWindowOpenHandler(({url}) => allowedPopup(url,origin)
+    win.webContents.setWindowOpenHandler(details => prefs.open(win,details) || (allowedPopup(details.url,origin)
         ? {action:'allow', overrideBrowserWindowOptions:{autoHideMenuBar:true,webPreferences:{...secure}}}
-        : {action:'deny'});
+        : {action:'deny'}));
     // The graph and other live panels still use the workspace's animation
     // loop when displayed on another monitor, even if the workspace is hidden.
     let panels = 0;
@@ -247,7 +255,10 @@ async function launch(input) {
         workspace = next;
         const current = next;
         current.on('close', () => { if (workspace === current) { bounds=current.getNormalBounds(); save(); } });
-        current.on('closed', () => { if (workspace === current) { workspace=null; if (!launcher) app.quit(); } });
+        current.webContents.on('did-start-navigation', (_event,details) => {
+            if (workspace === current && details.isMainFrame && !details.isSameDocument) prefs.close();
+        });
+        current.on('closed', () => { if (workspace === current) { prefs.close(); workspace=null; if (!launcher) app.quit(); } });
         current.webContents.on('did-finish-load', () => checkGraph(current,c.address));
         if (ayon) ayon.attach(current, reportAyonError);
         current.maximize();
@@ -383,6 +394,11 @@ ipcMain.handle('scan-builds', async (event, choose) => {
         const count = await scan(roots,true);
         status(count ? 'Added ' + count + (count === 1 ? ' build' : ' builds') : 'No new builds found.',false,true);
     } catch (e) { status(e.message,true); }
+});
+ipcMain.on('settings-page',(e,page)=>{
+    if (e.sender === launcher?.webContents) prefs.select(page);
+    if (e.sender === workspace?.webContents && ['workspace','agent','hotkeys'].includes(page))
+        showLauncher(true,page);
 });
 ipcMain.on('launch',(e,c) => { if (e.sender === launcher?.webContents) launch(c); });
 ipcMain.on('log',e => { if (e.sender === launcher?.webContents) log(); });

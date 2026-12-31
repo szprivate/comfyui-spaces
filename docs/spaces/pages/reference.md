@@ -6,7 +6,7 @@
 
 The viewer opens files only from ComfyUI's input, output and temp folders and the folders you allow, and writes into ComfyUI's own folders, or into one of the allowed folders picked in a Save as or Export dialog. A workflow's loader nodes are not limited by this.
 
-Allow more folders in **Settings ▸ Spaces Workspace ▸ Folders**, or:
+Allow more folders in **Engine settings ▸ Workspace ▸ Folders**, or:
 
 - list them, one per line, in `~/.comfyui_image_viewer/roots.txt` on the ComfyUI machine, or
 - set `IMAGE_VIEWER_ROOTS` (separated by `;` on Windows, `:` elsewhere).

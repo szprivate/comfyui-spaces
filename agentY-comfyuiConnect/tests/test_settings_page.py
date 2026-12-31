@@ -181,8 +181,9 @@ class TheStrataRow(unittest.TestCase):
 
 
 class InlineSettings(unittest.TestCase):
-    def test_settings_stay_inside_comfyui(self):
-        body = JS.split("export async function renderAgentSettings()", 1)[1]
+    def test_settings_render_inline_in_the_supplied_document(self):
+        body = JS.split("export async function renderAgentSettings(doc = document)", 1)[1]
+        self.assertIn("injectStyles(doc)", body)
         self.assertNotIn("document.body.append(", body)
         self.assertNotIn("ays-overlay", body)
         self.assertIn("return card;", body)

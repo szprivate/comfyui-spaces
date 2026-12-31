@@ -47,7 +47,7 @@ For example, the macOS application environment can contain
 
 **Existing ComfyUI workfiles** need to be visible to AYON Workfiles for the selected task. If your template uses the host name, map Spaces to the existing ComfyUI work folder and naming pattern to pick up those versions. Use ComfyUI workflow JSON containing a `nodes` array. API prompts and Viewer History files are separate formats.
 
-**Shared storage** must be mounted or synced before launch. The Loader references local files directly. For sequences, keep the frame number immediately before the extension, for example `plate.1001.exr`. Make sure the project paths are accessible to the selected ComfyUI build and allowed under Spaces Workspace’s folder settings.
+**Shared storage** must be mounted or synced before launch. The Loader references local files directly. For sequences, keep the frame number immediately before the extension, for example `plate.1001.exr`. Make sure the project paths are accessible to the selected ComfyUI build and allowed under **Engine settings → Workspace → Files & access**.
 
 **Check the integration** by saving two versions on a test task, relaunching it and confirming that the second graph and the correct History return. Verify a loaded plate survives reopening, then publish a test render and check its version in Loader. Launch a second task and confirm it has its own History.
 

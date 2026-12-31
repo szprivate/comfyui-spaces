@@ -1,9 +1,9 @@
-// imageViewer_settings.js    Settings → Spaces Workspace
+// imageViewer_settings.js    Engine settings → Workspace
 //
 // The viewer's defaults as ComfyUI settings, so they live with the user's other
 // settings (on the server, per user) rather than in one browser's storage.
-// Hotkeys are not here: they are ComfyUI commands, rebound in Settings →
-// Keybinding (imageViewer_keymap.js).
+// Hotkeys are ComfyUI commands, rebound in Engine settings →
+// Hotkeys (imageViewer_keymap.js).
 //
 // Three kinds of entry:
 //   - a default the panel starts from (frame rate, loop mode, compare mode, …),
@@ -20,7 +20,6 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import * as S from "./imageViewer_scene3d.js";
-import { spacesSettings } from "./spacesSettings.js";
 import { renderSettingsPage } from "./imageViewer_settingsPage.js";
 import { RENDER_SHADING } from "./imageViewer_shadingModes.js";
 import { setHoldBudgetMB } from "./imageViewer_compCache.js";
@@ -37,7 +36,7 @@ const canvasSettings = [
             id: "sztoolset.CanvasTools.align",
             category: [CAT, "Canvas tools", "Align (hold bound key + drag)"],
             name: "Enable align / distribute gesture",
-            tooltip: "Bind a key in Settings > Keybindings ('Spaces Canvas: Align'). Hold it and drag to line up the selected nodes (horizontal drag = row, vertical drag = column), in the order you selected them.",
+            tooltip: "Bind a key in Engine settings → Hotkeys ('Spaces Canvas: Align'). Hold it and drag to line up the selected nodes (horizontal drag = row, vertical drag = column), in the order you selected them.",
             type: "boolean",
             defaultValue: true,
         },
@@ -54,7 +53,7 @@ const canvasSettings = [
             id: "sztoolset.CanvasTools.cut",
             category: [CAT, "Canvas tools", "Cut links (hold bound key + drag)"],
             name: "Enable cut-links gesture",
-            tooltip: "Bind a key in Settings > Keybindings ('Spaces Canvas: Cut links'). Hold it and drag a stroke across connections to slice every link the stroke crosses.",
+            tooltip: "Bind a key in Engine settings → Hotkeys ('Spaces Canvas: Cut links'). Hold it and drag a stroke across connections to slice every link the stroke crosses.",
             type: "boolean",
             defaultValue: true,
         },
@@ -69,7 +68,6 @@ const canvasSettings = [
 ];
 
 export const PREF = {
-    page:           P + "Settings.Page",
     folders:        P + "Folders.Allowed",
     paintWorkflows: P + "Paint.Workflows",
     ocioConfig:     P + "Comp.OcioConfig",
@@ -556,8 +554,8 @@ const CUSTOM_ROWS = () => ({
     [PREF.colourReset]: renderColourReset,
 });
 
-/** The whole page (imageViewer_settingsPage.js), drawn for ComfyUI's dialog. */
-export function renderViewerSettingsPage(store) {
+/** The whole page (imageViewer_settingsPage.js), drawn in Engine settings. */
+export function renderViewerSettingsPage(store, doc = document) {
     const s = store || {
         get: (id) => pref(id),
         set: (id, v) => app.extensionManager.setting.set(id, v),
@@ -566,28 +564,19 @@ export function renderViewerSettingsPage(store) {
         defs: defs().filter((d) => d.type !== "hidden").concat(canvasSettings),
         idOf: (k) => PREF[k] ?? k,
         themeIds: THEME.map((t) => t.id),
-        store: s,
+        store: s, doc,
         custom: CUSTOM_ROWS(),
     });
 }
 
-/** The `settings` array for registerExtension: two visible pages,
- *  every setting it draws registered as hidden, so they keep their ids, defaults,
- *  onChange and the per-user file exactly as before. */
+/** Register storage and change handlers only. Engine settings owns the UI. */
 export function viewerSettings(getPanel) {
     if (getPanel) _getPanel = getPanel;
     const list = defs().map((d) => ({ ...d, type: "hidden" }));
-    list.unshift({
-        // ComfyUI's own search goes by name: every row's name is in it, so a search there
-        // still finds the viewer (the page then narrows to it). The label itself is not shown.
-        id: PREF.page, category: [CAT, "", "Page"],
-        name: "Spaces Workspace • canvas tools, viewer • " + defs().concat(canvasSettings).filter((d) => d.type !== "hidden").map((d) => d.name).join(" · "),
-        type: () => spacesSettings(renderViewerSettingsPage()), defaultValue: "", sortOrder: 2000,
-    });
     for (const d of list) {
         DEFAULTS[d.id] = d.defaultValue;
-        if (d.id === PREF.page || d.id === PREF.folders || d.id === PREF.colourReset ||
-            d.id === PREF.paintWorkflows || d.id === PREF.ocioConfig) continue;   // not settings: the page, a list on the server, a button
+        if (d.id === PREF.folders || d.id === PREF.colourReset ||
+            d.id === PREF.paintWorkflows || d.id === PREF.ocioConfig) continue;   // not settings: a list on the server, a button
         // Every change is also written to the per-user file (see below).
         const own = d.onChange;
         d.onChange = (value, old) => {
@@ -595,11 +584,6 @@ export function viewerSettings(getPanel) {
             keepForUser(d.id, value);
         };
     }
-    list.push({
-        id: "Spaces.Agent.Page", category: ["Spaces Agent", "", "Page"],
-        name: "Spaces Agent • models, API keys, authentication, MCP, costs, connections, memory",
-        type: () => spacesSettings(), defaultValue: "", sortOrder: 2000,
-    });
     return list.concat(canvasSettings.map((d) => ({ ...d, type: "hidden" })));
 }
 // Defaults are known before registration too (pref() falls back to them).
@@ -654,7 +638,7 @@ async function loadUserSettings() {
 
     const seed = {};
     for (const id of Object.keys(DEFAULTS)) {
-        if (id === PREF.page || id === PREF.folders || id === PREF.paintWorkflows || id === PREF.colourReset ||
+        if (id === PREF.folders || id === PREF.paintWorkflows || id === PREF.colourReset ||
             id === PREF.ocioConfig) continue;
         const here = pref(id);
         if (id in stored) {
@@ -721,7 +705,7 @@ export const PrefsMixin = {
         if (sel) sel.value = this.loopMode;
     },
 
-    /** A setting changed in Settings → Spaces Workspace while the panel is up. */
+    /** A setting changed in Engine settings → Workspace while the panel is up. */
     applyViewerPref(id, value) {
         if (!this.container) return;              // still starting; it reads them itself
         if (THEME_IDS.has(id)) {

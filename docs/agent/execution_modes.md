@@ -1,7 +1,7 @@
 # Execution modes: local, hybrid, cloud
 
 agentY can run the open-weight models of a workflow on this machine's GPU, on **Comfy Cloud**, or pick between the two.
-The mode is one setting, `execution.mode` in **Settings → Spaces Agent**.
+The mode is one setting, `execution.mode` in **Engine settings → Agent**.
 
 | Mode | Open-weight models (SDXL, Flux, Wan, LTX, LoRAs ...) | Needs |
 |---|---|---|

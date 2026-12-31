@@ -98,18 +98,18 @@ When you install Spaces, setup looks for **Codex**, **Claude Code** and **Claude
 2. Launch a local ComfyUI build in Spaces, then restart the connected clients. The server reads the saved local build address at startup. Restart clients after switching ports.
 3. In Codex, run `codex mcp list`. In Claude Code, use `/mcp`. In Claude Desktop, check **Settings → Developer**. Try asking the client to list available workflow templates.
 
-To connect another client or retry a failed setup, open **Spaces → Engine settings → Connect MCP clients…**. If Claude Code is missing, check that the `claude` command is installed. On macOS, launching a GUI app can use a different search path from Terminal. If a custom entry was kept, review its command in that client before replacing it.
+To connect another client or retry a failed setup, open **Spaces → Engine settings → Builds & engine → Build settings → Connect MCP clients…**. If Claude Code is missing, check that the `claude` command is installed. On macOS, launching a GUI app can use a different search path from Terminal. If a custom entry was kept, review its command in that client before replacing it.
 
 Direct MCP tools can inspect and run workflows without the optional Spaces Agent. Each client uses its own model access. Paid services and workflows can still require keys. Delegating a task with [`agenty_turn`](agent/integrations/turn-api.md) uses the running Agent’s configured model.
 
 ### Desktop Agent
 
-After choosing a local build, select **Install Agent** or **Skip and launch**. You can reopen this page under **Spaces → Engine settings → Set up Agent…**. Choose the build and its Python first. Each time you open setup, Spaces checks the Agent environment and shows configured keys, existing MCP servers, installed options and your saved execution and memory settings.
+After choosing a local build, select **Install Agent** or **Skip and launch**. You can reopen this page under **Spaces → Engine settings → Builds & engine → Build settings → Set up Agent…**. Choose the build and its Python first. Each time you open setup, Spaces checks the Agent environment and shows configured keys, existing MCP servers, installed options and your saved execution and memory settings.
 
 ![Agent setup showing a configured OpenAI key and links to all six provider consoles](spaces/images/desktop-agent-setup.png)
 
 - **API keys** accepts Anthropic, OpenAI, Gemini, DashScope, Hugging Face and ComfyUI keys. Local Ollama needs none. Click **Create or manage key** under a field to sign in through your browser, then paste the new key into Spaces. For Hugging Face, choose **Create or manage token**. **Configured** indicates a saved or environment value. Spaces does not display or test the existing secret. Existing keys are kept. New keys are saved as plain text in the installed `agentY/.env`. Keep that file private. The installer leaves secrets in the source checkout in place.
-- **MCP servers** lists the Agent’s presets. Tick a tool to see its credential fields. Existing servers keep their configuration. Running setup recipes is optional and can install software or change application preferences. Complete OAuth and any pending setup in **Settings → Spaces Agent → MCP servers**.
+- **MCP servers** lists the Agent’s presets. Tick a tool to see its credential fields. Existing servers keep their configuration. Running setup recipes is optional and can install software or change application preferences. Complete OAuth and any pending setup in **Engine settings → Agent → MCP servers**.
 - **Options** lets you select local, hybrid or cloud execution, a memory embedder, reverse image search and the Claude Code plugin. The plugin also supplies MCP tools. If you want its extra skills and commands, deselect Claude Code in the client list before installing the plugin.
 
 Select **Start the Agent with this build** to have Spaces start and stop its local Agent on macOS, Windows or Linux. **Install Agent** creates an isolated Python environment and shows progress. Choose **Launch Spaces** when setup is complete. If the preferred Agent port is busy, the Agent uses the next available port for that session and tells the panel where to connect.
@@ -120,7 +120,7 @@ ComfyUI Cloud and extensions can open HTTPS sign-in windows in Spaces Desktop an
 
 ### ComfyUI folders
 
-Open **Spaces → Engine settings** and scroll to **ComfyUI folders**. Use **Browse** or enter the absolute path of an existing folder. **User** stores ComfyUI profiles, settings and workflows. Choose the **parent** of `default`. For example, if your History is in `shared/user_dir/default/imageviewer`, select `shared/user_dir`. Check the History path shown below the field or click **Use parent folder** to correct it. **Input** holds source files. **Output** receives generated files. Leave a field blank to use ComfyUI’s defaults or an existing command-line override. Remove duplicate folder flags from **Extra arguments** before setting a path here.
+Open **Spaces → Engine settings → Builds & engine → Build settings** and scroll to **ComfyUI folders**. Use **Browse** or enter the absolute path of an existing folder. **User** stores ComfyUI profiles, settings and workflows. Choose the **parent** of `default`. For example, if your History is in `shared/user_dir/default/imageviewer`, select `shared/user_dir`. Check the History path shown below the field or click **Use parent folder** to correct it. **Input** holds source files. **Output** receives generated files. Leave a field blank to use ComfyUI’s defaults or an existing command-line override. Remove duplicate folder flags from **Extra arguments** before setting a path here.
 
 Choose **Save and connect**. The folders take effect the next time Spaces starts ComfyUI locally. If the server is already running, finish any active jobs, stop that server and reopen Spaces. Existing files stay where they are. Remote servers use their own folders.
 
@@ -163,7 +163,7 @@ Or double-click **install.bat** in the clone. This installs the complete suite,
 including the local Agent and its machine learning dependencies. If uv is missing,
 setup uses pip to install it in `.spaces-tools` inside the clone. uv can download
 Python 3.12 for the Agent. Keep the console open until setup finishes.
-Restart ComfyUI, reload the browser and open **Settings → Spaces Workspace** or **Settings → Spaces Agent**.
+Restart ComfyUI, reload the browser and open Spaces. Choose **Tools → Engine settings** for Workspace, Agent and Hotkeys.
 
 The batch file looks for ComfyUI’s `.venv`, `venv`, the Windows portable
 `python_embeded` folder, then an active virtual environment or Conda environment.
@@ -197,7 +197,7 @@ packages. For a custom layout, give the script the path to ComfyUI’s Python.
 COMFYUI_PYTHON="/path/to/your/env/bin/python" ./comfyui-spaces/install.sh
 ```
 
-Restart ComfyUI, reload the browser and open **Settings → Spaces Workspace** or **Settings → Spaces Agent**.
+Restart ComfyUI, reload the browser and open Spaces. Choose **Tools → Engine settings** for Workspace, Agent and Hotkeys.
 To update, stop ComfyUI and the Agent. Inside the clone, run
 `git pull --ff-only` followed by `./install.sh`. For a smaller install
 without a local Agent, use the Python commands below.
@@ -215,7 +215,7 @@ to skip a menu. Rerun the launcher to add more tools or keys later.
   This local copy takes precedence over the shared `mcp.json`. Existing servers
   keep their configuration. Review the separate prompt before running setup
   recipes that download software or change application preferences.
-  Finish OAuth and any pending setup in **Settings → Spaces Agent → MCP servers**.
+  Finish OAuth and any pending setup in **Engine settings → Agent → MCP servers**.
 
 For unattended installs, use `python install.py install --agent --non-interactive`
 with ComfyUI’s Python. Piped input, checks and `python install.py update` skip
@@ -267,7 +267,7 @@ It preserves custom host paths, ports and credentials. An existing AGENTY_ROOT
 environment variable takes precedence. Run `python install.py check --agent`
 to check required packages. Start the host with `bash agentY/run_agent.sh`
 or `.\agentY\run_agent.ps1`. Configure models and credentials under
-**Settings → Spaces Agent**.
+**Engine settings → Agent**.
 
 ## Update or recover
 

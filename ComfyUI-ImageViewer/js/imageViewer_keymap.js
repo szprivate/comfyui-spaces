@@ -19,8 +19,8 @@ export const VIEWER_CMD_PREFIX = "ImageViewer.";
 // target element and therefore also works outside the viewer.
 export const VIEWER_TARGET_ID = "comfyui-image-viewer-panel";
 
-const USER_BINDINGS_SETTING  = "Comfy.Keybinding.NewBindings";
-const UNSET_BINDINGS_SETTING = "Comfy.Keybinding.UnsetBindings";
+export const USER_BINDINGS_SETTING  = "Comfy.Keybinding.NewBindings";
+export const UNSET_BINDINGS_SETTING = "Comfy.Keybinding.UnsetBindings";
 
 // Combos ComfyUI core claims for itself (frontend 1.45). Registering a default
 // on a combo that is already bound makes ComfyUI raise a toast, so a colliding
@@ -449,7 +449,7 @@ export function runViewerAction(action, panel) {
 // combo is already taken. `extensionManager` is the workspace store; pinia keeps
 // every store in `_s` and hands each one a `_p` back-reference to the instance.
 // That last hop is internal, hence the guards and the CORE_CLAIMED fallback.
-function _keybindingStore() {
+export function keybindingStore() {
     try {
         const em = app && app.extensionManager;
         if (!em) return null;
@@ -463,7 +463,7 @@ function _keybindingStore() {
 
 /** Default keybindings for `registerExtension({ keybindings })`. */
 export function viewerKeybindings() {
-    const store = _keybindingStore();
+    const store = keybindingStore();
     const isTaken = (key) => {
         if (store) {
             // getKeybinding() only ever calls serialize() on what it is handed.
@@ -527,7 +527,7 @@ let _memo = null;
 // A combo can carry SEVERAL actions — R is the red channel on an image tab and
 // the scale tool on a previz one. resolveViewerAction picks the first whose
 // `enabled` guard passes, so at any moment only one of them can fire.
-function effectiveMap() {
+export function effectiveMap() {
     const userBindings  = _setting(USER_BINDINGS_SETTING)  || [];
     const unsetBindings = _setting(UNSET_BINDINGS_SETTING) || [];
     if (_memo && _memo.user === userBindings && _memo.unset === unsetBindings) return _memo.map;

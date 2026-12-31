@@ -10,7 +10,7 @@ in Spaces Color Transform. If the bundled transform fails, verify the Git LFS do
 
 ## Canvas gestures
 
-Enable gestures under **Settings → Spaces Workspace → Canvas tools**. Search for **Spaces Canvas** in **Settings → Keybinding** to bind commands.
+Enable gestures under **Engine settings → Workspace → Canvas tools**. Search for **Spaces Canvas** in **Engine settings → Hotkeys** to bind commands.
 
 - **Align**. Select nodes in order. Hold the assigned key and drag horizontally for a row or vertically for a column. Use the grid command for several rows.
 - **Cut links**. Hold the assigned key and drag across the wires to disconnect them.
@@ -32,7 +32,7 @@ Use **video_info** for nodes that expect a VideoHelperSuite data connection. Use
 
 The server sends the node a PNG or a looping animated PNG, so Safari and other browsers can preview media without decoding the source format. Previews are silent and show up to 120 frames. Full-resolution output depends on the codecs installed with PyAV and OpenImageIO. VideoHelperSuite is optional and adds its format presets and batch manager.
 
-To change the default loader, open **Settings → Spaces Workspace → Canvas tools**. Choose **Image drop node** and **Video drop node** independently. VHS path loaders reference existing files. Native ComfyUI loaders copy files into the input folder.
+To change the default loader, open **Engine settings → Workspace → Canvas tools**. Choose **Image drop node** and **Video drop node** independently. VHS path loaders reference existing files. Native ComfyUI loaders copy files into the input folder.
 
 ## Try a workflow
 

@@ -67,7 +67,7 @@ Spaces measures the viewer width. Below 1200 px the left sidebar becomes a drawe
 
 **Pin a sidebar** using the pin at the bottom of its icon strip. Its width, active panel and open or closed state follow you across Spaces. For example, pin Files on the left and resize it in Viewer. Switch to Edit and Files stays at that width. Close it in Edit and it stays closed when you return. Each side has its own pin. Pinned panels stay docked on narrow screens. Unpin to let each Space remember its own layout again.
 
-Open **Tools → Workspace options** to choose Compact, Standard or Comfortable controls. You can also change the density in **Settings → Spaces Workspace**. Workspace options let you hide drawing tools, exposure controls, framing controls, media information, thumbnail badges or playback on stills. Sidebar pins and these visibility choices are local to the browser.
+Open **Tools → Workspace options** to choose Compact, Standard or Comfortable controls. You can also change the density in **Engine settings → Workspace**. Workspace options let you hide drawing tools, exposure controls, framing controls, media information, thumbnail badges or playback on stills. Sidebar pins and these visibility choices are local to the browser.
 
 ## File browser
 
@@ -79,7 +79,7 @@ Open **Files** with the folder button on the left.
 - Double-click opens a file. Rows can be dragged onto the picture, the canvas (creates a loader node), a cut or the Agent chat.
 - Numbered images are folded into one sequence.
 
-Accessible folders are ComfyUI's input, output and temp folders plus those added under **Settings ▸ Spaces Workspace ▸ Folders** (see [Reference](reference.md#folders)).
+Accessible folders are ComfyUI's input, output and temp folders plus those added under **Engine settings ▸ Workspace ▸ Folders** (see [Reference](reference.md#folders)).
 
 ## Open, Save as and Export dialogs
 
@@ -89,7 +89,7 @@ Every dialog that opens, saves or exports a file has the same folder browser at 
 - In 3D renders and playblasts, **Save in** offers **Shot context** and **Select folder**. **Shot context** uses the AYON or agentY shot folder, falling back to the viewer’s folder when no shot is set. In export dialogs, opening another folder clears **Shot context**. The viewer remembers your choice for that export type and saves the next version in either location.
 - **Open** and **Add** dialogs that take pictures, films or sound also have **From this computer…**: the system's own file dialog. The files are copied into ComfyUI's input folder (`input/edits`) and used from there.
 
-Folders can only be picked inside ComfyUI's input, output and temp folders and the folders added under **Settings ▸ Spaces Workspace ▸ Folders**.
+Folders can only be picked inside ComfyUI's input, output and temp folders and the folders added under **Engine settings ▸ Workspace ▸ Folders**.
 
 ## Inspector
 
@@ -99,8 +99,8 @@ Shows the widgets of the node selected on the canvas; the padlock pins it to one
 
 ## Settings
 
-Open **Settings ▸ Spaces Workspace**. Search by name or expand a section to change playback, comparison, folders, History, annotation, 3D, docking or canvas gestures. The reset arrow restores a changed value. See [Hotkeys](hotkeys.md) for keybindings.
+Open **Engine settings ▸ Workspace**. Search by name or expand a section to change playback, comparison, folders, History, annotation, 3D, docking or canvas gestures. The reset arrow restores a changed value. See [Hotkeys](hotkeys.md) for keybindings.
 
 Under **Colours**, choose a preset or turn on **Show advanced settings** to edit individual colours. Spaces follows ComfyUI’s active colour scheme by default. Choose **Neutral grey** for an optional grey interface. With **Everywhere** selected, the Agent sidebar, workspace panels, Groups panel, menus and settings share your palette. Moving the Agent into a separate viewer window keeps the same colours. Select **On the Edit page** to limit the palette to that workspace and keep the sidebar’s original colours.
 
-Viewer preferences follow your OS profile through `~/.comfyui_image_viewer/settings.json`. Canvas preferences use ComfyUI’s own settings. Changes to both apply immediately. In **Spaces Agent**, choose **Save Agent settings** before closing the page.
+Viewer preferences follow your OS profile through `~/.comfyui_image_viewer/settings.json`. Canvas preferences use ComfyUI’s own settings. Changes to both apply immediately. In **Engine settings → Agent**, choose **Save Agent settings** before closing the page.

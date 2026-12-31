@@ -38,9 +38,13 @@ A key can therefore mean different things per space: <kbd>R</kbd> is scale on a 
 
 ## Rebinding
 
-Every action is registered as a ComfyUI command:
+Open **Engine settings → Hotkeys** or choose **Tools → Keyboard shortcuts** in the Viewer.
 
-1. Open **Settings ▸ Keybinding** and search for `Spaces` or `Image Viewer`.
-2. Double-click a row and press the new combination.
+![Keyboard editor with shortcut indicators and a searchable command list](../images/engine-hotkeys.png)
 
-Custom bindings work anywhere in ComfyUI while the viewer is open. If another extension already owns a default key, the row shows no binding, but the key still works while the pointer is over the viewer; the browser console lists these keys on startup.
+- Click a key to list its actions. Toggle modifiers to inspect another combination. Blue marks Spaces commands and green marks ComfyUI commands.
+- Use **Clear filter**, then search for an action or choose **Spaces** or **ComfyUI**. Select the command you want to change.
+- Click the modifiers and key on screen, or select **Record** and press the shortcut on your keyboard. **Esc** cancels recording. Choose **Assign** to save.
+- **Unbind** removes one shortcut. **Reset** restores all default shortcuts for the selected command.
+
+A factory shortcut may have several actions in different contexts. If a new combination is already assigned, choose another or unbind the existing shortcut first. Changes use the active ComfyUI profile. The editor lists registered commands and Spaces viewer actions. Tool-specific gestures and keys handled directly by individual tools are outside this list.

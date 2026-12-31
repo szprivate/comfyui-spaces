@@ -31,7 +31,7 @@ Queue a workflow with **Save Image**, **Save Video** or another node that report
 
 To organize new files by shot, use [Set context](nodes.md#other-comfyui-save-nodes) before you queue.
 
-History follows new outputs from the current session. It skips temporary previews and cached results. To turn it off, go to **Settings → Spaces Workspace → Viewing and playback → Show ComfyUI outputs in History**.
+History follows new outputs from the current session. It skips temporary previews and cached results. To turn it off, go to **Engine settings → Workspace → Viewing and playback → Show ComfyUI outputs in History**.
 
 - [Spaces Save](nodes.md#spaces-save) writes to disk on every run. Its results appear once in the node’s chosen History group.
 - Right-click a node ▸ **Send to Image Viewer**. A loader opens its file directly. Running another node’s branch saves the result with Spaces Save.

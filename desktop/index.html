@@ -85,27 +85,60 @@ button:hover{filter:brightness(1.13)}
 #clients label span{margin-left:auto;color:#91c8ff;font-size:12px}
 #clients label:has(:disabled){opacity:.6}
 #clients small{margin-bottom:0}
+/* The attached workspace view starts below this fixed header. */
+body{height:100vh;overflow:hidden}
+header{height:72px;margin:0;padding:0 4.5%;border-bottom:1px solid #343841;background:#191b20}
+header img{width:32px}
+h1{font-size:17px;letter-spacing:-.3px;white-space:nowrap}
+nav{display:flex;align-items:center;margin-left:auto;gap:4px;padding:4px;background:#101216;border-radius:10px}
+nav button{background:transparent;color:#aeb8c7;font:600 13px system-ui;padding:9px 14px}
+nav button:hover{color:white;background:#202733}
+nav [aria-pressed=true]{color:#a7d6ff;background:#263a50}
+#engine,#connect-note{height:calc(100vh - 72px);overflow:auto}
+main{margin:0 auto 32px}
+#connect-note{text-align:center;padding:12vh 18px;color:#bdc7d5}
+#connect-note h2{color:#ebedef}
+details{scroll-margin:12px}
+form>fieldset{min-width:0;background:#191b20}
+form>fieldset>small{display:block;margin-top:5px}
+@media(max-width:735px){header{justify-content:center;padding:0 6px}header img,h1{display:none}nav{margin:0}nav button{padding:9px}}
 </style></head>
-<body><main><header><img src="../docs/logos/spaces-white.svg" alt=""><h1><b>Spaces</b></h1></header>
+<body><header><img src="../docs/logos/spaces-white.svg" alt=""><h1>Engine settings</h1>
+<nav aria-label="Engine settings">
+<button data-page="engine" aria-pressed="true">Builds &amp; engine</button>
+<button data-page="workspace">Workspace</button>
+<button data-page="agent">Agent</button>
+<button data-page="hotkeys">Hotkeys</button>
+</nav></header>
+<section id="connect-note" hidden><h2>Workspace settings</h2>
+<p>Launch a build to edit the active workspace, Agent and hotkeys. If it’s already running, check that the Spaces extension is up to date.</p>
+<button id="go-engine">Choose a build</button></section>
+<div id="engine"><main>
 <section id="chooser" hidden>
 <div class="heading"><h2>Launch ComfyUI</h2><button id="rescan">Rescan</button><button id="folder">Scan folder…</button></div>
 <button class="primary" id="new-build">Install new build…</button><div style="height:14px"></div><div id="builds"></div></section>
 <div id="state" role="status">Starting Spaces…</div>
-<details><summary>Engine settings</summary><form>
+<details><summary>Build settings</summary><form>
 <fieldset><legend>ComfyUI installation</legend>
 <label>Saved installations<select id="installations"></select></label>
 <label>Installation name<input name="installation" required maxlength="80"></label>
 <small>Use a new name to save a separate installation.</small></fieldset>
+<fieldset><legend>Server and startup</legend>
 <label>ComfyUI server address<input name="address" type="url" required></label>
 <label><input name="autoStart" type="checkbox"> Start ComfyUI locally if offline</label>
 <label><input name="reuse" type="checkbox"> Connect to an existing server</label>
 <label><input name="stopOnExit" type="checkbox"> Stop ComfyUI on exit if Spaces launched it</label>
+</fieldset>
+<fieldset><legend>Agent installation and MCP clients</legend>
 <label><input name="setupAgent" type="checkbox"> Set up the standalone Agent environment</label>
 <label><input name="agent" type="checkbox"> Start local Agent</label>
 <button type="button" id="agent-config">Set up Agent…</button>
 <button type="button" id="connect-clients">Connect MCP clients…</button>
+</fieldset>
+<fieldset><legend>Local runtime</legend>
 <div class="folder"><label>ComfyUI folder<input name="root" placeholder="Folder containing main.py"></label><button type="button" aria-label="Browse for ComfyUI folder">Browse…</button></div>
 <label>ComfyUI Python executable<input name="python" placeholder="Detect environment or portable Python"></label>
+</fieldset>
 <fieldset><legend>ComfyUI folders</legend>
 <small>Used when Spaces starts ComfyUI locally. Leave blank for the ComfyUI defaults.</small>
 <div class="folder"><label>User folder<input name="userDir" placeholder="Settings and workflows"></label><button type="button" aria-label="Browse for user folder">Browse…</button></div>
@@ -115,7 +148,7 @@ button:hover{filter:brightness(1.13)}
 </fieldset>
 <label>Extra arguments as JSON<input name="args" placeholder='["--lowvram"]'></label>
 <footer><button type="submit">Save and connect</button><button type="button">Open engine log</button></footer>
-</form></details></main>
+</form></details></main></div>
 <dialog id="setup" aria-labelledby="setup-title">
 <h2>Spaces &nbsp; / &nbsp; Desktop setup</h2>
 <h3 id="setup-title">Install a new ComfyUI build</h3>
@@ -141,7 +174,7 @@ button:hover{filter:brightness(1.13)}
 <section id="provider-list"><div id="providers" class="grid"></div>
 <small>Ollama needs no key. New keys are stored in plain text in the local Agent .env file.</small></section>
 <section id="tool-list" hidden>
-<small>Add tools here. Manage existing servers and complete OAuth in Settings → Spaces Agent.</small>
+<small>Add tools here. Manage existing servers and complete OAuth in Engine settings → Agent.</small>
 <div id="tools"></div><label id="recipe-label" hidden><input type="checkbox" id="recipes"> Run setup recipes for selected tools. These can download software, change preferences and test connections.</label></section>
 <section id="feature-list" hidden>
 <div class="grid"><label>Execution<select id="mode"><option value="">Keep default</option><option value="local">Local</option><option value="hybrid">Hybrid</option><option value="cloud">Cloud</option></select></label>

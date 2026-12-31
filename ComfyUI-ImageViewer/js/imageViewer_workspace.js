@@ -3,6 +3,7 @@ import { app } from "../../scripts/app.js";
 // The workspace owns presentation. The dock tree still owns panel placement,
 // and the commands below use the same handlers as menus and key bindings.
 import { VIEWER_ACTIONS, runViewerAction, viewerActionKeyLabel } from "./imageViewer_keymap.js";
+import { openPreferences } from "./spacesSettings.js";
 import { PREF, pref, setPref } from "./imageViewer_settings.js";
 import { notice } from "./imageViewer_exportUI.js";
 
@@ -148,6 +149,8 @@ export const WorkspaceMixin = {
             { label: "Search commands…", run: () => this.openCommands() },
             { label: "Queue prompt", run: () => this.container.querySelector("#refresh").click() },
             { label: "Panel layout…", run: () => this.selectMenuOpen(this.layoutSel, a) },
+            { label: "Engine settings…", run: () => openPreferences() },
+            { label: "Keyboard shortcuts…", run: () => openPreferences("hotkeys") },
             { label: "Workspace options…", run: () => popup(this, a, this.workspaceOptions()) },
             { label: "Display controls", sub: this.workspaceView(a) },
             "-", { label: "Clear viewer temp files", run: () => this.container.querySelector("#clear-cache-btn").click() },
@@ -156,10 +159,11 @@ export const WorkspaceMixin = {
 
     workspaceOptions() {
         return [
+            { label: "Engine settings…", run: () => openPreferences() },
             { label: "ComfyUI settings…", run: () => {
                 if (app.extensionManager?.command?.execute) return app.extensionManager.command.execute("Comfy.ShowSettingsDialog");
                 if (app.ui?.settings?.show) return app.ui.settings.show();
-                notice("info","Settings","Open ComfyUI settings and select Spaces Workspace.");
+                notice("info","Settings","ComfyUI settings are unavailable.");
             }},
             { head: "Interface density" },
             ...["compact", "standard", "comfortable"].map(d => ({

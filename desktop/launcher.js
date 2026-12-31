@@ -450,3 +450,16 @@ window.launcher.options().then(({parent,devices,node,first,application,wizard,cl
         showPage('application','Install Spaces','Run from checkout','Install Spaces');
     } else if (first) openSetup();
 });
+
+function settingsPage(name) {
+    if (setup.open) return;
+    for (const button of document.querySelectorAll('nav [data-page]'))
+        button.setAttribute('aria-pressed',String(button.dataset.page === name));
+    byId('engine').hidden = name !== 'engine';
+    byId('connect-note').hidden = name === 'engine';
+    window.launcher.select(name);
+}
+for (const button of document.querySelectorAll('nav [data-page]'))
+    button.onclick = () => settingsPage(button.dataset.page);
+byId('go-engine').onclick = () => settingsPage('engine');
+window.launcher.onPage(settingsPage);

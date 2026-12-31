@@ -1,17 +1,4 @@
-// imageViewer_settingsPage.js    Settings → ComfyUI Image Viewer, as one page
-//
-// ComfyUI's settings dialog lays every setting out as a label and a control in a
-// long flat list, one heading per section, with the explanation behind an (i).
-// The viewer had some forty of those. This draws them as ONE page instead, the way
-// agentY's settings look (Sebastian 2026-11-15): foldable sections with an edge
-// colour per subject, the explanation written under each row, and the rarely
-// touched rows behind "Show advanced settings".
-//
-// Nothing about storage changes: every row is still the ComfyUI setting it was
-// (same id, same default, same onChange, kept per OS user by imageViewer_settings.js);
-// those are registered as hidden and this page reads and writes them through
-// ComfyUI's settings store. The page is the `type` function of one more setting,
-// which ComfyUI calls to draw it. Pure of ComfyUI apart from the `store` handed in.
+// Workspace preferences use ComfyUI’s hidden settings and existing change handlers.
 
 /** The page, top to bottom. `ids` are PREF names (resolved by the caller);
  *  `adv` rows show only with "Show advanced settings"; `sub` is a folded group
@@ -348,11 +335,6 @@ export function renderSettingsPage({ defs, idOf, themeIds, store, custom = {}, d
         }
         empty.classList.toggle("ivs-hidden", any);
     }
-    // Opened from a search in ComfyUI's dialog: start narrowed to what was searched for.
-    try {
-        const q = doc.querySelector(".settings-container input[type=text], .p-dialog input[placeholder*='Search'], [role=dialog] input[placeholder*='Search']");
-        if (q && q.value.trim()) find.value = q.value.trim();
-    } catch (e) { /* no dialog around it */ }
     apply();
 
     // Values change from outside too (the viewer's own controls, a preset, ComfyUI's

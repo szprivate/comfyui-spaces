@@ -15,7 +15,7 @@
 
 ## Connect an OpenAI-compatible endpoint
 
-1. Open **Settings → Spaces Agent → Authentication → + Add API key → Other service…**.
+1. Open **Engine settings → Agent → Authentication → + Add API key → Other service…**.
 2. Enter the service name, API key and base URL, such as `http://localhost:1234/v1` for a local server listening there. Use the base URL your provider specifies.
 3. Enable **OpenAI-compatible LLM provider**. Select **can read images** only if the model supports it. Save the settings.
 4. Under **Application settings → Models**, select the provider and model for the roles you want it to handle. Choose **Save Agent settings** and restart the Agent.

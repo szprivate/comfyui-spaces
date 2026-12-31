@@ -1,4 +1,4 @@
-"""Settings -> ComfyUI Image Viewer drawn as one page (js/imageViewer_settingsPage.js).
+"""Engine settings with live Workspace and Agent pages (js/imageViewer_settingsPage.js).
 
 Run: python -m unittest tests.test_settings_page_browser   (Playwright with Edge or Chrome and node; skipped without)
 """
@@ -20,17 +20,12 @@ OPEN = """async (adv) => {
     localStorage.removeItem('imageviewer.settings.open');
     const S = await import('/extensions/viewer/imageViewer_settings.js');
     const list = S.viewerSettings();
-    document.querySelector('.__ivs')?.remove();
-    const box = document.createElement('div');
-    box.className = '__ivs';
-    box.style.cssText = 'position:fixed;inset:0;overflow:auto;z-index:99999;background:#15171c;padding:12px';
-    const entry = list.find(d => d.id === S.PREF.page);
-    box.innerHTML = '<div style="display:flex"><div class="host-label"></div><div style="max-width:50%"><div class="host-control"></div></div></div>';
-    box.querySelector('.host-label').textContent = entry.name;
-    box.querySelector('.host-control').append(entry.type());
-    window.__openAgent = () => box.querySelector('.host-control').replaceChildren(
-        list.find(d => d.id === 'Spaces.Agent.Page').type());
-    document.body.append(box);
+    const {mountPreferences} = await import('/extensions/viewer/spacesSettings.js');
+    const show = mountPreferences(document, true);
+    show('workspace');
+    document.querySelector('main').className = '__ivs';
+    window.__openAgent = () => show('agent');
+    window.__show = show;
     return { shown: list.filter((d) => d.type !== 'hidden').map((d) => d.id),
              hidden: list.filter((d) => d.type === 'hidden').map((d) => d.id) };
 }"""
@@ -95,11 +90,15 @@ class SettingsPageBrowserTests(_Base):
         pg = self.page()
         self.assertEqual(pg.evaluate("window.__ext.actionBarButtons[0].label"), "Spaces")
         reg = pg.evaluate(OPEN, True)
-        self.assertFalse(pg.locator(".__ivs .host-label").is_visible())
-        self.assertGreater(pg.locator(".__ivs .spaces-settings").bounding_box()["width"],
-                           pg.locator(".__ivs").bounding_box()["width"] * .9)
+        self.assertEqual(pg.locator(".host-label").count(), 0)
+        self.assertTrue(pg.locator(".__ivs .spaces-settings").evaluate("el => el.scrollWidth <= el.clientWidth"))
+        pg.get_by_role("button", name="Canvas tools", exact=True).first.click()
+        self.assertTrue(pg.locator("[data-id='sztoolset.CanvasTools.cut']").is_visible())
+        self.assertFalse(pg.locator("[data-section=view]").is_visible())
+        pg.get_by_role("button", name="All settings").click()
+        pg.locator("[data-section=gestures] .ivs-head").click()
         self.assertEqual(pg.evaluate(ROWS), [])
-        self.assertEqual(reg["shown"], ["ImageViewer.Settings.Page", "Spaces.Agent.Page"])
+        self.assertEqual(reg["shown"], [])
         self.assertIn("ImageViewer.Playback.FPS", reg["hidden"])
         # With advanced on and every section open, every setting that was shown before is on the page.
         pg.evaluate("() => document.querySelectorAll('.__ivs .ivs-group.ivs-closed > .ivs-head').forEach((h) => h.click())")
@@ -122,6 +121,7 @@ class SettingsPageBrowserTests(_Base):
     def test_advanced_rows_hide_and_the_find_field_narrows_the_page(self):
         pg = self.page()
         pg.evaluate(OPEN, False)
+        pg.get_by_role("button", name="All settings").click()
         pg.evaluate("() => document.querySelectorAll('.__ivs .ivs-group.ivs-closed > .ivs-head').forEach((h) => h.click())")
         rows = pg.evaluate(ROWS)
         self.assertNotIn("ImageViewer.Dock.Width", rows)
@@ -140,6 +140,76 @@ class SettingsPageBrowserTests(_Base):
         pg.fill(".__ivs .ivs-find", "nothing like this at all")
         self.assertEqual(pg.evaluate(ROWS), [])
         self.assertTrue(pg.is_visible(".__ivs .ivs-empty"))
+        self.assertEqual(self.errors, [])
+
+
+    def test_hotkeys_shared_defaults_record_conflict_reset_and_rollback(self):
+        pg = self.page()
+        pg.set_default_timeout(5000)
+        pg.evaluate(OPEN, False)
+        pg.evaluate("""async () => {
+            const {app} = await import('/scripts/app.js');
+            const keys = await import('/extensions/viewer/imageViewer_keymap.js');
+            window.resolve = key => keys.resolveViewerAction({key}, {})?.id;
+            class Binding {
+                constructor(data) {Object.assign(this, data)}
+                equals(b) {return this.commandId === b.commandId && keys.comboKey(this.combo) === keys.comboKey(b.combo)}
+            }
+            const defaults = [
+                new Binding({commandId:'Comfy.QueuePrompt',combo:{key:'Enter',ctrl:true}}),
+                new Binding({commandId:'ImageViewer.FitView',combo:{key:'f'},targetElementId:keys.VIEWER_TARGET_ID})
+            ];
+            app.extensionManager.command = {commands:[{id:'Comfy.QueuePrompt',label:'Queue prompt'}]};
+            app.extensionManager.keybinding = window.bindings = {
+                getKeybinding(){},keybindings:defaults,
+                applySavedChoices({newBindings,unsetBindings}) {
+                    this.keybindings = defaults.filter(b=>!unsetBindings.some(u=>u.equals(b))).concat(newBindings);
+                    return {ok:true};
+                }
+            };
+            app.extensionManager.setting.setMany = async x => {
+                if (window.fail) throw Error('Settings server offline');
+                Object.assign(__vals, x);
+            };
+            window.__show('hotkeys');
+        }""")
+        pg.click('[data-code="KeyR"]')
+        self.assertGreaterEqual(pg.locator(".hk-actions button").count(), 2)
+        pg.get_by_role("button", name="Clear filter").click()
+        pg.fill(".hk input", "fit image")
+        pg.click('[data-id="ImageViewer.FitView"]')
+        pg.click('[data-code="ctrl"]')
+        pg.click('[data-code="Enter"]')
+        self.assertTrue(pg.is_disabled(".hk-save"))
+        self.assertIn("Queue prompt", pg.inner_text(".hk-notice"))
+        pg.get_by_role("button", name="Record", exact=True).click()
+        pg.keyboard.press("F8")
+        pg.click(".hk-save")
+        pg.wait_for_selector(".hk-notice:text('Saved')")
+        self.assertEqual(pg.evaluate("resolve('F8')"), "ImageViewer.FitView")
+        self.assertIsNone(pg.evaluate("resolve('f')"))
+        pg.fill(".hk input", "queue prompt")
+        pg.click('[data-id="Comfy.QueuePrompt"]')
+        pg.click('[data-code="F9"]')
+        pg.click(".hk-save")
+        self.assertTrue(pg.evaluate("bindings.keybindings.some(b=>b.combo.key==='F9' && b.combo.ctrl)"))
+        pg.click('[data-id="Comfy.QueuePrompt"]')
+        pg.get_by_role("button", name="Unbind", exact=True).click()
+        self.assertFalse(pg.evaluate("bindings.keybindings.some(b=>b.commandId==='Comfy.QueuePrompt')"))
+        pg.click('[data-id="Comfy.QueuePrompt"]')
+        pg.get_by_role("button", name="Reset", exact=True).click()
+        self.assertTrue(pg.evaluate("bindings.keybindings.some(b=>b.combo.key==='Enter')"))
+        pg.fill(".hk input", "fit image")
+        pg.click('[data-id="ImageViewer.FitView"]')
+        pg.evaluate("window.fail=true")
+        pg.get_by_role("button", name="Reset", exact=True).click()
+        pg.wait_for_selector(".hk-error")
+        self.assertEqual(pg.evaluate("resolve('F8')"), "ImageViewer.FitView")
+        self.assertTrue(pg.evaluate("bindings.keybindings.some(b=>b.combo.key==='F8')"))
+        pg.evaluate("window.fail=false")
+        pg.get_by_role("button", name="Reset", exact=True).click()
+        self.assertEqual(pg.evaluate("resolve('f')"), "ImageViewer.FitView")
+        self.assertIsNone(pg.evaluate("resolve('F8')"))
         self.assertEqual(self.errors, [])
 
 
