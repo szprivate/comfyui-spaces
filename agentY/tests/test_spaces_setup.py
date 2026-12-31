@@ -85,3 +85,44 @@ class SetupTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 setup.configure_desktop(self.root, {"keys":keys,"tools":[],"mode":"","embedder":"","features":[]})
         self.assertFalse(self.env.exists())
+
+    def test_inventory_reflects_local_install_without_exposing_credentials(self):
+        self.local.parent.mkdir()
+        self.env.write_text("OPENAI_API_KEY=private-key\nHF_TOKEN=\nGOOGLE_API_KEY=private-gemini\n")
+        self.local.write_text(json.dumps({"servers": {
+            "blender": {"enabled": False}, "elevenlabs": {"url":"secret-url"},
+            "my-tool": {"env":{"TEST":"private-config"}}
+        }}))
+        (self.local.parent / "settings.local.json").write_text(json.dumps({
+            "execution":{"mode":"hybrid"}, "memory":{"embedder":{"preset":"ollama"}}
+        }))
+        with patch("sys.prefix", str(self.root / ".venv")), \
+                patch("scripts.optional_deps.installed", return_value=True), \
+                patch.object(setup, "_plugin_installed", return_value=False):
+            info = setup.desktop_catalog(self.root)
+        self.assertEqual(info["installed"], ["reverse_image_search"])
+        self.assertEqual(info["savedKeys"], ["GEMINI_API_KEY","OPENAI_API_KEY"])
+        self.assertEqual((info["mode"],info["embedder"]),("hybrid","ollama"))
+        states = {tool["id"]:tool["state"] for tool in info["tools"]}
+        self.assertEqual(states["elevenlabs"], "Configured")
+        self.assertEqual(states["blender"], "Disabled")
+        self.assertEqual(info["otherServers"], ["my-tool"])
+        for secret in ("private-key","private-gemini","secret-url","private-config"):
+            self.assertNotIn(secret, json.dumps(info))
+        self.env.unlink()
+        self.assertEqual(setup.desktop_catalog(self.root)["savedKeys"], [])
+
+    def test_existing_server_can_receive_missing_key_without_reinstalling(self):
+        self.local.parent.mkdir()
+        original = {"servers":{"elevenlabs":{"command":"custom"},
+                               "blender":{"bundle":{"dir":"absent"}}}}
+        self.local.write_text(json.dumps(original))
+        info = setup.desktop_catalog(self.root)
+        self.assertEqual(next(p for p in info["tools"] if p["id"] == "blender")["state"], "Missing bundle")
+        data = {"keys":{"ELEVENLABS_API_KEY":"synthetic"}, "tools":[], "mode":"",
+                "embedder":"", "features":[], "recipes":True}
+        with patch("subprocess.run") as run:
+            setup.configure_desktop(self.root, data)
+            run.assert_not_called()
+        self.assertEqual(json.loads(self.local.read_text()), original)
+        self.assertIn("ELEVENLABS_API_KEY", setup.desktop_catalog(self.root)["savedKeys"])

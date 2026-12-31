@@ -89,16 +89,76 @@ def configure(root):
     print("Finish setup or OAuth in Settings > Spaces > Agent > MCP servers.")
 
 
+def _key_names(root):
+    """Report names only, including before the Agent's dotenv dependency is available."""
+    path = root / ".env"
+    try:
+        from dotenv import dotenv_values
+    except ImportError:
+        saved = {}
+        if path.is_file():
+            for line in path.read_text(encoding="utf-8-sig").splitlines():
+                key, _, value = line.strip().removeprefix("export ").partition("=")
+                saved[key.strip()] = value.strip().strip("'\"")
+    else:
+        saved = dotenv_values(path, interpolate=False)
+    names = {k for source in (saved, os.environ) for k, v in source.items() if v}
+    if "GOOGLE_API_KEY" in names:
+        names.add("GEMINI_API_KEY")
+    return names
+
+
+def _plugin_installed():
+    base = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    try:
+        data = json.loads((base / "plugins/installed_plugins.json").read_text(encoding="utf-8-sig"))
+        return any(k.lower().startswith("agenty@") and bool(v) for k, v in data["plugins"].items())
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return False
+
+
 def desktop_catalog(root):
-    """Public labels only. The build Python may not have dotenv installed yet."""
-    from scripts.optional_deps import OPTIONAL
+    """Refresh install state without returning keys, server options or environment values."""
+    from scripts import optional_deps
+
+    def read(path):
+        data = json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
+        if not isinstance(data, dict):
+            raise ValueError("Invalid Agent settings")
+        return data
+
+    names = _key_names(root)
+    prefs = read(root / "config/settings.local.json")
+    mode = prefs.get("execution", {}).get("mode", "local")
+    embedder = prefs.get("memory", {}).get("embedder", {}).get("preset", "")
+    servers = read(presets.active_config(root)).get("servers", {})
     catalog = []
+    allowed = set(KEYS.values())
     for p in presets.load_catalog():
+        server = servers.get(p["id"])
+        state = ""
+        if isinstance(server, dict):
+            if not server.get("enabled", True):
+                state = "Disabled"
+            elif presets.needs_bundle(server, root):
+                state = "Missing bundle"
+            else:
+                state = "Configured"
+        allowed.update(f["key"] for f in p["env_keys"])
         catalog.append({"id": p["id"], "name": p["name"], "description": p["description"],
                         "fields": [{"key": f["key"], "label": f.get("label") or f["key"]}
-                                   for f in p["env_keys"]], "recipe": bool(p["setup"])})
-    return {"providers": KEYS, "tools": catalog,
-            "features": {key: value["label"] for key, value in OPTIONAL.items()}}
+                                   for f in p["env_keys"]], "recipe": bool(p["setup"]), "state": state})
+    known = {p["id"] for p in catalog}
+    agent_env = Path(sys.prefix).resolve() == (root / ".venv").resolve()
+    installed = [key for key in optional_deps.OPTIONAL
+                 if (_plugin_installed() if key == "claude_code_plugin"
+                     else agent_env and optional_deps.installed(key))]
+    return {"providers": KEYS, "tools": catalog, "savedKeys": sorted(names & allowed),
+            "otherServers": [name for name in servers if name not in known],
+            "mode": mode if mode in ("local", "cloud", "hybrid") else "",
+            "embedder": embedder if embedder in ("local", "ollama", "openai", "gemini", "dashscope") else "",
+            "installed": installed,
+            "features": {key: value["label"] for key, value in optional_deps.OPTIONAL.items()}}
 
 
 def configure_desktop(root, data):
@@ -116,9 +176,6 @@ def configure_desktop(root, data):
             embedder not in ("", "local", "ollama", "openai", "gemini", "dashscope") or
             any(name not in optional_deps.OPTIONAL for name in features)):
         raise ValueError("Invalid Agent options")
-    for key, value in data["keys"].items():
-        if key not in allowed or not isinstance(value, str) or any(c in value for c in "\r\n\0"):
-            raise ValueError("Invalid key field")
 
     def read(path, default):
         obj = json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else default
@@ -131,6 +188,14 @@ def configure_desktop(root, data):
     config = read(presets.active_config(root), {"servers": {}})
     if not isinstance(config.get("servers"), dict):
         raise ValueError("Invalid server configuration")
+    # A configured tool may still need a credential. Accept its key without
+    # selecting it for installation again or running its setup recipe.
+    for name in config["servers"]:
+        if name in catalog:
+            allowed.update(f["key"] for f in catalog[name]["env_keys"])
+    for key, value in data["keys"].items():
+        if key not in allowed or not isinstance(value, str) or any(c in value for c in "\r\n\0"):
+            raise ValueError("Invalid key field")
     merged, status = presets.merge(config, selected, root=root)
     prefs = read(settings, {})
     if mode:

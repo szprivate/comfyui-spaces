@@ -446,9 +446,12 @@ export const DockMixin = {
     },
 
     _defaultDockLayout() {
-        // Matches what the viewer opened with before docking existed: the
-        // parameters panel showing on the right, the others put away.
-        const L = DT.fromRails(DEFAULT_RAILS());
+        const rails = DEFAULT_RAILS();
+        if (this.comfyGraphPanel && this.dockSpace() === "viewer") {
+            rails.bottom.height = 310;
+            rails.bottom.panels.unshift({ id: "comfyGraph", size: 1 });
+        }
+        const L = DT.fromRails(rails);
         L.root = DT.tidy(L.root, this._dockKnown);
         // Matchmove attaches its Plate to the view when it opens. Leaving an
         // invisible tab on the picture here would block main-view swaps.
@@ -1979,7 +1982,17 @@ export const DockMixin = {
         const previous = this.dockLayout.root;
         this._dockSpace = to;
         const saved = this._dockSpaceMap()[to];
-        if (!saved || !DT.isSplit(saved)) return false;
+        if (!saved || !DT.isSplit(saved)) {
+            // New spaces inherit the layout, but only Viewer starts with the graph open.
+            if (this.comfyGraphPanel && !this.panelWindows?.has("comfyGraph")) {
+                const graph = DT.locate(previous, "comfyGraph")?.node;
+                if (graph && graph.hidden !== (to !== "viewer")) {
+                    graph.hidden = to !== "viewer";
+                    this.applyDockLayout();
+                }
+            }
+            return false;
+        }
         this.dockLayout = { v: DT.LAYOUT_VERSION, root: DT.tidy(DT.cleanCopy(saved), this._dockKnown) };
         DT.copyPinnedSidebars(previous, this.dockLayout.root, this._workspacePrefs);
         this.applyDockLayout();
@@ -2011,6 +2024,7 @@ export const DockMixin = {
 
     /** Explicit Viewer preset. Loading a saved layout takes its tree as-is. */
     dockViewerPreset() {
+        if (this.comfyGraphPanel) this.setPanelDocked("comfyGraph", true);
         if (this.isViewBehind()) this.dockViewFront();
         if (!this._workspacePrefs?.left) {
             if (this._dockSideOf("history") !== "left") this.dockPanelTo("history", "left");

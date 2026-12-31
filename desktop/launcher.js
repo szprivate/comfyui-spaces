@@ -83,7 +83,16 @@ function card(profile) {
         edit.title = 'Edit ' + name;
         edit.setAttribute('aria-label',edit.title);
         edit.onclick = () => editBuild(name);
-        div.append(edit);
+        const remove = document.createElement('button');
+        remove.className = 'remove';
+        remove.textContent = 'Remove…';
+        remove.setAttribute('aria-label','Remove '+name);
+        remove.onclick = async () => {
+            remove.disabled = true;
+            try { await window.launcher.removeBuild(name); }
+            finally { remove.disabled = false; }
+        };
+        div.append(edit,remove);
     }
     builds.append(div);
 }
@@ -198,15 +207,42 @@ window.launcher.progress(({number,label}) => {
     message.textContent = (steps.max === 7 ? number+' of 7 · ' : '') + label + '…';
 });
 
-function field(parent,key,label) {
+function badge(row,text) {
+    const tag = document.createElement('span');
+    tag.className = 'setup-status';
+    tag.dataset.state = text;
+    tag.textContent = text;
+    row.append(tag);
+}
+function field(parent,key,label,saved,provider=false) {
+    const cell = document.createElement('div');
     const row = document.createElement('label');
     row.textContent = label;
     const input = document.createElement('input');
     input.type = 'password';
     input.autocomplete = 'new-password';
     input.dataset.key = key;
+    if (saved) {
+        badge(row,'Configured');
+        input.disabled = true;
+        input.placeholder = 'Existing value kept';
+    }
     row.append(input);
-    parent.append(row);
+    cell.append(row);
+    if (provider) {
+        const link = document.createElement('button');
+        const action = key === 'HF_TOKEN' ? 'Create or manage token' : 'Create or manage key';
+        link.type = 'button';
+        link.className = 'provider-link';
+        link.textContent = action+' →';
+        link.setAttribute('aria-label',action+' for '+label+' in your browser');
+        link.onclick = async () => {
+            try { await window.launcher.openKeyPage(key); }
+            catch { message.textContent = 'Could not open '+label+' in your browser.'; }
+        };
+        cell.append(link);
+    }
+    parent.append(cell);
 }
 function option(parent,id,name) {
     const row = document.createElement('label');
@@ -229,38 +265,76 @@ for (const tab of document.querySelectorAll('#tabs button')) {
 function showTools(catalog) {
     document.querySelector('#tabs button').click();
     for (const id of ['providers','tools','features']) byId(id).replaceChildren();
-    byId('mode').value = byId('embedder').value = '';
-    byId('recipes').checked = false;
-    byId('agent-start').checked = true;
-    byId('recipe-label').hidden = true;
-    for (const [label,key] of Object.entries(catalog.providers)) field(byId('providers'),key,label);
-    for (const [id,label] of Object.entries(catalog.features)) {
-        option(byId('features'),id,id === 'claude_code_plugin' ?
-            'Claude Code plugin with skills and its own MCP server (skip if already connected)' : label);
+    for (const id of ['mode','embedder']) {
+        const select = byId(id);
+        select.value = select.dataset.initial = catalog[id];
     }
-    for (const tool of catalog.tools) {
+    const configured = catalog.tools.filter(tool=>tool.state).length + catalog.otherServers.length;
+    const keys = Object.values(catalog.providers).filter(key=>catalog.savedKeys.includes(key)).length;
+    const summary = byId('agent-summary');
+    summary.replaceChildren();
+    for (const text of ['Agent · '+catalog.agent, keys+' of '+Object.keys(catalog.providers).length+' keys configured',
+        configured+' MCP servers listed']) {
+        const part = document.createElement('span');
+        part.textContent = text;
+        summary.append(part);
+    }
+    byId('install').textContent = ({'Installed':'Update Agent','Needs repair':'Repair Agent'})[catalog.agent] || 'Install Agent';
+    byId('recipes').checked = false;
+    byId('agent-start').checked = catalog.agent === 'Not installed' && !agentProfile.setupAgent ? true : agentProfile.agent;
+    byId('recipe-label').hidden = true;
+    for (const [label,key] of Object.entries(catalog.providers))
+        field(byId('providers'),key,label,catalog.savedKeys.includes(key),true);
+    for (const [id,label] of Object.entries(catalog.features)) {
+        const box = option(byId('features'),id,id === 'claude_code_plugin' ?
+            'Claude Code plugin with skills and its own MCP server (skip if already connected)' : label);
+        if (catalog.installed.includes(id)) {
+            box.checked = box.disabled = true;
+            badge(box.parentElement,'Installed');
+        }
+    }
+    if (catalog.otherServers.length) {
+        const extra = document.createElement('small');
+        extra.textContent = 'Custom servers · '+catalog.otherServers.join(', ');
+        byId('tools').append(extra);
+    }
+    for (const tool of catalog.tools.sort((a,b)=>Number(!!b.state)-Number(!!a.state))) {
         const box = option(byId('tools'),tool.id,tool.name);
+        if (tool.state) {
+            box.disabled = tool.state !== 'Missing bundle';
+            box.checked = tool.state === 'Configured';
+            badge(box.parentElement,tool.state);
+        }
         const info = document.createElement('small');
         info.textContent = tool.description;
         const inputs = document.createElement('div');
         inputs.className = 'grid';
-        inputs.hidden = true;
-        for (const f of tool.fields) field(inputs,f.key,f.label);
+        inputs.hidden = !box.checked;
+        for (const f of tool.fields) field(inputs,f.key,f.label,catalog.savedKeys.includes(f.key));
         byId('tools').append(info,inputs);
+        const updateRecipes = () => {
+            byId('recipe-label').hidden = !catalog.tools.some(t=>t.recipe && checked('tools').includes(t.id));
+        };
+        if (tool.state === 'Configured' && tool.recipe) {
+            const retry = option(byId('tools'),tool.id,'Include in setup recipes');
+            retry.parentElement.className = 'retry-recipe';
+            retry.onchange = updateRecipes;
+        }
         box.onchange = () => {
             inputs.hidden = !box.checked;
-            byId('recipe-label').hidden = !catalog.tools.some(t=>t.recipe && checked('tools').includes(t.id));
+            updateRecipes();
         };
     }
 }
-const checked = id => Array.from(byId(id).querySelectorAll('input:checked'),el=>el.value);
+const checked = id => Array.from(byId(id).querySelectorAll('input:checked:not(:disabled)'),el=>el.value);
 function agentChoices() {
     const keys = {};
-    for (const el of byId('agent-fields').querySelectorAll('[data-key]')) {
-        if (el.value.trim() && !el.parentElement.parentElement.hidden) keys[el.dataset.key] = el.value.trim();
+    for (const el of byId('agent-fields').querySelectorAll('[data-key]:enabled')) {
+        if (el.value.trim() && !el.closest('.grid').hidden) keys[el.dataset.key] = el.value.trim();
     }
-    return {keys,tools:checked('tools'),features:checked('features'),mode:byId('mode').value,
-        embedder:byId('embedder').value,recipes:!byId('recipe-label').hidden && byId('recipes').checked};
+    const change = id => byId(id).value === byId(id).dataset.initial ? '' : byId(id).value;
+    return {keys,tools:checked('tools'),features:checked('features'),mode:change('mode'),
+        embedder:change('embedder'),recipes:!byId('recipe-label').hidden && byId('recipes').checked};
 }
 setup.addEventListener('close', () => {
     if (!setup.open) for (const el of setup.querySelectorAll('[data-key]')) el.value = '';
@@ -269,17 +343,20 @@ async function openAgent(profile) {
     offerAgent = false;
     agentProfile = profile;
     showPage('agent-options','Set up the Spaces Agent','Skip and launch','Install Agent');
+    byId('agent-summary').textContent = 'Checking the Agent installation…';
     byId('tabs').hidden = byId('agent-fields').hidden = true;
     byId('install').disabled = true;
     message.textContent = 'Loading available tools…';
     try {
         const catalog = await window.launcher.catalog(profile);
-        if (!setup.open || page !== 'agent-options') return;
+        if (!setup.open || page !== 'agent-options' || profile !== agentProfile) return;
         showTools(catalog);
         byId('tabs').hidden = byId('agent-fields').hidden = false;
         byId('install').disabled = false;
         message.textContent = '';
     } catch (e) {
+        if (!setup.open || page !== 'agent-options' || profile !== agentProfile) return;
+        byId('agent-summary').textContent = 'Installation status unavailable';
         message.className = 'error';
         message.textContent = e.message;
     }

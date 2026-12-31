@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {Engine, config, folders, folderArguments, command} = require('./engine.cjs');
 
+const {removeBuild} = require('./remove-build.cjs');
 const {installLogWindow} = require('./log.cjs');
 const {discover,register,isExtension,checkout,interpreter} = require('./builds.cjs');
 const {installBuild,targets} = require('./installer.cjs');
@@ -19,6 +20,7 @@ const title = 'Spaces';
 app.setName(title);
 process.title = title;
 const installations = new Map();
+const dismissed = new Set();
 // Keep existing browser sessions, settings and build profiles after the rename.
 // Use the package ID on fresh installs to avoid other apps named Spaces.
 if (!app.commandLine.hasSwitch('user-data-dir')) {
@@ -43,17 +45,19 @@ if (!app.requestSingleInstanceLock()) {
     app.quit();
 }
 app.on('second-instance', () => (launcher || workspace)?.focus());
-function save() {
+function save(remember = true) {
     const {local, port, ...active} = settings;
-    installations.set(active.installation,active);
-    fs.writeFileSync(file, JSON.stringify({...active,installations:[...installations.values()],bounds}, null, 2), {mode:0o600});
+    if (remember) installations.set(active.installation,active);
+    const selected = installations.size ? active : {};
+    fs.writeFileSync(file, JSON.stringify({...selected,installations:[...installations.values()],dismissed:[...dismissed],bounds}, null, 2), {mode:0o600});
 }
 function status(text, error = false, edit = false) {
     launcher?.webContents.send('state', {text, error, edit, settings, installations:[...installations.values()], log:engine.log});
 }
-async function scan(roots) {
+async function scan(roots,manual = false) {
     const builds = await discover({roots,appData:roots ? undefined : app.getPath('appData')});
-    const added = register(installations,builds,config);
+    if (manual) for (const b of builds) dismissed.delete(b.root);
+    const added = register(installations,builds.filter(b=>!dismissed.has(b.root)),config);
     if (added.length && added.length === installations.size) settings = added[0];
     if (added.length) save();
     return added.length;
@@ -246,6 +250,7 @@ async function launch(input) {
         current.on('closed', () => { if (workspace === current) { workspace=null; if (!launcher) app.quit(); } });
         current.webContents.on('did-finish-load', () => checkGraph(current,c.address));
         if (ayon) ayon.attach(current, reportAyonError);
+        current.maximize();
         current.show();
         checkGraph(current,c.address);
         previous?.close();
@@ -289,6 +294,10 @@ ipcMain.handle('setup-options', event => {
 });
 ipcMain.on('cancel-install',event => {
     if (event.sender === launcher?.webContents) installation?.abort();
+});
+ipcMain.handle('agent-key-page', async (event,key) => {
+    if (event.sender !== launcher?.webContents || !agentSetup.keyPages.has(key)) return;
+    await shell.openExternal(agentSetup.keyPages.get(key));
 });
 ipcMain.handle('agent-catalog', async (event,profile) => {
     if (event.sender !== launcher?.webContents) return;
@@ -337,6 +346,30 @@ ipcMain.handle('install-build',async (event,options) => {
         return {error:e.message};
     } finally { installation = null; }
 });
+ipcMain.handle('remove-build', async (event,name) => {
+    if (event.sender !== launcher?.webContents || installation || !installations.has(name)) return;
+    if ((workspace || engine.child) && settings.installation === name)
+        return status('Quit Spaces and reopen setup before removing the active build.',true);
+    const profile = installations.get(name);
+    installation = new AbortController();
+    try {
+        const result = await removeBuild(profile,{
+            profiles:installations,protectedPaths:[checkout,data,app.getPath('exe')],
+            confirm:async opts=>(await dialog.showMessageBox(launcher,opts)).response,
+            trash:folder=>shell.trashItem(folder)
+        });
+        if (!result) return;
+        installations.delete(name);
+        if (profile.root) {
+            try { dismissed.add(fs.realpathSync(profile.root)); }
+            catch { dismissed.add(path.resolve(profile.root)); }
+        }
+        if (settings.installation === name) settings = config(installations.values().next().value);
+        save(false);
+        status(result+' · '+name,false,true);
+    } catch (e) { status(e.message,true); }
+    finally { installation = null; }
+});
 ipcMain.handle('scan-builds', async (event, choose) => {
     if (installation) return;
     if (event.sender !== launcher?.webContents) return;
@@ -347,7 +380,7 @@ ipcMain.handle('scan-builds', async (event, choose) => {
         roots = filePaths;
     }
     try {
-        const count = await scan(roots);
+        const count = await scan(roots,true);
         status(count ? 'Added ' + count + (count === 1 ? ' build' : ' builds') : 'No new builds found.',false,true);
     } catch (e) { status(e.message,true); }
 });
@@ -360,7 +393,8 @@ app.whenReady().then(async () => {
     let edit = setup || process.argv.includes('--settings') || !isExtension;
     try {
         const saved = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file,'utf8')) : {};
-        const {installations: profiles = [], bounds: savedBounds, ...active} = saved;
+        const {installations: profiles = [], dismissed: hidden = [], bounds: savedBounds, ...active} = saved;
+        for (const root of hidden) dismissed.add(root);
         bounds = savedBounds;
         settings = config(active);
         for (const profile of profiles) installations.set(profile.installation,profile);

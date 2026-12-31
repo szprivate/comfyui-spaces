@@ -91,7 +91,7 @@ class ViewerSpacesTests(unittest.TestCase):
             app.id = 'vue-app'
             document.body.prepend(app)
             window.original = __panel.historyPanel
-            __panel.container.querySelector('.ws-comfyGraph').click()
+            if (!__panel.isPanelFront('comfyGraph')) throw Error("Graph missing from default Viewer")
         }""")
         pg.wait_for_function("document.querySelector('#vue-app').style.visibility === 'visible'", timeout=3000)
         self.assertTrue(pg.evaluate("""() => {
@@ -124,6 +124,25 @@ class ViewerSpacesTests(unittest.TestCase):
         self.assertTrue(pg.evaluate("original === __panel.historyPanel && original.ownerDocument === document"))
         pg.evaluate("__panel.movePanel('params',null)")
         self.assertEqual(self.errors, [])
+
+    def test_desktop_viewer_graph_defaults(self):
+        pg = self.page(True)
+        self.assertIn("comfyGraph", self.shownRails(pg)["bottom"])
+        pg.evaluate("""() => {
+            const p = __panel
+            p.setPanelDocked("comfyGraph",false)
+            const saved = p.serializeDock()
+            p.dockSpaceReset()
+            if (!p.isPanelFront("comfyGraph")) throw Error("Reset did not restore Graph")
+            p.applyDockData(saved)
+            if (p.isPanelDocked("comfyGraph")) throw Error("Saved visibility overwritten")
+            p.dockViewerPreset()
+        }""")
+        self.assertTrue(pg.evaluate("__panel.isPanelFront('comfyGraph')"))
+        pg.evaluate("async () => { await __panel.spaceOpen('3d'); }")
+        self.assertFalse(pg.evaluate("__panel.isPanelFront('comfyGraph')"))
+        pg.evaluate("async () => { await __panel.spaceOpen('viewer'); }")
+        self.assertTrue(pg.evaluate("__panel.isPanelFront('comfyGraph')"))
 
     def test_graph_window(self):
         pg = self.page(True)

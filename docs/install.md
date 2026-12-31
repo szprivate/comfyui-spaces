@@ -68,12 +68,21 @@ Use **Open log** to follow package installation. If you cancel after setup creat
 
 ### Launch and switch builds
 
-Open **Spaces** from your applications menu and click a build card. Use the Spaces window’s own panels to access the Agent and workspaces. The embedded ComfyUI canvas omits the duplicate launch buttons. Open **ComfyUI Graph** on the left rail to [try your first workflow](first-run.md) or [move panels between windows](spaces/pages/workspace.md#desktop-windows).
+Open **Spaces** from your applications menu and click a build card. Use the Spaces window’s own panels to access the Agent and workspaces. The embedded ComfyUI canvas omits the duplicate launch buttons. The workspace opens maximized. Use **ComfyUI Graph** below the Viewer to [try your first workflow](first-run.md) or [move panels between windows](spaces/pages/workspace.md#desktop-windows).
 
 - **Install new build…** creates another installation. **Add build** registers an existing folder or a trusted server address.
 - **⋯** edits a build’s Python, folders, address and arguments. Enter extra arguments as a JSON list such as `["--lowvram"]`.
 - **Spaces → Choose ComfyUI installation…** switches builds while working. Save your work and finish jobs before **Save and restart** stops the current local engine.
 - To use a separately started or remote server, install the [browser extension](#browser-extension) on that server and enable **Connect to an existing server**.
+
+### Remove a build
+
+In **Spaces → Choose ComfyUI installation…**, click **Remove…** on the build card. If the build is active, quit Spaces and reopen the chooser first.
+
+- **Remove from list** forgets the profile and leaves its files in place. Use **Rescan** or **Scan folder…** to add a local build again.
+- **Uninstall…** is available for builds installed by Spaces. Stop the server, check the displayed folder and back up anything you want to keep. Confirm to move the **entire folder** to the Trash or Recycle Bin, including any models, workflows, custom nodes, inputs and outputs inside it. External folders stay in place.
+
+For a separate ComfyUI installation or a remote server, Spaces only offers **Remove from list**.
 
 ### ComfyUI startup log
 
@@ -95,9 +104,11 @@ Direct MCP tools can inspect and run workflows without the optional Spaces Agent
 
 ### Desktop Agent
 
-After choosing a local build, select **Install Agent** or **Skip and launch**. You can reopen this page under **Spaces → Engine settings → Set up Agent…**. Choose the build and its Python first.
+After choosing a local build, select **Install Agent** or **Skip and launch**. You can reopen this page under **Spaces → Engine settings → Set up Agent…**. Choose the build and its Python first. Each time you open setup, Spaces checks the Agent environment and shows configured keys, existing MCP servers, installed options and your saved execution and memory settings.
 
-- **API keys** accepts Anthropic, OpenAI, Gemini, DashScope, Hugging Face and ComfyUI keys. Local Ollama needs none. Key fields are masked. Existing keys are kept. New keys are saved as plain text in the installed `agentY/.env`. Keep that file private. The installer leaves secrets in the source checkout in place.
+![Agent setup showing a configured OpenAI key and links to all six provider consoles](spaces/images/desktop-agent-setup.png)
+
+- **API keys** accepts Anthropic, OpenAI, Gemini, DashScope, Hugging Face and ComfyUI keys. Local Ollama needs none. Click **Create or manage key** under a field to sign in through your browser, then paste the new key into Spaces. For Hugging Face, choose **Create or manage token**. **Configured** indicates a saved or environment value. Spaces does not display or test the existing secret. Existing keys are kept. New keys are saved as plain text in the installed `agentY/.env`. Keep that file private. The installer leaves secrets in the source checkout in place.
 - **MCP servers** lists the Agent’s presets. Tick a tool to see its credential fields. Existing servers keep their configuration. Running setup recipes is optional and can install software or change application preferences. Complete OAuth and any pending setup in **Settings → Spaces Agent → MCP servers**.
 - **Options** lets you select local, hybrid or cloud execution, a memory embedder, reverse image search and the Claude Code plugin. The plugin also supplies MCP tools. If you want its extra skills and commands, deselect Claude Code in the client list before installing the plugin.
 

@@ -79,3 +79,58 @@ test('cancel stops a running command',async()=>{
     controller.abort();
     await assert.rejects(running,{name:'AbortError'});
 });
+
+const {removeBuild,managedFolder} = require('./remove-build.cjs');
+
+test('only an identified Spaces build can be uninstalled, with a second confirmation',async t=>{
+    const {options,deps} = await fixture(t);
+    const profile = await installBuild(options,deps);
+    const folder = await fs.realpath(path.dirname(profile.root));
+    const moved = [];
+    let answers;
+    const actions = {
+        profiles:new Map([[profile.installation,profile]]),protectedPaths:[],
+        confirm:async opts=>{
+            assert.equal(opts.defaultId,0);
+            if (opts.type === 'warning') assert.ok(opts.detail.includes(folder));
+            return answers.shift();
+        },
+        check:async()=> 'absent',trash:async dir=>moved.push(dir)
+    };
+    assert.equal(managedFolder(profile),folder);
+    answers = [2,0];
+    assert.equal(await removeBuild(profile,actions),undefined);
+    answers = [1];
+    assert.equal(await removeBuild(profile,actions),'Removed from list');
+    assert.deepEqual(moved,[]);
+    answers = [2,1];
+    await removeBuild(profile,actions);
+    assert.deepEqual(moved,[folder]);
+    assert.equal(managedFolder({...profile,address:'https://remote.example'}),null);
+    await fs.unlink(path.join(folder,'.spaces-build.json'));
+    assert.equal(managedFolder(profile),null);
+    answers = [2,1];
+    await removeBuild(profile,actions);
+    assert.deepEqual(moved,[folder]);
+});
+
+test('refuse to trash a running, shared or replaced build', async t=>{
+    const {options,deps} = await fixture(t);
+    const profile = await installBuild(options,deps);
+    const actions = {
+        profiles:new Map(),protectedPaths:[],trash:async()=>assert.fail('unexpected trash'),
+        confirm:async opts=>opts.type === 'warning'?1:2, check:async()=> 'ready'
+    };
+    await assert.rejects(removeBuild(profile,actions),/stopped/);
+    actions.profiles.set('second',{outputDir:path.join(profile.root,'output')});
+    await assert.rejects(removeBuild(profile,actions),/another build/);
+    actions.profiles.clear();
+    actions.protectedPaths.push(profile.root);
+    await assert.rejects(removeBuild(profile,actions),/another build/);
+    actions.protectedPaths.length = 0;
+    actions.check = async()=>{
+        await fs.unlink(path.join(profile.root,'..','.spaces-build.json'));
+        return 'absent';
+    };
+    await assert.rejects(removeBuild(profile,actions),/changed/);
+});

@@ -44,7 +44,7 @@ Keep the terminal open while setup downloads Electron and, if needed, a private 
 
 The optional setup page offers **API keys**, **MCP servers** and **Options** for execution, memory and extra tools. Choose **Install Agent** and follow the progress bar, or **Skip and launch**. Reopen setup from **Spaces → Engine settings → Set up Agent…**.
 
-Open **ComfyUI Graph** on the left rail and [compare two images](docs/first-run.md). You can do this without a model or API key.
+Use **ComfyUI Graph** below the Viewer to [compare two images](docs/first-run.md). You can do this without a model or API key.
 
 [Installer screenshots and troubleshooting](docs/install.md#spaces-desktop) · [Set up the Agent](docs/install.md#desktop-agent) · [Update Spaces](docs/install.md#update-spaces-desktop)
 

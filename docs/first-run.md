@@ -4,7 +4,7 @@ This exercise uses ComfyUI’s built-in **Load Image** node and two pictures fro
 
 After [installing Spaces](install.md), open the graph.
 
-- **Desktop** — Launch your build and click **ComfyUI Graph** on the left rail.
+- **Desktop** — Launch your build. **ComfyUI Graph** opens below the Viewer by default. If hidden, click **ComfyUI Graph** on the left rail.
 - **Browser extension** — Restart ComfyUI and reload the browser.
 
 1. Start a blank workflow.
