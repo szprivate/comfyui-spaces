@@ -96,7 +96,7 @@ class CompAiWorkflow(unittest.TestCase):
             self.W.make_custom({"1": {"class_type": "LoadImage", "inputs": {"image": "x"}}})   # saves nothing
 
     def test_the_viewers_send_node_counts_as_the_workflows_save(self):
-        """Sebastian 2026-11-24: From canvas did nothing on a canvas that ends in Send to Image Viewer - it saved
+        """Sebastian 2026-11-24: From canvas did nothing on a canvas that ends in Spaces Save - it saved
         nothing the comp knew. It stands for a SaveImage now, so running the job pushes nothing into the viewer."""
         g = {"1": {"class_type": "LoadImage", "inputs": {"image": "x.png"}},
              "2": {"class_type": "ImageInvert", "inputs": {"image": ["1", 0]}},

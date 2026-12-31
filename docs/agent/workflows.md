@@ -296,7 +296,7 @@ exists during a run, so agentY renders just that branch first
 ### Tag, approve and find images
 
 The [Viewer](../spaces/pages/agentY.md) is bundled with Spaces.
-**Send to Image Viewer** is the default save node for images, videos and 3D files
+**Spaces Save** is the default save node for images, videos and 3D files
 (Settings ▸ Load & save nodes).
 
 - **Grouped by stage.** Everything the agent saves lands in the viewer's Viewer
@@ -348,7 +348,7 @@ The [Viewer](../spaces/pages/agentY.md) is bundled with Spaces.
 
 ### What a file was made from: dependencies
 
-Every file agentY or the viewer's Send node saves records the files its graph
+For each output, agentY and **Spaces Save** record the files the graph
 loaded (with a fingerprint of each), what kind of pass it is (mask, depth, pose,
 edges, normals, camera solve, key, upscale, or a render) and the settings that
 matter (frames, model, mask subject). Each input in turn lists what was made from
@@ -1094,8 +1094,7 @@ one.
   **Retime to fit** plays a take of a different length at the speed that fills
   the clip; otherwise the clip is shortened to the take. Edits you have not saved
   yet are kept.
-- This works for every file agentY or the ComfyUI Image Viewer's Send node made from now
-  on: each one keeps the graph that made it, in two small files in the
+- For each output, agentY and **Spaces Save** keep the graph in two small files in the
   `agent_metadata` folder beside it (`<file>.agenty.json` and
   `<file>.prov.json.gz`), with API keys left out. Files saved before 1.18 have
   them right next to the file, and those still work. If you move a file by hand,
@@ -1375,7 +1374,7 @@ images, videos and 3D files; ComfyUI without it keeps each workflow's own save n
 
 **Settings ▸ Load & save nodes** picks, for images, videos, audio and 3D models,
 which node loads a file and which node saves one. Each dropdown lists what this ComfyUI has,
-including the viewer's **Send to Image Viewer**.
+including the viewer's **Spaces Save**.
 
 - **save with** — replaces the save node a workflow was built with, keeping its
   input and file name. Only when the chosen node can take the same connection:
@@ -1386,7 +1385,7 @@ including the viewer's **Send to Image Viewer**.
   first loader installed (the path loaders of Video Helper Suite first).
 - **Audio and 3D results** are only placed on the canvas once you choose a loader
   for them; on Automatic they are named in the chat.
-- **Videos — save as** (with *Send to Image Viewer* as the video save node): a
+- **Videos — save as** (with *Spaces Save* as the video save node): a
   video file, or an **image sequence** in the format you pick, named
   `prefix.1001.exr`. The workflow's frame rate is carried over.
 - **For one request, just say it:** *"save this one as an EXR sequence starting at
@@ -1394,7 +1393,7 @@ including the viewer's **Send to Image Viewer**.
   in the workflow it built and sets them before running; what you ask for beats
   the setting.
 - **3D:** a save node that takes files only (*Save 3D (Advanced)*) is not put where
-  a mesh was being saved; *Save 3D Model* and *Send to Image Viewer* take both.
+  a mesh was being saved; *Save 3D Model* and *Spaces Save* take both.
 
 ### Choosing models
 

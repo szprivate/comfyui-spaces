@@ -621,7 +621,7 @@ def _context_inputs():
 
 
 def _destutter_inputs():
-    """Send to Image Viewer's destutter switch, LAST of its widgets (after alpha)."""
+    """Spaces Save's destutter switch, LAST of its widgets (after alpha)."""
     if destutter_mod is None:
         return {}
     return {
@@ -1119,7 +1119,7 @@ NODE_CLASS_MAPPINGS = {
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
-    "ImageViewerSend": "Send To Image Viewer",
+    "ImageViewerSend": "Spaces Save",
     "ImageViewerRoto": "Image Viewer Roto",
     "ImageViewerSAM3Collector": "Image Viewer SAM3 Collector",
     "ImageViewerScene3D": "Image Viewer 3D Scene (Previz)",

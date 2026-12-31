@@ -1,5 +1,5 @@
 // imageViewer_sendGroups.js
-// Send to Image Viewer's parameters in groups (Sebastian 2026-12-11: "sort the parameters into groups
+// Spaces Save's parameters in groups (Sebastian 2026-12-11: "sort the parameters into groups
 // for better usability"), and where it saves when the workflow names a shot.
 //
 // The node's widgets are SHOWN in group order (on the canvas and in the Parameters panel, where each

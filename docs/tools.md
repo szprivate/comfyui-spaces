@@ -56,7 +56,7 @@ Search for the name in the first column. Saved workflows and API requests use th
 | Spaces Get Path | `SZGetPath` | Read a named output path and append a suffix |
 | Spaces Nuke Grade | `SZGrade` | Adjust levels and colour balance |
 | Spaces Image Load (OIIO) | `SZImageLoad` | Load stills, numbered sequences and videos with an on-node preview |
-| Spaces Image Save (OIIO) | `SZImageSave` | Write images through OpenImageIO |
+| Spaces Image Save (OIIO) | `SZImageSave` | Deprecated. For new workflows, use [Spaces Save](spaces/pages/nodes.md#spaces-save) with `save_to_output` enabled |
 | Spaces Int to Float | `SZIntToFloat` | Convert an integer to a floating-point value |
 | Spaces Math | `SZMath` | Apply a numeric operation |
 | Spaces Math Expression | `SZMathExpression` | Evaluate a supported arithmetic expression |

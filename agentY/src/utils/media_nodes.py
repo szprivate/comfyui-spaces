@@ -2,8 +2,7 @@
 
 By default agentY takes whatever a workflow was built with and, for results it
 drops on the canvas, the first loader this ComfyUI has. Settings ▸ Load & save
-nodes lets the user pick instead — a different saver for images (the viewer's "Send
-to Image Viewer", an EXR writer), a path loader for videos, and so on.
+nodes lets the user pick instead — a different saver for images ("Spaces Save", an EXR writer), a path loader for videos, and so on.
 
 Three things live here:
 

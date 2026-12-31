@@ -233,7 +233,7 @@ def make_custom(graph, name="", source="file", path=""):
     g = clean_graph(graph)
     info = inspect(g)
     if not info["outputs"]:
-        raise WorkflowError("the workflow saves nothing: it needs a SaveImage, PreviewImage, Send to Image Viewer or a video save "
+        raise WorkflowError("the workflow saves nothing: it needs a SaveImage, PreviewImage, Spaces Save or a video save "
                             "(title it comp:out if there are several)")
     return {"graph": g, "name": str(name or "")[:120] or "My workflow", "source": source if source in ("canvas", "file") else "file",
             "path": str(path or "")[:1024], "saved": time.strftime("%Y-%m-%d %H:%M:%S"), "sig": info["sig"],

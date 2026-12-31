@@ -2,9 +2,11 @@
 
 [Home](../index.md)
 
-## Send To Image Viewer
+## Spaces Save
 
-Shows images, masks, videos, sounds and 3D models in the viewer. Its output, `image`, is the input passed through.
+Find **Spaces Save** under **Spaces → Viewer**. It previews images, masks, videos, sounds and 3D models in History. Enable **save_to_output** to write files to disk. By default it only creates a preview. Its `image` output passes the input through.
+
+The workflow ID remains `ImageViewerSend`. Existing workflows using the deprecated **Spaces Image Save (OIIO)** keep their original writer and its `path` output.
 
 Its settings come in groups, in this order: **In the viewer** (group, label), **Save**, **Format**, **Image sequence** and **Destutter**. In the Inspector panel each group is a heading you can fold; what is folded is remembered.
 
@@ -36,7 +38,7 @@ Workflows saved with the old `tab_name` field still load; its value is used as t
 
 Click **Set context** in the top bar. Enter a shot, an optional sequence and task, and an optional base folder relative to ComfyUI's output directory. To reuse an AYON History, select it from **Saved AYON History**. Apply saves these settings with the workflow. Clear sequence, shot and task to return to shared history. An active AYON context supplies sequence and shot. Task separates histories without changing the output path. Muting or bypassing AYON restores the manual selection.
 
-With a shot and `save_to_output` enabled, Send offers these controls.
+With a shot and `save_to_output` enabled, Spaces Save offers these controls.
 
 | Input | What it does |
 |---|---|
@@ -68,7 +70,7 @@ These are left as they are and reported: a run longer than `max_run`, a run that
 
 Optical flow uses OpenCV when it is installed and a slower built-in flow otherwise. RIFE and FILM give cleaner in-betweens on large motion. Install the Frame Interpolation node pack (it brings both), and `auto` picks it up.
 
-The same is on **Send To Image Viewer** as `destutter` with its sensitivity, and on a film in the History: right-click it › **Destutter…** (see [History](history.md)).
+The same is on **Spaces Save** as `destutter` with its sensitivity, and on a film in the History: right-click it › **Destutter…** (see [History](history.md)).
 
 ## Roto and SAM3 Collector
 

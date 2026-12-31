@@ -1,4 +1,4 @@
-"""Send to Image Viewer's widgets in groups and its save-in-the-shot choices, in a real browser.
+"""Spaces Save's widgets in groups and its save-in-the-shot choices, in a real browser.
 
 The REAL nodeTools / Parameters panel js against stubbed ComfyUI scripts (tests/harness/tabs.html), with a
 stand-in node class whose configure / serialize put values on the widgets by position as LiteGraph does:

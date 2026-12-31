@@ -9,7 +9,7 @@ Changes apply immediately. **Show advanced settings** reveals less common option
 | Group | What to change |
 | --- | --- |
 | Folders the viewer may open | Allow a project directory in addition to ComfyUI input, output and temp. Add only the directory you need. [Access rules](spaces/pages/reference.md#folders) |
-| Viewing and playback | Sequence frame rate defaults to 25 fps, loop mode to loop, comparison to vertical and History to 100 snapshots. Changing playback fps does not set the Send node’s export fps. |
+| Viewing and playback | Sequence frame rate defaults to 25 fps, loop mode to loop, comparison to vertical and History to 100 snapshots. Changing playback fps does not set the Spaces Save node’s export fps. |
 | Canvas tools | Choose the [image and video drop nodes](tools.md#load-an-image-or-video). Both default to Spaces Image Load (OIIO). Toggle alignment, cutting links and multi-connect. Alignment defaults to 180 ms. Set it to 0 for instant placement. Bind gesture keys under **Settings → Keybinding**. [Gesture guide](tools.md) |
 | Where the viewer sits | Choose placement and how the viewer detaches. Advanced controls set dock dimensions. [Docking](spaces/pages/workspace.md) |
 | File browser | Choose media types, sequence folding and start folder. A start folder must already be allowed. |

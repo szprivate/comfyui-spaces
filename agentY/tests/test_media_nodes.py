@@ -1,7 +1,7 @@
 """The load and save node for each kind of file is the user's to choose.
 
 Settings > Load & save nodes offers, per kind, the loaders and savers this
-ComfyUI has - the viewer's "Send to Image Viewer" among them. A chosen saver replaces
+ComfyUI has - the viewer's "Spaces Save" among them. A chosen saver replaces
 the one a workflow was built with when it can take the same connection; a chosen
 loader is what results are dropped onto the canvas with.
 """
@@ -40,7 +40,7 @@ INFO = {
                                 "is_sequence": ["BOOLEAN", {"default": False}],
                                 "first_frame_number": ["INT", {"default": 1001}],
                                 "padding": ["INT", {"default": 4}]},
-                               output=["*"], output_node=True, display_name="Send to Image Viewer"),
+                               output=["*"], output_node=True, display_name="Spaces Save"),
     "SaveVideo": _node({"video": ["VIDEO", {}], "filename_prefix": ["STRING", {"default": "video/ComfyUI"}]},
                        output_node=True),
     "VHS_VideoCombine": _node({"images": ["IMAGE", {}], "frame_rate": ["FLOAT", {"default": 8}],
@@ -106,7 +106,7 @@ class WhatCanBeChosen(unittest.TestCase):
 
     def test_the_label_is_the_name_on_the_node_with_its_class(self):
         viewer = next(e for e in self.c["image"]["save"] if e["id"] == "ImageViewerSend")
-        self.assertEqual(viewer["label"], "Send to Image Viewer  (ImageViewerSend)")
+        self.assertEqual(viewer["label"], "Spaces Save  (ImageViewerSend)")
 
     def test_a_comfyui_that_cannot_be_asked_offers_nothing(self):
         with mock.patch.dict(mn._choices_cache, {}, clear=True), \

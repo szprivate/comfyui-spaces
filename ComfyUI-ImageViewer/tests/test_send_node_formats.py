@@ -1,4 +1,4 @@
-"""Send to Image Viewer: the node's codecs, bit depths, alpha and layered files (file_writer).
+"""Spaces Save: the node's codecs, bit depths, alpha and layered files (file_writer).
 
 Films need PyAV (ComfyUI's interpreter has it); the layered files need nothing but numpy and Pillow."""
 import importlib

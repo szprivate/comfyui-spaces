@@ -3399,7 +3399,7 @@ class CompBrowserTests(unittest.TestCase):
     def test_from_canvas_says_in_the_node_why_a_workflow_was_not_taken(self):
         """Sebastian 2026-11-24: "using the from canvas button does nothing". A failure went only to ComfyUI's
         toast, which lies under the viewer; now the pane says it, the button shows it is reading, and a canvas that
-        ends in Send to Image Viewer is taken (the Send stands for its save)."""
+        ends in Spaces Save is taken (the Send stands for its save)."""
         pg = self.page()
         state = {"flow": {"1": {"class_type": "LoadImage", "inputs": {"image": "x.png"}}}}
         pg.evaluate("""(flow) => import('/scripts/app.js').then((m) => {
@@ -3413,7 +3413,7 @@ class CompBrowserTests(unittest.TestCase):
         pg.wait_for_function("() => { const m = __panel.shadowRoot.querySelector('.cp-ai-takemsg.cp-ai-err'); return m && m.offsetParent; }", timeout=10000)
         msg = pg.evaluate("() => __panel.shadowRoot.querySelector('.cp-ai-takemsg').textContent")
         self.assertIn("saves nothing", msg)
-        self.assertIn("Send to Image Viewer", msg)
+        self.assertIn("Spaces Save", msg)
         self.assertFalse(pg.evaluate("() => __panel.shadowRoot.querySelector('.cp-ai-fromcanvas').disabled"))
         self.assertFalse(pg.evaluate(f"(id) => !!{self.ED}.node(id).custom", ai))
         pg.evaluate("""() => { window.__flow = {

@@ -1823,7 +1823,7 @@ export const CompPanelMixin = {
                 });
                 return [make.row("Frames", rangeSel), save, numbering, colour, make.row("Lands in", make.el("span", "rd-sub", "The History"), lab)];
             },
-            note: "Rendered here in full float, at full size, and saved as the Send to Viewer node saves - its formats, its options.",
+            note: "Renders at full resolution in floating point using the formats and options from Spaces Save.",
             onExport: async (v, ui) => {
                 const which = rangeSel.value;
                 const [first, lastF] = which === "here" ? [ed.state.frame, ed.state.frame]

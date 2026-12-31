@@ -13,7 +13,7 @@ Save your scene or comp before rendering. In **History**, right-click the result
 - **3D** links render panel images, sequences, movies and playblasts to the saved scene and its referenced scenes.
 - **Comp** links Write and Render outputs to the saved comp and the Read, SceneFile3D and DeepRead files feeding that output.
 - **Paint** records the original picture, placed pictures, generated layers and source ORA file on save or export.
-- **Send To Image Viewer** and **agentY** record their inputs. For Save Image, Save Video and VHS Video Combine, Spaces can reconstruct inputs from an embedded workflow.
+- **Spaces Save** and **agentY** record their inputs. For Save Image, Save Video and VHS Video Combine, Spaces can reconstruct inputs from an embedded workflow.
 
 Every frame links back to its inputs. Each input lists only the first frame of a sequence. Earlier renders without a recorded scene link need a new render to add it.
 

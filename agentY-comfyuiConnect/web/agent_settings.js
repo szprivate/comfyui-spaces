@@ -637,7 +637,12 @@ export function mediaNodeOptions(choices, current, role, kind) {
   const auto = role === "load" && MEDIA_NO_DEFAULT_LOADER.includes(kind)
     ? MEDIA_AUTO_NO_LOADER : (MEDIA_AUTO[role] || "Automatic");
   const options = [{ value: "", label: auto }];
-  for (const c of list) options.push({ value: String(c.id), label: String(c.label || c.id) });
+  for (const c of list) {
+    // Older hosts can still cache this writer. Preserve an explicit choice.
+    const retired = role === "save" && c.id === "SZImageSave";
+    if (retired && current !== c.id) continue;
+    options.push({ value: String(c.id), label: String(c.label || c.id) + (retired ? " (deprecated)" : "") });
+  }
   if (current && !list.some((c) => String(c.id) === current)) {
     options.push({ value: current, label: `${current}  — not available in this ComfyUI` });
   }
@@ -670,9 +675,9 @@ function mediaNodesRows(container, settings, refs) {
   return true;
 }
 
-// The one viewer tab the agent's pictures go to (Send to Image Viewer as the save
+// The one viewer tab the agent's pictures go to (Spaces Save as the save
 // node). Each stage's pictures are grouped inside it under the hook's title.
-const VIEWER_TAB_NOTE = "With Send to Image Viewer as the save node, everything the agent saves "
+const VIEWER_TAB_NOTE = "With Spaces Save as the save node, everything the agent saves "
   + "goes into this one viewer tab, grouped by the stage (hook title) it came from. "
   + "Empty leaves each save node with its own tab.";
 
@@ -688,8 +693,8 @@ function viewerTabRow(container, chosen, refs) {
 }
 
 // A video file or an image sequence, and the sequence's format. Only a save node
-// that can write both acts on it (Send to Image Viewer); the rows say so.
-const VIDEO_AS_NOTE = "Used when the video save node can write both — Send to Image Viewer. "
+// that can write both acts on it (Spaces Save); the rows say so.
+const VIDEO_AS_NOTE = "Spaces Save can write either a video file or an image sequence. "
   + "A sequence is one image per frame, named prefix.1001.<format>. The agent can still "
   + "be asked for the other in a single request.";
 

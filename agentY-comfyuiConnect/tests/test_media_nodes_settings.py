@@ -77,7 +77,7 @@ class VideoOrSequence(unittest.TestCase):
         self.assertIn('if (!list.length) list = ["png"];', self.formats)
 
     def test_it_says_which_node_acts_on_it(self):
-        self.assertIn("Send to Image Viewer", SETTINGS.split("const VIDEO_AS_NOTE = ", 1)[1].split(";", 1)[0])
+        self.assertIn("Spaces Save", SETTINGS.split("const VIDEO_AS_NOTE = ", 1)[1].split(";", 1)[0])
 
 
 class DroppingAResult(unittest.TestCase):

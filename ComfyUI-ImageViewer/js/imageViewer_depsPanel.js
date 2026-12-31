@@ -18,7 +18,7 @@
 // Moved / resized nodes stay where they were left while the tab is open (also through Reload, unfolding and
 // the Prompts button); a new root starts from the layout again.
 //
-// The record is the agentY format: every output the Send node or agentY writes keeps what its graph loaded, and
+// The record is the agentY format: every output Spaces Save or agentY writes keeps what its graph loaded, and
 // a file saved by any node that embeds its graph (Save Image, Save Video ...) is worked out the first time it is
 // looked at. Data comes from POST /imageviewer/deps (src/deps_graph.py), read in ComfyUI itself.
 import { api } from "../../scripts/api.js";
@@ -164,7 +164,7 @@ export const DepsPanelMixin = {
             ? "No scene file linked. Save the 3D scene in an allowed folder before rendering."
             : lone
             ? "Nothing recorded for this file: no inputs, and nothing made from it yet. A file says what it was made "
-              + "from when the Send node or agentY saved it, or when its node put the workflow into it (Save Image, "
+              + "from when Spaces Save or agentY saved it, or when its node put the workflow into it (Save Image, "
               + "Save Video). What was made from it is known once those have been looked at; “Look in folder” "
               + "reads every file of a folder."
             : (data.truncated ? "The graph is large: only part of it is shown." : "");
@@ -529,7 +529,7 @@ export const DepsPanelMixin = {
         if (err || !data) { notice("error", "Dependencies", `No workflow for ${baseOf(path)}: ${err || "nothing came back"}`); return; }
         if (!data.found) {
             notice("warn", "Dependencies", `${baseOf(path)} keeps no workflow: it was not saved by a node that `
-                + "stores its graph (Save Image, Save Video, the Send node, agentY).");
+                + "stores its graph (Save Image, Save Video, Spaces Save, agentY).");
             return;
         }
         try {

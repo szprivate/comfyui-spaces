@@ -43,6 +43,16 @@ class MediaTests(unittest.TestCase):
                     sys.modules[key] = module
         cls.node = cls.mod.SZImageLoad()
 
+    def test_retired_writer_still_saves_and_returns_a_path(self):
+        writer = self.mod.NODE_CLASS_MAPPINGS["SZImageSave"]
+        self.assertTrue(writer.DEPRECATED)
+        prefix = self.root / "legacy"
+        path, = writer().save(self.mod.torch.zeros((1, 8, 16, 3)), str(prefix),
+                              "png", "uint8", 1001, 4, False, auto_version=False)
+        self.assertEqual(Path(path), prefix.with_suffix(".png"))
+        with Image.open(path) as result:
+            self.assertEqual(result.size, (16, 8))
+
     def test_video_audio_and_info(self):
         video, mask, n, fps, audio, info, latent, text, image = self.node.load(
             "example.mov", False, custom_width=32, skip_first_frames=2,

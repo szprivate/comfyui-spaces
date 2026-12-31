@@ -1,4 +1,4 @@
-"""Send to Image Viewer saving into the shot an AYON / agentY context node names (src/save_context.py).
+"""Spaces Save saving into the shot an AYON / agentY context node names (src/save_context.py).
 
 The paths must be the studio's Get Path (AYON) node's, letter for letter. The pure part needs nothing;
 the node test needs torch, numpy and Pillow (ComfyUI's interpreter)."""

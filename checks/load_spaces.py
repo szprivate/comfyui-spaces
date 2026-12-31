@@ -21,6 +21,10 @@ async def check():
     added = set(nodes.NODE_CLASS_MAPPINGS) - before
     assert len(added) == 63, sorted(added)
     assert {"SZColorTransform", "ImageViewerSend", "AgentYHook", "AgentYCondition", "AgentYEdit"} <= added
+    assert nodes.NODE_DISPLAY_NAME_MAPPINGS["ImageViewerSend"] == "Spaces Save"
+    assert not getattr(nodes.NODE_CLASS_MAPPINGS["ImageViewerSend"], "DEPRECATED", False)
+    assert nodes.NODE_CLASS_MAPPINGS["SZImageSave"].DEPRECATED
+    assert nodes.NODE_CLASS_MAPPINGS["SZImageSave"].RETURN_NAMES == ("path",)
     for directory, name in (("ComfyUI-ImageViewer", "imageViewer.js"),
                             ("agentY-comfyuiConnect", "agent_chat.js"),
                             ("ComfyUI-SZToolset", "szAnim.js")):

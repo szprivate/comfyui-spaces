@@ -519,7 +519,7 @@ option { text-align: left; }
     text-align: left;
 }
 .param-row { display: flex; flex-direction: column; gap: 4px; width: 100%; }
-/* A node whose rows come in groups (Send to Image Viewer; imageViewer_paramGroups.js): a heading that
+/* A node whose rows come in groups (Spaces Save; imageViewer_paramGroups.js): a heading that
    folds, the rows under it. The Save heading names where the node saves in the workflow's shot. */
 .param-group { width: 100%; display: flex; flex-direction: column; gap: 6px; }
 .param-group + .param-group { border-top: 1px solid #333; padding-top: 6px; }

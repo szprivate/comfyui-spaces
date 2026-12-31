@@ -27,7 +27,7 @@ Both are read on every request, so no restart is needed.
 
 ## Temp files
 
-What a Send node shows is written to ComfyUI's temp folder as `ImageViewer_*` files. Each node keeps its newest renders within the two limits above and deletes older ones. **Tools → Clear viewer temp files** deletes them all and clears the History.
+What a Spaces Save node shows is written to ComfyUI's temp folder as `ImageViewer_*` files. Each node keeps its newest renders within the two limits above and deletes older ones. **Tools → Clear viewer temp files** deletes them all and clears the History.
 
 ## Log Monitor
 

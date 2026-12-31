@@ -27,7 +27,7 @@ Next, [draw a mask](#drawing-masks), [compare more takes](#comparing) or right-c
 
 ## Loading media
 
-- **Send To Image Viewer** node: each run adds its output to the [History](history.md), in the group named by the node's `group` input.
+- **Spaces Save** node: each run adds its output to the [History](history.md), in the group named by the node's `group` input.
 - Right-click a node ▸ **Send to Image Viewer**. A loader node opens its file directly; any other node runs its branch first. With several nodes selected, all of them are sent.
 - Double-click or drag files in the [file browser](workspace.md#file-browser), or drop them from the desktop.
 

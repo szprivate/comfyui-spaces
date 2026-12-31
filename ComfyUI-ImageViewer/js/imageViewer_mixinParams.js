@@ -209,7 +209,7 @@ export const ParamsMixin = {
         this._stopParamMonitor = () => { running = false; };
     },
 
-    /** A node that shows and hides its rows (Send to Image Viewer) counts each change in
+    /** A node that shows and hides its rows (Spaces Save) counts each change in
      *  `_imageViewerWidgetsRev`; the panel builds its rows again when it moved. */
     _paramsRevChanged(nodeId) {
         const node = app.graph ? app.graph.getNodeById(nodeId) : null;

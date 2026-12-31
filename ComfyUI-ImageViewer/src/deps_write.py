@@ -1,6 +1,6 @@
 """Dependency records for files the viewer itself writes: Paint, Comp and 3D outputs.
 
-The Send to Image Viewer node records what a file was made from out of the ComfyUI graph that made it
+The Spaces Save node records what a file was made from out of the ComfyUI graph that made it
 (``provenance_write`` -> ``deps_graph.record``). Paint and Comp have no ComfyUI graph: they know the files
 they read themselves (a Paint layer's picture, a Comp Read). This writes the SAME record through the same
 code (``deps_graph._store``), so the Dependencies tab reads both alike:

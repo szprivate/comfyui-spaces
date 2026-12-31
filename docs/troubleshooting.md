@@ -14,7 +14,7 @@ For the **browser extension**, run checks from the Spaces root with ComfyUI’s 
 | Agent offline | Start the host from the Spaces root. Check its reported URL and port against the one in Agent settings. Typical ports are 5000 and 5001 on macOS. Select **Retry**. |
 | Wrong Agent data | Check `AGENTY_ROOT`, the recorded host path and any browser backend override. Stop other hosts before editing settings. |
 | A folder is inaccessible | Check **Folders the viewer may open**. A start folder grants no access. Studio restrictions can prevent editing. [Folder rules](spaces/pages/reference.md#folders) |
-| Queue succeeds but no picture appears | Confirm the Send node received an image and inspect its History group. Try the [two-image check](first-run.md). |
+| Queue succeeds but no picture appears | Confirm the Spaces Save node received an image and inspect its History group. Try the [two-image check](first-run.md). |
 | An export fails | Check the output path and available space. Video encoding may require `imageio-ffmpeg`. [Viewer reference](spaces/pages/reference.md#python-packages) |
 
 For a support report, include the Spaces revision from `git rev-parse --short HEAD`, OS, ComfyUI version, failed step and first relevant error. Remove credentials, tokens, private paths and conversation contents.

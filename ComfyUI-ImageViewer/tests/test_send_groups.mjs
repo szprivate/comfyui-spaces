@@ -1,4 +1,4 @@
-// Send to Image Viewer's groups and its save-in-the-shot path (js/imageViewer_sendGroups.js).
+// Spaces Save's groups and its save-in-the-shot path (js/imageViewer_sendGroups.js).
 // Run: node --test tests/test_send_groups.mjs
 import test from "node:test";
 import assert from "node:assert/strict";

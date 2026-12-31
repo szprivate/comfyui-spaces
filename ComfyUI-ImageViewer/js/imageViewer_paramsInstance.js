@@ -156,7 +156,7 @@ export function createParamsInstance(v, host, st, saved, id) {
 
     function targetKey(m) {
         if (m === "node") {
-            // A node that shows and hides its rows (Send to Image Viewer) builds them again when it does.
+            // A node that shows and hides its rows (Spaces Save) builds them again when it does.
             const id = nodeTarget() || "";
             const n = id && app.graph ? app.graph.getNodeById(id) : null;
             return "node:" + id + ":" + ((n && n._imageViewerWidgetsRev) || 0);

@@ -322,7 +322,7 @@ async function runBranchToViewer(node, target, ctx) {
     const sinkId = `imageviewer_view_${Date.now()}_${++sinkSeq}`;
     pruned[sinkId] = {
         class_type: SEND_NODE,
-        _meta: { title: "Send To Image Viewer" },
+        _meta: { title: "Spaces Save" },
         inputs: { ...(await sinkDefaults()), ...SINK_SETTINGS, input: [rootId, target.slot] },
     };
 

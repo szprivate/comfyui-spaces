@@ -199,7 +199,7 @@ def prepare(custom, passes, input_dir, *, values=None, frame=0, folder_paths=Non
         raise RenderAiError("that workflow is too large")
     info = W.inspect(graph)
     if not info["outputs"]:
-        raise RenderAiError("the workflow saves nothing: it needs a SaveImage, PreviewImage or Send to Image Viewer "
+        raise RenderAiError("the workflow saves nothing: it needs a SaveImage, PreviewImage or Spaces Save "
                             "(title it comp:out if there are several)")
     film = [x["name"] for x in info["inputs"] if x["kind"] == "video"]
     if film:

@@ -24,7 +24,7 @@ Workflows without a shot share a History within the same ComfyUI user profile. C
 
 ## Groups
 
-Thumbnails are sorted into groups. The group comes from the `group` input of the Send node that produced the render, or from the agentY stage that saved it. The most recently used group is on top; inside a group the newest item comes first.
+Thumbnails are sorted into groups. The group comes from the `group` input of the Spaces Save node that produced the render, or from the agentY stage that saved it. The most recently used group is on top; inside a group the newest item comes first.
 
 | Action | Input |
 |---|---|
