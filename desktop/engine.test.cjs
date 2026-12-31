@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
 const {once} = require('node:events');
+const {LogTail} = require('./log.cjs');
 const {Engine, config, command} = require('./engine.cjs');
 const dir = require('node:os').tmpdir();
 const path = require('node:path');
@@ -22,6 +23,7 @@ test('reuse a healthy server, refuse an unrelated listener, never kill either', 
     t.after(() => server.close());
     const c = config({address:'http://127.0.0.1:' + server.address().port});
     const engine = new Engine();
+    engine.on('start', () => assert.fail('Reusing a server must not open the launch log'));
     const connect = () => engine.connect(c,()=>{},new AbortController().signal);
     assert.deepEqual(await connect(), {startedNow:false});
     assert.equal(engine.child,undefined);
@@ -48,6 +50,7 @@ http.server.HTTPServer(('127.0.0.1',int(sys.argv[sys.argv.index('--port')+1])),H
     t.after(()=>{engine.stop(); fs.rmSync(root,{recursive:true,force:true});});
     const c = config({root,address,python:process.env.COMFYUI_PYTHON || '/usr/bin/python3'});
     assert.deepEqual(await engine.connect(c,()=>{},AbortSignal.timeout(10000)), {startedNow:true});
+    assert.equal(engine.ready,true);
     const closed = once(engine.child,'close');
     engine.stop();
     await closed;
@@ -173,4 +176,45 @@ test('external Spaces is loaded from a private node directory without editing th
     touch(path.join(home,'existing','custom_nodes','other','__init__.py'));
     touch(path.join(home,'existing','custom_nodes','other','ComfyUI-ImageViewer','js','imageViewer.js'));
     assert.throws(()=>extensionArgs(root,['--base-directory',path.join(home,'existing')],data,source), /separate Spaces/);
+});
+
+test('launch log starts at spawn, keeps both streams on failure and resets for retry', async t => {
+    const root = fs.mkdtempSync(path.join(dir,'Spaces launch '));
+    t.after(() => fs.rmSync(root,{recursive:true,force:true}));
+    const file = path.join(root,'engine.log');
+    fs.writeFileSync(file, 'previous launch 🚀\n');
+    const engine = new Engine(file);
+    let tail;
+    engine.on('start', start => { tail = new LogTail(file, start); });
+    async function run(script) {
+        engine.start({root,python:process.execPath,args:['-e',script]});
+        engine.child.ref();
+        await once(engine.child,'close');
+        return tail.read();
+    }
+    const failed = await run('console.log("init"); console.error("failed"); process.exitCode = 1');
+    assert.match(engine.failure,/exited \(1\)/);
+    assert.deepEqual(failed, {reset:true,text:'init\nfailed\n'});
+    assert.deepEqual(await tail.read(), {});
+    assert.deepEqual(await run('console.log("retry")'), {reset:true,text:'retry\n'});
+    assert.match(fs.readFileSync(file,'utf8'), /previous launch.*\ninit\nfailed\nretry/);
+});
+
+test('log tail follows appended UTF-8, removes ANSI formatting and bounds large reads', async t => {
+    const root = fs.mkdtempSync(path.join(dir,'Spaces follow '));
+    t.after(() => fs.rmSync(root,{recursive:true,force:true}));
+    const file = path.join(root,'engine.log');
+    const tail = new LogTail(file);
+    assert.deepEqual(await tail.read(), {});
+    fs.writeFileSync(file,'\x1b[32mready\x1b[0m ');
+    const split = Buffer.from('✓');
+    fs.appendFileSync(file,split.subarray(0,1));
+    assert.deepEqual(await tail.read(),{reset:true,text:'ready '});
+    fs.appendFileSync(file,split.subarray(1));
+    assert.deepEqual(await tail.read(),{reset:false,text:'✓'});
+    fs.appendFileSync(file,'x'.repeat(1024*1024)+'last');
+    const {text,reset} = await tail.read();
+    assert.ok(reset && text.length <= 256 * 1024 && text.endsWith('last'));
+    fs.writeFileSync(file,'truncated');
+    assert.deepEqual(await tail.read(),{reset:true,text:'truncated'});
 });

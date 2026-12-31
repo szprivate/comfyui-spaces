@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'">
+<title>ComfyUI log · Spaces</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:#151619;color:#ebedef;color-scheme:dark;font:13px system-ui}
+header,footer,label,#state{display:flex;align-items:center;gap:10px}
+header,footer{padding:10px 16px}
+h1{font-size:15px;font-weight:600;white-space:nowrap;margin:0}
+#build{color:#bbc1cc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#state{margin-left:auto;white-space:nowrap;gap:7px}
+#state:before{content:'';width:8px;height:8px;border-radius:50%;background:#a5b0bc}
+#state[data-status="Starting"]:before{background:#ffc26b}
+#state[data-status="Running"]:before{background:#69da9e}
+#state[data-status="Stopped"]:before{background:#ff8383}
+pre{margin:0;flex:1;overflow:auto;background:#0e1013;color:#d4dbe3;border-block:1px solid #30333a;
+    padding:14px 16px;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace}
+pre:empty:before{content:'Waiting for log output…';color:#8892a0}
+#problem{color:#ffaaaa;padding:10px 16px 0;overflow-wrap:anywhere}
+label,button{cursor:pointer}input{accent-color:#86c5ff;margin:0}
+button{margin-left:auto;background:#30333a;color:white;border:1px solid #40454e;border-radius:6px;padding:6px 12px;font:inherit}
+button:hover{background:#40454e}
+</style></head>
+<body>
+<header><img width="24" height="24" src="../docs/logos/spaces-white.svg" alt="">
+<h1>ComfyUI log</h1><span id="build"></span><span id="state" role="status"></span></header>
+<pre id="output" tabindex="0" aria-label="ComfyUI output"></pre>
+<div id="problem" role="alert" hidden></div>
+<footer><label><input id="follow" type="checkbox" checked>Follow output</label>
+<button id="file">Open full log file</button></footer>
+</body></html>

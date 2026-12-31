@@ -1,8 +1,9 @@
-const {app, BrowserWindow, ipcMain, Menu, shell, dialog, screen} = require('electron');
+const {app, BrowserWindow, ipcMain, Menu, dialog, screen} = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const {Engine, config, folders, folderArguments, command} = require('./engine.cjs');
 
+const {installLogWindow} = require('./log.cjs');
 const {discover,register,isExtension,checkout,interpreter} = require('./builds.cjs');
 const {installBuild,targets} = require('./installer.cjs');
 const {prepare} = require('./prepare.cjs');
@@ -29,6 +30,7 @@ const file = path.join(data, 'engine.json');
 const engine = new Engine(path.join(app.getPath('userData'), 'engine.log'));
 let launcher, workspace, installation, task, settings, quitting = false, bounds;
 const secure = {sandbox:true, contextIsolation:true, nodeIntegration:false, webSecurity:true};
+const log = installLogWindow(engine, () => settings.installation, secure);
 if (!app.requestSingleInstanceLock()) {
     if (ayon) dialog.showErrorBox('Spaces is already open','Close Spaces before launching a new AYON task.');
     app.quit();
@@ -229,7 +231,6 @@ async function launch(input) {
         if (!signal.aborted) status(e.message,true);
     }
 }
-function log() { if (fs.existsSync(engine.log)) shell.openPath(engine.log); }
 function reportAyonError(error) {
     dialog.showErrorBox('AYON session unavailable',error.message + '\nRestart Spaces from the AYON Launcher.');
 }

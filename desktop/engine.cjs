@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const {EventEmitter} = require('node:events');
 const {spawn} = require('node:child_process');
 const {interpreter,isExtension} = require('./builds.cjs');
 
@@ -74,12 +75,14 @@ async function probe(c) {
     }
 }
 
-class Engine {
-    constructor(log) { this.log = log; }
+class Engine extends EventEmitter {
+    constructor(log) { super(); this.log = log; }
     start({root,python,args}) {
         const fd = fs.openSync(this.log, 'a', 0o600);
         this.failure = null;
+        this.ready = false;
         try {
+            const offset = fs.fstatSync(fd).size;
             const child = this.child = spawn(python, args, {
                 cwd: root, windowsHide: true, stdio: ['ignore',fd,fd]
             });
@@ -91,6 +94,7 @@ class Engine {
                 }
             });
             child.unref();
+            this.emit('start', offset);
         } finally { fs.closeSync(fd); }
     }
     async connect(c, status, signal, prepare) {
@@ -103,6 +107,7 @@ class Engine {
             signal.throwIfAborted();
             if (state === 'ready') {
                 if (!launched && !c.reuse) throw Error('A server is already running. Enable reuse or choose another port.');
+                if (this.child) this.ready = true;
                 return {startedNow: launched && !alreadyOwned};
             }
             if (state === 'occupied') throw Error('Server responded without Spaces. Check the address and extension installation.');

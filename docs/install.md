@@ -67,6 +67,12 @@ Keep the `comfyui-spaces` folder in place. On later launches, use the **Launch l
 - **Spaces → Choose ComfyUI installation…** switches builds while working. Save your work and finish jobs before **Save and restart** stops the current local engine.
 - To use a separately started or remote server, install the [browser extension](#browser-extension) on that server and enable **Connect to an existing server**.
 
+### ComfyUI startup log
+
+When Spaces starts a local build, the **ComfyUI log** window opens automatically. It shows startup messages and errors, then keeps following the running server. Scroll up to read an earlier message and tick **Follow output** to jump back to the latest line.
+
+Closing the log leaves ComfyUI running. Reopen it from **Spaces → Open engine log**. Choose **Open full log file** for older messages and installation details. For an existing or remote server, check the log where that server was started.
+
 ### Desktop Agent
 
 The local Agent is optional. On the build card, click **⋯**, enable **Set up the standalone Agent environment**, then choose **Save and connect**. Allow setup to install the additional packages when prompted.
