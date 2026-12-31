@@ -432,7 +432,7 @@ export function viewerActionById(id) {
 export function viewerCommands(getPanel) {
     return VIEWER_ACTIONS.map(action => ({
         id:       action.id,
-        label:    `ComfyUI Spaces: ${action.label}`,
+        label:    `Spaces: ${action.label}`,
         function: () => { runViewerAction(action, getPanel && getPanel()); },
     }));
 }

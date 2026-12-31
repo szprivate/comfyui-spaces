@@ -1,6 +1,10 @@
 const {contextBridge, ipcRenderer} = require('electron');
 // Available only in the bundled launcher's isolated local window.
 contextBridge.exposeInMainWorld('launcher', {
+    options: () => ipcRenderer.invoke('setup-options'),
+    install: options => ipcRenderer.invoke('install-build',options),
+    cancel: () => ipcRenderer.send('cancel-install'),
+    progress: callback => ipcRenderer.on('install-progress',(_,value) => callback(value)),
     scan: choose => ipcRenderer.invoke('scan-builds',choose),
     chooseFolder: current => ipcRenderer.invoke('choose-folder', current),
     start: config => ipcRenderer.send('launch', config),

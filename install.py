@@ -1,4 +1,4 @@
-"""ComfyUI Spaces installer. No arguments runs the ComfyUI Manager post-install hook."""
+"""Spaces installer. No arguments runs the ComfyUI Manager post-install hook."""
 import argparse
 import hashlib
 from importlib import metadata, util

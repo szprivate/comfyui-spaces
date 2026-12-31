@@ -1,1 +1,1 @@
-[Read this guide in ComfyUI Spaces](../../../../docs/spaces/pages/dev/motion-graphics-design.md)
+[Read this guide in Spaces](../../../../docs/spaces/pages/dev/motion-graphics-design.md)

@@ -1,10 +1,10 @@
-# Install ComfyUI Spaces
+# Install Spaces
 
 Choose **Spaces Desktop** for a separate app window or [install the extension](#browser-extension) to launch Spaces from ComfyUI in a browser.
 
 ## Spaces Desktop
 
-You need a working ComfyUI installation, Git with Git LFS, and Node.js 22.12 or newer with npm. Open a terminal in a folder outside ComfyUI and run
+Install Git with Git LFS. You can start with an existing ComfyUI installation or create one during setup. Open a terminal in a folder outside ComfyUI and run
 
 ```sh
 git clone --branch standalone https://github.com/szprivate/comfyui-spaces.git
@@ -14,15 +14,31 @@ cd comfyui-spaces
 | Platform | Install and scan | Launch later |
 | --- | --- | --- |
 | Windows | `.\install.bat` | `.\start_spaces.bat` |
-| macOS and Linux | `./install.sh` | `./start_spaces.sh` |
+| macOS | Double-click **install.command** | `./start_spaces.sh` |
+| Linux | `./install.sh` | `./start_spaces.sh` |
 
-The first run downloads Electron and registers local ComfyUI builds. Click a build card to start it. Only launch builds you trust. Spaces runs that build’s Python directly and prompts before installing missing packages into its environment. It loads the Spaces checkout through a private search path for that process. Keep the checkout in place. You can leave the build’s `custom_nodes` folder untouched.
+Setup reuses Node.js 22.12 or newer with npm when available. Otherwise it downloads a verified private copy of Node.js 24 into `.spaces-tools`. It also downloads Electron and registers local ComfyUI builds. The desktop scripts need a writable checkout and internet access during setup.
+
+![Spaces installer with a destination folder and hardware selection](spaces/images/desktop-setup.png)
+
+### Install a new build
+
+1. Choose a parent folder. Setup creates a unique subfolder for each build. Allow several GB of space, plus room for your models.
+2. Select your hardware. Choose Metal on Apple silicon, CUDA for supported NVIDIA drivers, ROCm for supported AMD GPUs on Linux, or CPU for basic testing. Install GPU drivers separately.
+3. Click **Install build**. Spaces checks the [latest stable ComfyUI release](https://github.com/Comfy-Org/ComfyUI/releases/latest), downloads it with Git, and uses a verified copy of uv to set up Python 3.12. It installs PyTorch, ComfyUI, the release’s [Manager requirements](https://github.com/Comfy-Org/ComfyUI/blob/master/manager_requirements.txt) and Spaces dependencies.
+4. Click **Launch Spaces**. Manager starts with the build. Add models separately. You can create another build later with **Install new build…**.
+
+**Open log** shows package installation details. Cancelling leaves the incomplete folder shown in the message. You can delete that folder before retrying. Incomplete builds stay out of the chooser.
+
+### Use an existing build
+
+Click **Use existing build**, then choose a card. Only launch builds you trust. Spaces runs that build’s Python directly and prompts before installing missing packages into its environment. It loads the Spaces checkout through a private search path for that process. Keep the checkout in place. You can leave the build’s `custom_nodes` folder untouched.
 
 ![Spaces Desktop showing two detected builds, Rescan and Scan folder](spaces/images/desktop-builds.png)
 
 ### Switch installations
 
-- Each card represents one installation. Click **⋯** to edit its Python, folders, address and arguments. Open **ComfyUI Spaces → Choose ComfyUI installation…** to switch while working. Save your work and finish jobs before **Save and restart** stops the current local engine.
+- Each card represents one installation. Click **⋯** to edit its Python, folders, address and arguments. Open **Spaces → Choose ComfyUI installation…** to switch while working. Save your work and finish jobs before **Save and restart** stops the current local engine.
 - **Rescan** checks common locations, including ComfyUI folders under your home directory and ComfyUI Desktop’s configured location. **Scan folder…** searches a selected build or a folder of builds up to four levels deep. Saved settings are preserved.
 - **Add build** lets you specify an existing folder containing `main.py` or a trusted server address. If Python was missed, enter the path to its executable in **Engine settings**. Extra arguments use a JSON list such as `["--lowvram"]`.
 - If a server is already using the selected port, stop it or choose another port. To reuse a running server, enable **Connect to an existing server**. A separately started or remote server must already have the [Spaces extension](#browser-extension) installed.
@@ -34,7 +50,7 @@ ComfyUI Cloud and extensions can open HTTPS sign-in windows in Spaces Desktop an
 
 ### ComfyUI folders
 
-Open **ComfyUI Spaces → Engine settings** and scroll to **ComfyUI folders**. Use **Browse** or enter the absolute path of an existing folder. **User** stores ComfyUI profiles, settings and workflows. Choose the **parent** of `default`. For example, if your History is in `shared/user_dir/default/imageviewer`, select `shared/user_dir`. Check the History path shown below the field or click **Use parent folder** to correct it. **Input** holds source files. **Output** receives generated files. Leave a field blank to use ComfyUI’s defaults or an existing command-line override. Remove duplicate folder flags from **Extra arguments** before setting a path here.
+Open **Spaces → Engine settings** and scroll to **ComfyUI folders**. Use **Browse** or enter the absolute path of an existing folder. **User** stores ComfyUI profiles, settings and workflows. Choose the **parent** of `default`. For example, if your History is in `shared/user_dir/default/imageviewer`, select `shared/user_dir`. Check the History path shown below the field or click **Use parent folder** to correct it. **Input** holds source files. **Output** receives generated files. Leave a field blank to use ComfyUI’s defaults or an existing command-line override. Remove duplicate folder flags from **Extra arguments** before setting a path here.
 
 Choose **Save and connect**. The folders take effect the next time Spaces starts ComfyUI locally. If the server is already running, finish any active jobs, stop that server and reopen Spaces. Existing files stay where they are. Remote servers use their own folders.
 

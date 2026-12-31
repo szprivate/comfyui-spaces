@@ -40,7 +40,7 @@ A key can therefore mean different things per space: <kbd>R</kbd> is scale on a 
 
 Every action is registered as a ComfyUI command:
 
-1. Open **Settings ▸ Keybinding** and search for `ComfyUI Spaces` or `Image Viewer`.
+1. Open **Settings ▸ Keybinding** and search for `Spaces` or `Image Viewer`.
 2. Double-click a row and press the new combination.
 
 Custom bindings work anywhere in ComfyUI while the viewer is open. If another extension already owns a default key, the row shows no binding, but the key still works while the pointer is over the viewer; the browser console lists these keys on startup.

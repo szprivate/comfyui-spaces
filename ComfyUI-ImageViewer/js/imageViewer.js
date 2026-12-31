@@ -167,8 +167,8 @@ function _ensureActionBarActiveStyle() {
             -webkit-mask: url("${spacesLogoUrl}") center / contain no-repeat;
             mask: url("${spacesLogoUrl}") center / contain no-repeat;
         }
-        [title="Toggle ComfyUI Spaces"].comfyui-image-viewer-actionbar-active,
-        button[title="Toggle ComfyUI Spaces"].comfyui-image-viewer-actionbar-active {
+        [title="Toggle Spaces"].comfyui-image-viewer-actionbar-active,
+        button[title="Toggle Spaces"].comfyui-image-viewer-actionbar-active {
             color: #f60 !important;
         }
     `;
@@ -178,7 +178,7 @@ function _ensureActionBarActiveStyle() {
 function _updateActionBarButtonState() {
     _ensureActionBarActiveStyle();
     try {
-        const nodes = Array.from(document.querySelectorAll('[title="Toggle ComfyUI Spaces"]'));
+        const nodes = Array.from(document.querySelectorAll('[title="Toggle Spaces"]'));
         if (nodes.length > 0) {
             nodes.forEach((node) => {
                 node.classList.toggle('comfyui-image-viewer-actionbar-active', isViewerPanelToggledOn);
@@ -215,7 +215,7 @@ function _toggleViewerPanelFromUi() {
 function registerSpacesSidebar() {
     const id = "comfyui-spaces";
     app.extensionManager?.registerSidebarTab?.({
-        id, type: "custom", title: "Spaces", tooltip: "Toggle ComfyUI Spaces",
+        id, type: "custom", title: "Spaces", tooltip: "Toggle Spaces",
         icon: "comfyui-spaces-logo",
         // Handle the command without displacing an open sidebar (including Agent).
         onToggle() {
@@ -226,7 +226,7 @@ function registerSpacesSidebar() {
         render(host) {
             const button = host.ownerDocument.createElement("button");
             button.type = "button";
-            button.textContent = "Toggle ComfyUI Spaces";
+            button.textContent = "Toggle Spaces";
             button.className = "comfy-btn";
             button.onclick = _toggleViewerPanelFromUi;
             host.replaceChildren(button);
@@ -2020,7 +2020,7 @@ const IMAGE_VIEWER_EXTENSION = {
     commands: [
         {
             id:    "ImageViewer.toggleViewer",
-            label: "Toggle ComfyUI Spaces",
+            label: "Toggle Spaces",
             function: () => {
                 _toggleViewerPanelFromUi();
             },
@@ -2030,7 +2030,7 @@ const IMAGE_VIEWER_EXTENSION = {
         // the user to assign, since every unmodified key is already spoken for.
         {
             id:    "ImageViewer.sendSelectionToViewer",
-            label: "ComfyUI Spaces: Send Selected Node To Image Viewer (runs the branch when needed)",
+            label: "Spaces: Send Selected Node To Image Viewer (runs the branch when needed)",
             function: () => sendSelectionToViewer({
                 getPanel:  () => globalViewerPanel,
                 showPanel: () => _setViewerPanelToggle(true, { syncDisplay: true }),
@@ -2042,12 +2042,12 @@ const IMAGE_VIEWER_EXTENSION = {
         ...viewerCommands(_activeViewerPanel),
         {
             id:    "ImageViewer.renderOnFarm",
-            label: "ComfyUI Spaces: Render this workflow on the farm",
+            label: "Spaces: Render this workflow on the farm",
             function: () => _renderOnFarm(),
         },
         {
             id:    "ImageViewer.openFarm",
-            label: "ComfyUI Spaces: Open the Farm",
+            label: "Spaces: Open the Farm",
             function: () => { _setViewerPanelToggle(true, { syncDisplay: true }); if (globalViewerPanel) globalViewerPanel.farmOpen(); },
         },
     ],
@@ -2057,14 +2057,14 @@ const IMAGE_VIEWER_EXTENSION = {
     // Comp's node graph in ComfyUI's own bottom panel, beside the canvas (imageViewer_compComfyTab.js).
     bottomPanelTabs: compBottomTabs(() => globalViewerPanel, () => _setViewerPanelToggle(true, { syncDisplay: true })),
     menuCommands: [
-        { path: ["Extensions", "ComfyUI Spaces"],
+        { path: ["Extensions", "Spaces"],
           commands: ["ImageViewer.toggleViewer", "ImageViewer.sendSelectionToViewer", "ImageViewer.openFarm", "ImageViewer.renderOnFarm"] },
     ],
     actionBarButtons: [
         {
             icon:    "comfyui-spaces-logo",
             label:   "Spaces",
-            tooltip: "Toggle ComfyUI Spaces",
+            tooltip: "Toggle Spaces",
             onClick: () => {
                 _toggleViewerPanelFromUi();
             },
@@ -2304,5 +2304,5 @@ app.registerExtension(IMAGE_VIEWER_EXTENSION);
 window.__imageViewerRegistered = true;
 if (window.__imageViewerLate) window.__imageViewerLateStart = _lateStart(IMAGE_VIEWER_EXTENSION);
 } catch (e) {
-    console.warn("ComfyUI Spaces standalone mode: extension registration skipped", e);
+    console.warn("Spaces standalone mode: extension registration skipped", e);
 }

@@ -1,4 +1,4 @@
-"""ComfyUI Spaces entry point. Keep the original module names and workflow IDs."""
+"""Spaces entry point. Keep the original module names and workflow IDs."""
 from importlib import import_module
 from pathlib import Path
 

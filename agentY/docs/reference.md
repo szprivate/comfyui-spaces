@@ -1,1 +1,1 @@
-[Read this guide in ComfyUI Spaces](../../docs/agent/reference.md)
+[Read this guide in Spaces](../../docs/agent/reference.md)

@@ -2,7 +2,7 @@
 name = "comfyui-spaces"
 license = "GPL-3.0-only"
 version = "1.0.2"
-description = "ComfyUI Spaces combines creative workspaces, canvas tools and an optional AI agent."
+description = "Spaces combines creative workspaces, canvas tools and an optional AI agent."
 readme = "README.md"
 requires-python = ">=3.10"
 dynamic = ["dependencies"]
@@ -11,4 +11,4 @@ dynamic = ["dependencies"]
 dependencies = {file = ["requirements.txt"]}
 
 [tool.comfy]
-DisplayName = "ComfyUI Spaces"
+DisplayName = "Spaces"

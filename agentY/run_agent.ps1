@@ -49,7 +49,7 @@ if ($Help) {
     Write-Host "  -NoUpdate                        Legacy option. Spaces updates separately."
     Write-Host "  -Help                            Show this help message and exit."
     Write-Host ""
-    Write-Host "Open the Agent tab in ComfyUI Spaces."
+    Write-Host "Open the Agent tab in Spaces."
     Write-Host "Update from the Spaces root with ComfyUI Python: python install.py update"
     Write-Host ""
     exit 0

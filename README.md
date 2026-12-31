@@ -1,11 +1,11 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/logos/spaces-white.svg">
-  <img src="docs/logos/spaces.svg" width="92" alt="ComfyUI Spaces">
+  <img src="docs/logos/spaces.svg" width="92" alt="Spaces">
 </picture>
 
-# ComfyUI Spaces
+# Spaces
 
-ComfyUI Spaces is an AI production studio inside ComfyUI. It combines a 3D application, a camera tracker, a non-linear video editor, a 2D retouching tool and a node-based compositor. The built-in ComfyUI Agent can use any OpenAI-compatible LLM endpoint.
+Spaces is an AI production studio for ComfyUI. It combines a 3D application, a camera tracker, a non-linear video editor, a 2D retouching tool and a node-based compositor. The built-in ComfyUI Agent can use any OpenAI-compatible LLM endpoint.
 
 [Install](docs/install.md) · [First workflow](docs/first-run.md) · [Tour the spaces](docs/spaces/index.md) · [Documentation](docs/index.md)
 
@@ -13,14 +13,14 @@ ComfyUI Spaces is an AI production studio inside ComfyUI. It combines a 3D appli
 
 ## Install
 
-For **Spaces Desktop**, install Git, Git LFS and Node.js 22.12 or newer with npm. Clone Spaces into its own folder outside your ComfyUI installations.
+For **Spaces Desktop**, install Git with Git LFS. Clone Spaces into its own folder outside ComfyUI.
 
 ```sh
 git clone --branch standalone https://github.com/szprivate/comfyui-spaces.git
 cd comfyui-spaces
 ```
 
-Run `install.bat` on Windows or `./install.sh` on Linux and macOS. Pick an existing ComfyUI build. Spaces finds its Python and checks the required packages. No venv activation is needed. On subsequent launches use `start_spaces.bat` or `./start_spaces.sh`.
+Open **install.bat** on Windows, **install.command** on macOS, or run `./install.sh` on Linux. Setup installs a private Node.js runtime if needed. Choose **Install build** for the latest stable ComfyUI with Manager, or **Use existing build**. No virtual environment activation is needed. Launch again with `start_spaces.bat` or `./start_spaces.sh`.
 
 Open **ComfyUI Graph** on the left rail. Drag any panel header onto another screen or choose **••• → Move to new window**. See [desktop setup](docs/install.md#spaces-desktop) to add a build, configure the Agent or share folders.
 
@@ -43,9 +43,11 @@ For **browser mode**, [install the extension](docs/install.md#browser-extension)
 
 ## Licensing
 
+Spaces is an independent project. ComfyUI is a trademark of Comfy Org. Comfy Org does not sponsor or endorse Spaces.
+
 Copyright (c) 2026 SebastianZilius
 
-ComfyUI Spaces and its first-party components use the [GNU General Public License version 3 only](LICENSE) (`GPL-3.0-only`),
+Spaces and its first-party components use the [GNU General Public License version 3 only](LICENSE) (`GPL-3.0-only`),
 including the [Viewer](ComfyUI-ImageViewer/LICENSE), [SZToolset](ComfyUI-SZToolset/LICENSE),
 [Agent](agentY/LICENSE), [core](agentY-core/LICENSE), [connector](agentY-comfyuiConnect/LICENSE)
 and [MCP](agentY-mcp/LICENSE). The [desktop launcher](desktop) and motion graphics renderer use the same licence.

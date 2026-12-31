@@ -1,6 +1,6 @@
 # Spaces creative workspace
 
-[Install ComfyUI Spaces](../docs/install.md) · [User guide](../docs/spaces/index.md) · [Settings](../docs/settings.md) · [License](LICENSE)
+[Install Spaces](../docs/install.md) · [User guide](../docs/spaces/index.md) · [Settings](../docs/settings.md) · [License](LICENSE)
 
 ## Trademarks and independence
 

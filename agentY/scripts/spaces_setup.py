@@ -1,4 +1,4 @@
-"""Optional terminal setup for the Agent bundled with ComfyUI Spaces."""
+"""Optional terminal setup for the Agent bundled with Spaces."""
 import getpass
 import json
 import os

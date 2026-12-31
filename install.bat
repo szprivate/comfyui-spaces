@@ -9,7 +9,7 @@ set "rc=%errorlevel%"
 popd
 exit /b %rc%
 :extension
-echo ComfyUI Spaces setup
+echo Spaces setup
 set "rc=1"
 set "py=%COMFYUI_PYTHON%"
 if defined py goto run

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'">
-<title>ComfyUI Spaces</title>
+<title>Spaces</title>
 <style>
 *{box-sizing:border-box}html{color-scheme:dark}body{margin:0;color:#ebedef;background:#151619;font:14px/1.5 system-ui;min-height:calc(100vh - 80px)}
 main{width:min(1150px,91%);margin:40px auto}header{display:flex;align-items:center;gap:14px;margin-bottom:26px}
@@ -42,11 +42,26 @@ form{max-width:680px;margin:auto}
 #state:before{background:#7fa8db}
 [hidden]{display:none!important}
 button:disabled{opacity:.6;cursor:progress}
+.primary{background:#86c5ff;color:#101a25}
+button:hover{filter:brightness(1.13)}
+#setup{background:#1b1d22;border:1px solid #383d46;color:inherit;width:min(620px,95vw);padding:26px 30px;border-radius:16px;box-shadow:0 12px 50px #0006}
+#setup::backdrop{background:#0b0c10bb;backdrop-filter:blur(5px)}
+#setup h3{margin:6px 0;font-size:23px;font-weight:600;letter-spacing:-.6px}
+#setup h2{color:#8ac5fa;font-size:11px}
+#setup p{color:#bec6d1;margin:6px 0 16px}
+#setup small{display:block;margin:10px 0}
+#setup label{color:#e6e9ed;font-weight:500}
+#setup progress{accent-color:#86c5ff;width:100%;margin:12px 0}
+#setup .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px;align-items:center}
+#setup .actions button:last-child{margin-left:auto}
+#setup #message{overflow-wrap:anywhere;white-space:pre-wrap}
+#setup .error{color:#ff9e92}
+#runtime{margin-top:20px;padding-top:12px;border-top:1px solid #373b44;color:#95cfb2}
 </style></head>
-<body><main><header><img src="../docs/logos/spaces-white.svg" alt=""><h1>ComfyUI <b>Spaces</b></h1></header>
+<body><main><header><img src="../docs/logos/spaces-white.svg" alt=""><h1><b>Spaces</b></h1></header>
 <section id="chooser" hidden>
 <div class="heading"><h2>Launch ComfyUI</h2><button id="rescan">Rescan</button><button id="folder">Scan folder…</button></div>
-<div id="builds"></div></section>
+<button class="primary" id="new-build">Install new build…</button><div style="height:14px"></div><div id="builds"></div></section>
 <div id="state" role="status">Starting Spaces…</div>
 <details><summary>Engine settings</summary><form>
 <fieldset><legend>ComfyUI installation</legend>
@@ -70,4 +85,25 @@ button:disabled{opacity:.6;cursor:progress}
 </fieldset>
 <label>Extra arguments as JSON<input name="args" placeholder='["--lowvram"]'></label>
 <footer><button type="submit">Save and connect</button><button type="button">Open engine log</button></footer>
-</form></details></main><script src="launcher.js"></script></body></html>
+</form></details></main>
+<dialog id="setup" aria-labelledby="setup-title">
+<h2>Spaces &nbsp; / &nbsp; Desktop setup</h2>
+<h3 id="setup-title">Install a new ComfyUI build</h3>
+<div id="choices">
+<p>Get the latest stable release with ComfyUI Manager enabled. Existing builds stay in place.</p>
+<div class="folder"><label>Install inside<input id="destination" spellcheck="false" required></label><button id="browse">Browse…</button></div>
+<small>Setup creates a new folder here. Allow several GB for downloads and packages.</small>
+<label>Processing hardware<select id="hardware"></select></label>
+<small>Choose the option that matches your drivers. CPU works without a GPU.</small>
+<small id="runtime"></small>
+<small>Includes Python 3.12, PyTorch and Spaces dependencies. Models are separate.</small>
+</div>
+<progress id="steps" max="7" hidden></progress>
+<div id="message" aria-live="polite"></div>
+<div class="actions">
+<button id="back">Use existing build</button>
+<button id="cancel" hidden>Cancel setup</button>
+<button id="logs" hidden>Open log</button>
+<button class="primary" id="install">Install build</button>
+</div>
+</dialog><script src="launcher.js"></script></body></html>

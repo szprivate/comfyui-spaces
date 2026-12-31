@@ -55,7 +55,7 @@ Options:
   --no-update                          Legacy option. Spaces updates separately.
   --help                               Show this help message and exit.
 
-Open the Agent tab in ComfyUI Spaces.
+Open the Agent tab in Spaces.
 Update from the Spaces root with ComfyUI Python: python install.py update
 
 EOF

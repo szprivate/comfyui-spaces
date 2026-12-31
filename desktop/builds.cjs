@@ -5,7 +5,7 @@ const {createHash} = require('node:crypto');
 
 const checkout = path.resolve(__dirname,'..');
 const file = p => fs.statSync(p,{throwIfNoEntry:false})?.isFile();
-const isBuild = dir => file(path.join(dir,'main.py')) && file(path.join(dir,'folder_paths.py'))
+const isBuild = dir => !file(path.join(dir,'..','.spaces-installing')) && file(path.join(dir,'main.py')) && file(path.join(dir,'folder_paths.py'))
     && file(path.join(dir,'nodes.py'));
 const isExtension = path.basename(path.dirname(checkout)).toLowerCase() === 'custom_nodes';
 
@@ -27,10 +27,18 @@ function build(root, base = root, platform = process.platform) {
     const name = path.basename(root);
     const useParent = /^comfyui$/i.test(name) && parent && /comfy|portable|build|install/i.test(parent);
     const desktop = base !== root;
+    const args = desktop ? ['--base-directory',base] : [];
+    if (!desktop && name === 'ComfyUI') {
+        try {
+            const info = JSON.parse(fs.readFileSync(path.join(root,'..','.spaces-build.json'),'utf8'));
+            args.push('--enable-manager');
+            if (info.device === 'cpu') args.push('--cpu');
+        } catch { /* An ordinary build. */ }
+    }
     return {
         root, python:interpreter(root,base,platform),
         installation:desktop ? 'ComfyUI Desktop' : useParent ? parent : name,
-        args:desktop ? ['--base-directory',base] : [], reuse:false
+        args, reuse:false
     };
 }
 

@@ -1,6 +1,6 @@
 # Spaces Agent
 
-[Install ComfyUI Spaces](../docs/install.md) · [User guide](../docs/agent/using-agentY.md) · [Settings](../docs/settings.md) · [GPL-3.0-only](LICENSE)
+[Install Spaces](../docs/install.md) · [User guide](../docs/agent/using-agentY.md) · [Settings](../docs/settings.md) · [GPL-3.0-only](LICENSE)
 
 ## Disclaimer
 

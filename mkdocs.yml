@@ -1,4 +1,4 @@
-site_name: ComfyUI Spaces
+site_name: Spaces
 site_description: An AI production studio inside ComfyUI
 use_directory_urls: false
 theme:

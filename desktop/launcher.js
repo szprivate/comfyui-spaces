@@ -116,7 +116,7 @@ window.launcher.ready(({text, error, edit, settings, installations}) => {
         active = settings.installation;
         select(profiles.has(active) ? active : '');
     } else picker.value = active;
-    if (error || !profiles.size) details.open = true;
+    if (error) details.open = true;
     if (error) statusLine.scrollIntoView({block:'nearest'});
 });
 form.onsubmit = event => {
@@ -141,3 +141,81 @@ for (const row of form.querySelectorAll('.folder')) {
     };
 }
 document.querySelector('footer button[type=button]').onclick = () => window.launcher.log();
+
+const byId = id => document.getElementById(id);
+const setup = byId('setup');
+const destination = byId('destination');
+const hardware = byId('hardware');
+const steps = byId('steps');
+const message = byId('message');
+let installing = false, completed;
+
+function openSetup() {
+    completed = null;
+    byId('setup-title').textContent = 'Install a new ComfyUI build';
+    byId('back').textContent = 'Use existing build';
+    byId('install').textContent = 'Install build';
+    byId('choices').hidden = false;
+    steps.hidden = byId('logs').hidden = true;
+    message.textContent = '';
+    setup.showModal();
+    byId('browse').focus();
+}
+byId('new-build').onclick = openSetup;
+byId('back').onclick = () => setup.close();
+setup.oncancel = event => { if (installing) event.preventDefault(); };
+byId('browse').onclick = async () => {
+    const folder = await window.launcher.chooseFolder(destination.value);
+    if (folder) destination.value = folder;
+};
+byId('logs').onclick = () => window.launcher.log();
+byId('cancel').onclick = () => {
+    byId('cancel').disabled = true;
+    message.textContent = 'Stopping setup…';
+    window.launcher.cancel();
+};
+window.launcher.progress(({number,label}) => {
+    steps.value = number - 1;
+    message.textContent = number + ' of 7 · ' + label + '…';
+});
+byId('install').onclick = async () => {
+    if (completed) {
+        setup.close();
+        window.launcher.start(completed);
+        return;
+    }
+    if (!destination.reportValidity()) return;
+    installing = true;
+    byId('cancel').hidden = byId('cancel').disabled = byId('logs').hidden = steps.hidden = false;
+    byId('choices').hidden = byId('back').hidden = byId('install').hidden = true;
+    byId('setup-title').textContent = 'Installing ComfyUI';
+    message.className = '';
+    steps.value = 0;
+    try {
+        const result = await window.launcher.install({parent:destination.value.trim(),device:hardware.value});
+        if (result.error) throw Error(result.error);
+        completed = result.profile;
+        steps.value = 7;
+        byId('setup-title').textContent = completed.installation + ' is ready';
+        message.textContent = 'Manager enabled · Python 3.12\n' + completed.root;
+        byId('back').textContent = 'All builds';
+        byId('install').textContent = 'Launch Spaces';
+    } catch (e) {
+        byId('setup-title').textContent = 'Setup incomplete';
+        message.className = 'error';
+        message.textContent = e.message;
+        steps.hidden = true;
+        byId('choices').hidden = false;
+        byId('install').textContent = 'Try again';
+    } finally {
+        installing = false;
+        byId('cancel').hidden = true;
+        byId('back').hidden = byId('install').hidden = false;
+    }
+};
+window.launcher.options().then(({parent,devices,node,first}) => {
+    destination.value = parent;
+    for (const [value,name] of Object.entries(devices)) hardware.add(new Option(name,value));
+    byId('runtime').textContent = '✓  Node.js ' + (node || '') + ' ready';
+    if (first) openSetup();
+});

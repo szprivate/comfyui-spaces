@@ -1,1 +1,1 @@
-[Read this guide in ComfyUI Spaces](../../../../docs/spaces/pages/dev/lora-dataset-design.md)
+[Read this guide in Spaces](../../../../docs/spaces/pages/dev/lora-dataset-design.md)

@@ -61,7 +61,7 @@ export function standaloneLogo(size, white = false) {
 export const spacesLogoUrl = "data:image/svg+xml," + encodeURIComponent(standaloneLogo(64));
 
 export function brandSpacesWindow(doc) {
-    doc.title = "ComfyUI Spaces";
+    doc.title = "Spaces";
     const icon = doc.createElement("link");
     icon.rel = "icon";
     icon.href = spacesLogoUrl;

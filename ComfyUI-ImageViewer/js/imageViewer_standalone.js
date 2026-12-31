@@ -76,7 +76,7 @@ export const StandaloneMixin = {
         if (!win) return null;
         this.setupGraphDropTarget(win);
         const doc = win.document;
-        doc.title = "ComfyUI Spaces · Window " + this.nextWindow++;
+        doc.title = "Spaces · Window " + this.nextWindow++;
         const base = doc.createElement("base");
         base.href = document.baseURI;
         doc.head.append(base);

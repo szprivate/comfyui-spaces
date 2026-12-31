@@ -1,1 +1,1 @@
-[Read this guide in ComfyUI Spaces](../../../docs/agent/setup/server.md)
+[Read this guide in Spaces](../../../docs/agent/setup/server.md)

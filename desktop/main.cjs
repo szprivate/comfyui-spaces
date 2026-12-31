@@ -4,16 +4,26 @@ const path = require('node:path');
 const {Engine, config, folders, folderArguments, command} = require('./engine.cjs');
 
 const {discover,register,isExtension,checkout,interpreter} = require('./builds.cjs');
+const {installBuild,targets} = require('./installer.cjs');
 const {prepare} = require('./prepare.cjs');
 const {allowedPopup} = require('./windows.cjs');
-const title = 'ComfyUI Spaces';
+const title = 'Spaces';
 app.setName(title);
 process.title = title;
 const installations = new Map();
+// Keep existing browser sessions, settings and build profiles after the rename.
+// Use the package ID on fresh installs to avoid other apps named Spaces.
+if (!app.commandLine.hasSwitch('user-data-dir')) {
+    const previous = path.join(app.getPath('appData'),'ComfyUI Spaces');
+    const directory = fs.existsSync(previous) ? previous : path.join(app.getPath('appData'),'comfyui-spaces-desktop');
+    fs.mkdirSync(directory,{recursive:true});
+    app.setPath('userData',directory);
+    app.setPath('sessionData',directory);
+}
 const data = app.getPath('userData');
 const file = path.join(data, 'engine.json');
 const engine = new Engine(path.join(app.getPath('userData'), 'engine.log'));
-let launcher, workspace, task, settings, quitting = false, bounds;
+let launcher, workspace, installation, task, settings, quitting = false, bounds;
 const secure = {sandbox:true, contextIsolation:true, nodeIntegration:false, webSecurity:true};
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => (launcher || workspace)?.focus());
@@ -40,12 +50,13 @@ function showLauncher(edit = false) {
     launcher.webContents.on('will-navigate', e => e.preventDefault());
     launcher.webContents.setWindowOpenHandler(() => ({action:'deny'}));
     launcher.on('closed', () => {
+        installation?.abort();
         launcher = null;
         task?.abort();
         if (!workspace) app.quit();
     });
     launcher.loadFile(path.join(__dirname,'index.html')).then(() => {
-        if (edit) status(installations.size ? 'Choose a ComfyUI build' : 'No builds found. Scan a folder or add a build.', false, true);
+        if (edit) status(installations.size ? 'Choose a ComfyUI build' : 'Install a new build or scan a folder to find an existing one.', false, true);
         else launch(settings);
     });
 }
@@ -115,6 +126,7 @@ async function checkGraph(win, address, toggle = false) {
     if (response === 2 && !win.isDestroyed()) win.webContents.reloadIgnoringCache();
 }
 async function launch(input) {
+    if (installation) return;
     task?.abort();
     task = new AbortController();
     const {signal} = task;
@@ -215,7 +227,36 @@ ipcMain.handle('choose-folder', async (event, current) => {
     });
     if (!canceled) return filePaths[0];
 });
+ipcMain.handle('setup-options', event => {
+    if (event.sender !== launcher?.webContents) return;
+    return {parent:path.join(app.getPath('home'),'ComfyUI-Installs'),devices:targets[process.platform],
+        node:process.env.SPACES_NODE_VERSION, first:!workspace && (process.argv.includes('--install') || (!isExtension && !installations.size))};
+});
+ipcMain.on('cancel-install',event => {
+    if (event.sender === launcher?.webContents) installation?.abort();
+});
+ipcMain.handle('install-build',async (event,options) => {
+    if (event.sender !== launcher?.webContents || installation) return;
+    installation = new AbortController();
+    const {signal} = installation;
+    const progress = (number,label) => event.sender.send('install-progress',{number,label});
+    const write = chunk => {
+        try { fs.appendFileSync(engine.log,chunk,{mode:0o600}); } catch { /* Log location unavailable. */ }
+    };
+    try {
+        const profile = await installBuild(options,{signal,progress,write});
+        const [added] = register(installations,[profile],config);
+        if (!workspace) settings = added;
+        save();
+        status(added.installation+' is ready. Manager is enabled.',false,true);
+        return {profile:added};
+    } catch (e) {
+        write(e.message+'\n');
+        return {error:e.message};
+    } finally { installation = null; }
+});
 ipcMain.handle('scan-builds', async (event, choose) => {
+    if (installation) return;
     if (event.sender !== launcher?.webContents) return;
     let roots;
     if (choose) {

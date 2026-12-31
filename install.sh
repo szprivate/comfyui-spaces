@@ -31,5 +31,5 @@ case "$python" in
     *) python="$PWD/$python" ;;
 esac
 cd "$root"
-printf 'ComfyUI Spaces setup using %s\n' "$python"
+printf 'Spaces setup using %s\n' "$python"
 exec "$python" -u install.py install --agent "$@"

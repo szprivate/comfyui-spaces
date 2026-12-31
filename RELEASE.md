@@ -1,4 +1,4 @@
-# ComfyUI Spaces v1.0.2
+# Spaces v1.0.2
 
 Linux and macOS now have an executable `install.sh`. It detects ComfyUI’s Python environment and installs the Viewer, SZToolset, sidebar and local Agent. The Agent uses a separate environment.
 
