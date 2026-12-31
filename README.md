@@ -72,7 +72,15 @@ and [MCP](agentY-mcp/LICENSE). The [desktop launcher](desktop) and motion graphi
 
 Third-party code and assets retain their own terms. The [ComfyUI backend](https://github.com/Comfy-Org/ComfyUI/blob/master/LICENSE) and [frontend](https://github.com/Comfy-Org/ComfyUI_frontend/blob/main/LICENSE) are separate dependencies. The bundled [official workflows and blueprints](https://github.com/Comfy-Org/workflow_templates) and their upstream content in customised workflows retain [Comfy Org’s MIT licence](agentY-core/comfyui_workflow_templates_official/LICENSE).
 
-### Paint clean-room implementation
+### Clean-room implementations
+
+Every Space is a clean-room implementation. We developed the tools independently from observable behaviour, published research and public specifications. This statement covers our own code. Third-party libraries, workflows and assets retain their own licences and credits.
+
+The [3D Space](docs/spaces/pages/3d.md) uses [Three.js](https://threejs.org/) for its scene and interactive viewport. Its optional **Path traced** mode uses Garrett Johnson’s [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer) with [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) for viewport previews and final renders.
+
+All three libraries use the MIT licence. See the bundled notices for [Three.js](ComfyUI-ImageViewer/vendor/three/LICENSE), [three-gpu-pathtracer](ComfyUI-ImageViewer/vendor/three/LICENSE.pathtracer) and [three-mesh-bvh](ComfyUI-ImageViewer/vendor/three/LICENSE.bvh).
+
+#### Paint clean-room implementation
 
 Paint is a clean-room implementation. It contains no source code, binaries, brushes, presets, icons or other assets from Adobe products, and no code taken from other image editors. Its tools are written from how they behave and from publicly available sources, such as published research papers (for example "Poisson Image Editing", Pérez et al., 2003) and Adobe's publicly published Photoshop file-format specification for reading and writing `.psd` files. Reading `.abr` brush files only reads the brush shapes stored in files you provide yourself. No Adobe brushes ship with this project.
 

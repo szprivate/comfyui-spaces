@@ -32,3 +32,7 @@ Start with [two images from your computer](../first-run.md), or jump straight to
 Right-click a History thumbnail and choose **Edit in Paint**, or drag it to the Edit timeline. To reuse a render on disk, open it in **Files**. Save each editable document as well as its rendered output. A movie alone cannot restore the tracks in a cut.
 
 Use the [Agent](../agent/using-agentY.md) to discuss a selection, [Dependencies](pages/dependencies.md) to trace a file to its sources, or [Dataset](pages/dataset.md) to review training images.
+
+## Clean-room implementations
+
+Every Space is a clean-room implementation. We developed the tools independently from observable behaviour, published research and public specifications. Third-party libraries, workflows and assets retain their own licences and credits. See [3D rendering](pages/3d.md#rendering-with-threejs) and [Paint’s clean-room notice](pages/paint-reference.md#clean-room-implementation) for details.
