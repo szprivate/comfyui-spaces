@@ -51,7 +51,7 @@ export const UIMixin = {
         else if (this.channelView === 'blue') channelFilter = 'url(#imageviewer-channel-blue)';
         else if (this.channelView === 'alpha') channelFilter = 'url(#imageviewer-channel-alpha)';
 
-        for (const el of [this.imgBase, this.imgCompare, this.videoBase]) {
+        for (const el of [this.imgBase, this.imgCompare, this.videoBase, this.videoCompare]) {
             if (!el) continue;
             const factor = Math.pow(2, exposure - (Number(el._imageViewerEv) || 0));
             const exposureFilter = `brightness(${factor.toFixed(3)})`;

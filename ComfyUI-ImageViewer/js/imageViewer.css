@@ -972,6 +972,7 @@ textarea.param-input {
 .history-tag-filter { flex: 0 1 auto; min-width: 0; min-height: 0; padding: 3px 4px; font-size: 11px; color: #999; background: rgba(30,30,30,0.9); border: 1px solid #444; border-radius: 6px; }
 .history-tag-filter.on { border-color: #f60; }
 .history-tag-filter option { color: #ddd; background: #1b1b1b; }
+.history-expand-all { grid-column:1/-1; padding:6px; cursor:pointer; color:var(--sp-accent); border:1px solid var(--sp-line); border-radius:4px; background:transparent; }
 .history-tag-empty { color: #666; font-size: 11px; padding: 10px 6px; text-align: center; }
 .history-restore { margin: 6px; padding: 6px; background: #222; color: #eee; border: 1px solid #333; font-size: 11px; }
 .history-restore:hover { border-color: #f60; color: #f60; }

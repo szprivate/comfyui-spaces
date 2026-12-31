@@ -333,3 +333,15 @@ def to_srgb(rgb, colorspace, ev=0.0):
     rgb *= gain
     _apply(_processor(linear), rgb)
     return rgb
+
+
+def video_lut(colorspace, ev=0.0):
+    """Sample the still processor on a display RGB cube, red varying fastest."""
+    if colorspace not in _load()["names"] or not -4 <= ev <= 4:
+        raise ValueError("Invalid input colourspace or exposure")
+    # Concentrate samples near black for linear footage and log curves.
+    axis = np.linspace(0, 1, 65, dtype=np.float32) ** 2
+    b, g, r = np.meshgrid(axis, axis, axis, indexing="ij")
+    pixels = np.stack((r, g, b), axis=-1).reshape(-1, 65, 3)
+    to_srgb(pixels, colorspace, ev)
+    return np.rint(np.clip(pixels, 0, 1) * 255).astype(np.uint8).tobytes()

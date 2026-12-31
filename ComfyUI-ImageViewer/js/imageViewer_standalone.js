@@ -63,6 +63,24 @@ export const StandaloneMixin = {
         requestAnimationFrame(align);
     },
 
+    // Pointer capture stays in the source window. Use screen coordinates
+    // to hit-test the other windows without giving up capture.
+    panelWindowPoint(source, ev) {
+        const inside = (win,x,y) => x >= 0 && y >= 0 && x < win.innerWidth && y < win.innerHeight;
+        if (inside(source?.win || window,ev.clientX,ev.clientY))
+            return {group:source,x:ev.clientX,y:ev.clientY};
+        for (const group of [...groups(this).reverse(), null]) {
+            if (group === source) continue;
+            const win = group?.win || window;
+            if (win.closed || win.document.hidden) continue;
+            const border = Math.max(0,(win.outerWidth - win.innerWidth)/2);
+            const x = ev.screenX - win.screenX - border;
+            const y = ev.screenY - win.screenY - Math.max(0,win.outerHeight-win.innerHeight-border);
+            if (inside(win,x,y)) return {group,x,y};
+        }
+        return {group:undefined,x:ev.clientX,y:ev.clientY};
+    },
+
     panelWindowActions(id) {
         return [
             ...(this.panelWindows.has(id) ? [{label:"Return to main window", run:() => this.movePanel(id,null)}] : []),
@@ -80,7 +98,7 @@ export const StandaloneMixin = {
         const win = window.open("", "_blank", features);
         if (!win) return null;
         const doc = win.document;
-        doc.title = "Spaces · Window " + this.nextWindow++;
+        doc.title = "ComfyUI Spaces · Window " + this.nextWindow++;
         const base = doc.createElement("base");
         base.href = document.baseURI;
         doc.head.append(base);

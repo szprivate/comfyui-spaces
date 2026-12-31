@@ -1712,6 +1712,18 @@ export const DockMixin = {
         const startX = e.clientX, startY = e.clientY;
         let started = false;
         let target = null;
+        const source = this.panelWindows?.get(id) || null;
+        const transferable = this.panelWindows && id !== "comfyGraph";
+        let destination = source;
+        const aim = ev => {
+            const point = transferable ? this.panelWindowPoint(source,ev) : {group:source,x:ev.clientX,y:ev.clientY};
+            if (point.group !== destination) {
+                destination = point.group;
+                this._dockPreviewWindow(destination);
+            }
+            target = destination === undefined ? null : this._dockDropTarget(point.x,point.y,id);
+            this._paintDockPreview(target,point.x,point.y,id);
+        };
 
         this._pointerDrag(header, e, (ev) => {
             if (!started) {
@@ -1719,13 +1731,23 @@ export const DockMixin = {
                 started = true;
                 this._beginDockDrag(id);
             }
-            target = this._dockDropTarget(ev.clientX, ev.clientY, id);
-            this._paintDockPreview(target, ev.clientX, ev.clientY, id);
-        }, () => {
+            if (!this._dockDragCancelled) aim(ev);
+        }, ev => {
             if (!started) return;
-            const cancelled = !!this._dockDragCancelled;
+            const cancelled = this._dockDragCancelled || ev.type !== "pointerup";
+            if (!cancelled) aim(ev);
             this._endDockDrag(id);
             if (cancelled) return;
+            if (destination === undefined) {
+                this.movePanel(id,undefined,{x:Math.round(ev.screenX-100),y:Math.round(ev.screenY-16)});
+                return;
+            }
+            if (destination !== source) {
+                if (!target) return;
+                this.movePanel(id,destination);
+                destination?.win.focus();
+                if (!destination) window.focus();
+            }
             this._dockDrop(id, target);
         });
     },
@@ -1748,7 +1770,6 @@ export const DockMixin = {
     _beginDockDrag(id) {
         const group = this.panelWindows?.get(id);
         const host = group?.container || this.container;
-        const overlay = group?.overlay || this.dockOverlay;
         this._dockDragId = id;
         // Escape cancels ONE drag. The flag used to be set and never cleared, so after a single Escape every later
         // drag found "nowhere" to drop and panels could not be moved again until the page was reloaded.
@@ -1761,8 +1782,22 @@ export const DockMixin = {
             const bar = el.querySelector(":scope > .panel-titlebar");
             if (bar) bar.classList.add("dragging");
         }
-        if (!overlay) return;
+        this._dockPreviewWindow(group);
+        const esc = (ev) => {
+            if (ev.key !== "Escape") return;
+            this._dockDragCancelled = true;
+            this._endDockDrag(id);
+        };
+        this._dockEscHandler = esc;
+        (host.ownerDocument.defaultView || window).addEventListener("keydown", esc, true);
+    },
 
+    _dockPreviewWindow(group) {
+        this._dockActiveOverlay?.classList.remove("active");
+        this._dockActiveOverlay?.replaceChildren();
+        const overlay = this._dockActiveOverlay = group?.overlay || this.dockOverlay;
+        if (!overlay) return;
+        const id = this._dockDragId;
         const doc = overlay.ownerDocument;
         overlay.innerHTML = "";
         this._dockPreviewEl = doc.createElement("div");
@@ -1774,21 +1809,14 @@ export const DockMixin = {
         overlay.appendChild(this._dockGhostEl);
         overlay.classList.add("active");
 
-        this._dockMeasure();
-
-        const esc = (ev) => {
-            if (ev.key !== "Escape") return;
-            this._dockDragCancelled = true;
-            this._endDockDrag(id);
-        };
-        this._dockEscHandler = esc;
-        (host.ownerDocument.defaultView || window).addEventListener("keydown", esc, true);
+        this._dockMeasure(group);
     },
 
     _endDockDrag(id) {
         const group = this.panelWindows?.get(id);
         const host = group?.container || this.container;
-        const overlay = group?.overlay || this.dockOverlay;
+        const overlay = this._dockActiveOverlay;
+        this._dockActiveOverlay = null;
         host?.classList?.remove("dock-drag-on");
         const el = id === VIEW_ID ? this.dockViewEl : this._dockPanelEl(id);
         if (el) {
@@ -1811,8 +1839,7 @@ export const DockMixin = {
 
     // Measured once per drag: nothing moves until the drop, so every pointermove after this is arithmetic — no
     // layout reads, no thrash.
-    _dockMeasure() {
-        const group = this.panelWindows?.get(this._dockDragId);
+    _dockMeasure(group = null) {
         if (group) {
             const main = group.row.getBoundingClientRect();
             const panels = DT.panels(group.root).filter(p => !p.behind).map(p => ({

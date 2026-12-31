@@ -84,3 +84,18 @@ test('reject ambiguous paths and duplicate flags, keep legacy extra arguments', 
         assert.throws(() => config({args,inputDir:dir}), /Remove --input-directory/);
     }
 });
+
+test('OAuth providers use HTTPS and localhost callbacks without opening arbitrary protocols', () => {
+    const {allowedPopup} = require('./windows.cjs');
+    const origin = 'http://127.0.0.1:8188';
+    for (const url of ['about:blank',origin + '/', 'https://provider.test/oauth', 'http://localhost:5000/callback',
+        'http://127.0.0.1:4567/', 'http://[::1]:9918']) assert.ok(allowedPopup(url,origin),url);
+    for (const url of ['file:///tmp/test','javascript:void(0)','http://localhost.evil.test','https://user:pass@example.org',
+        'data:text/html,hi','invalid']) assert.equal(allowedPopup(url,origin),false,url);
+});
+
+test('named installations accept existing engine settings', () => {
+    assert.equal(config({}).installation, 'Default');
+    assert.equal(config({installation:' Portable '}).installation,'Portable');
+    assert.throws(() => config({installation:' '}),/Name this installation/);
+});

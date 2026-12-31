@@ -101,6 +101,12 @@ class ViewerSpacesTests(unittest.TestCase):
         }"""))
         pg.evaluate("""() => {
             const p = __panel
+            p.comfyGraphPanel.querySelector(".ws-more").click()
+            const menu = p.shadowRoot.querySelector(".ws-popup:popover-open")
+            if (!menu) throw Error("Graph menu outside the top layer")
+            const r = menu.getBoundingClientRect()
+            if (!menu.contains(p.shadowRoot.elementFromPoint(r.x+10,r.y+10))) throw Error("Graph menu covered")
+            p._previzCloseAddMenu()
             p.togglePanelDocked('comfyGraph')
             p.setPanelDocked('history',true)
             window.g = p.movePanel('history')
@@ -117,6 +123,41 @@ class ViewerSpacesTests(unittest.TestCase):
         pg.evaluate("__panel.movePanel('history',null)")
         self.assertTrue(pg.evaluate("original === __panel.historyPanel && original.ownerDocument === document"))
         pg.evaluate("__panel.movePanel('params',null)")
+        self.assertEqual(self.errors, [])
+
+    def test_desktop_window_drag(self):
+        pg = self.page(True)
+        pg.wait_for_function("__panel._viewerStateRestored")
+        pg.evaluate("""() => {
+            const p = window.__panel
+            p.setPanelDocked('history',true)
+            p.setPanelDocked('params',true)
+            window.tear = (id,screenX,screenY) => {
+                const h = p._dockPanelEl(id).querySelector(".panel-titlebar")
+                const emit = (type,x,y) => h.dispatchEvent(new PointerEvent(type,{
+                    pointerId:23,button:0,bubbles:true,clientX:x,clientY:y,screenX,screenY
+                }))
+                emit("pointerdown",20,10)
+                emit("pointermove",-150,-90)
+                emit("pointerup",-150,-90)
+            }
+            tear('history',3500,100)
+            window.g = p.panelWindows.get('history')
+            tear('params',4500,100)
+            window.h = p.panelWindows.get('params')
+        }""")
+        self.assertTrue(pg.evaluate("!!g && !!h && g!==h"))
+        pg.evaluate("""() => {
+            const w=g.win
+            tear("params",w.screenX+w.outerWidth/2,w.screenY+w.outerHeight/2)
+        }""")
+        self.assertTrue(pg.evaluate("__panel.panelWindows.get('params')===g"))
+        self.assertTrue(pg.evaluate("__panel.paramsPanel.ownerDocument===g.win.document"))
+        pg.evaluate("""() => {
+            const r=__panel.dockViewEl.getBoundingClientRect()
+            tear("params",screenX+r.x+r.width/2,screenY+r.y+r.height/2)
+        }""")
+        self.assertTrue(pg.evaluate("__panel.paramsPanel.ownerDocument===document"))
         self.assertEqual(self.errors, [])
 
     def test_detached_render_headers(self):

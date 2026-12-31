@@ -13,6 +13,7 @@
 // before there was a choice. The selector shows whichever applies to the
 // picture that is up.
 
+import { videoColor } from "./imageViewer_videoColor.js";
 import { api } from "../../scripts/api.js";
 
 const STORE_KEY  = "imageviewer.viewer.colorIn";
@@ -51,6 +52,7 @@ export const ColorMixin = {
         sel.onchange = (e) => this.setColorIn(e.target.value);
         this._colorInfo = info;
         this.colorShow(this._colorFrame);
+        this.syncVideoColor();
         // Frames drawn before the list arrived went out without a colourspace.
         if (this._colorFrame) this.refreshView();
     },
@@ -131,6 +133,7 @@ export const ColorMixin = {
             this._exposureTimer = null;
             const o = this._colorFrame;
             if (!o || !this._colorInfo || this._cpOn) return;   // a comp draws its own picture
+            this.syncVideoColor();
             const cs = this.colorParam(o);
             if (cs && cs !== this._colorInfo.target) this.refreshView();
         }, 140);
@@ -141,10 +144,16 @@ export const ColorMixin = {
         this._colorFrame = imgObj || null;
         const sel = this.colorInSel;
         if (!sel || !this._colorInfo) return;
-        const usable = !!imgObj && !imgObj.url && IMAGE_RE.test(frameName(imgObj));
+        const usable = !!imgObj && ((!imgObj.url && IMAGE_RE.test(frameName(imgObj))) ||
+            (this._frameIsVideo?.(imgObj) && !this._frameIsAudio?.(imgObj)));
         sel.disabled = !usable;
         const cs = this.colorOf(imgObj);
         if (sel.value !== cs) sel.value = cs;
+    },
+
+    syncVideoColor() {
+        if (this._videoMode && !this._editPlayOn) videoColor(this,this.videoBase,this._colorFrame);
+        if (this._compareColorFrame) videoColor(this,this.videoCompare,this._compareColorFrame);
     },
 
     setColorIn(value) {
@@ -153,6 +162,7 @@ export const ColorMixin = {
         try {
             window.localStorage.setItem(STORE_KEY, JSON.stringify(this._colorChoice));
         } catch (e) {}
-        this.refreshView();
+        this.syncVideoColor();
+        if (!this._videoMode) this.refreshView();
     },
 };

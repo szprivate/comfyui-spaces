@@ -12,6 +12,8 @@ The History, its groups and their order (with the open tabs and the panel layout
 
 Open the context menu to see the restore source, server and filename. If a newer Electron copy conflicts with an AYON file, **Download local History copy** saves that copy as JSON. For AYON shots, repeated autosaves with an empty or unchanged History preserve an existing `.prev.json` backup.
 
+If the counter shows items but every group is collapsed, click **Show … hidden items** to expand them. Desktop keeps AYON History entries when their files are offline.
+
 Spaces Desktop follows the active workflow. Each AYON project, folder and task has its own History, tabs and layout in a `viewer_state.ayon_…json` file. Hover over the context button to see which History is open and its filename. A warning appears if unsaved changes block the switch. Save or close those tabs to continue.
 
 In Desktop, **Automatic** opens the one saved AYON History matching the shot and any sequence or task you entered. If several match, select one in **Saved AYON History**. **Manual history only** keeps the separate manual History accessible. Switching between them leaves their contents separate.

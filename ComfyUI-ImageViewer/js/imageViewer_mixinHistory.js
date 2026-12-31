@@ -466,7 +466,11 @@ export const HistoryMixin = {
     },
 
     async pruneMissingHistory() {
+        // Studio volumes may be offline or mounted differently in Electron.
+        // Never delete an AYON shot's snapshots based on a filesystem probe.
+        if (this.panelWindows && this._stateContext?.key?.startsWith("ayon:")) return;
         if (this._historyPruneInFlight) return;
+        const history = this.history;
         const entries = this._historyPathsToProbe();
         if (entries.length === 0) return;
         this._historyPruneInFlight = true;
@@ -487,7 +491,7 @@ export const HistoryMixin = {
                 else good.add(e.path);
             }
 
-            this._removeHistoryEntriesFor(confirmed);
+            if (history === this.history) this._removeHistoryEntriesFor(confirmed);
         } finally {
             this._historyPruneInFlight = false;
         }

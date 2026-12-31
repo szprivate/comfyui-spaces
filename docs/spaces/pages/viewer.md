@@ -45,7 +45,7 @@ A new render replaces the image on screen only while the newest History item is 
 | Hide overlays | <kbd>S</kbd> |
 | Framing mask (16:9, 2.39:1, custom …) | <kbd>Shift</kbd>+<kbd>G</kbd>; the ▾ next to the button sets ratio and opacity |
 
-Exposure, channel and colourspace only affect the display, never the file.
+For video, select the input colourspace of the RGB picture decoded by the browser. The Viewer applies the OCIO transform during playback and while paused. Choose **(as is)** to bypass it. Exposure, channel and colourspace only affect the display, never the file.
 
 ## Comparing
 

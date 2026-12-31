@@ -10,7 +10,7 @@ h1{font-size:28px;letter-spacing:-1px;font-weight:400;margin:0}img{width:53px}
 #state:before{content:'';flex:none;width:9px;height:9px;background:#ffc26b;border-radius:50%}
 #state.error:before{background:#ff8383}details{margin-top:24px;padding-top:16px;border-top:1px solid #363940}
 summary,button{cursor:pointer}summary{font-weight:600}label{display:block;color:#bbc1cc;margin-top:12px}
-input:not([type=checkbox]){width:100%;padding:9px;background:#0e1013;border:1px solid #3b414a;border-radius:6px;color:white;margin-top:4px}
+select,input:not([type=checkbox]){width:100%;padding:9px;background:#0e1013;border:1px solid #3b414a;border-radius:6px;color:white;margin-top:4px}
 input{accent-color:#6fbfff}button{background:#30333a;color:white;border:0;border-radius:6px;padding:10px 16px;font-weight:600}
 button[type=submit]{background:#86c5ff;color:#101a25}footer{margin-top:24px;display:flex;gap:10px}
 fieldset{margin:18px 0 0;padding:10px 14px 14px;border:1px solid #363940;border-radius:8px}
@@ -21,16 +21,21 @@ footer{position:sticky;bottom:0;background:#151619;padding:12px 0}
 <body><main><header><img src="../docs/logos/spaces-white.svg" alt=""><h1>ComfyUI <b>Spaces</b></h1></header>
 <div id="state" role="status">Starting Spaces…</div>
 <details><summary>Engine settings</summary><form>
+<fieldset><legend>ComfyUI installation</legend>
+<label>Saved installations<select id="installations"></select></label>
+<label>Installation name<input name="installation" required maxlength="80"></label>
+<small>Use a new name to save a separate installation.</small></fieldset>
 <label>ComfyUI server address<input name="address" type="url" required></label>
 <label><input name="autoStart" type="checkbox"> Start ComfyUI locally if offline</label>
 <label><input name="reuse" type="checkbox"> Connect to an existing server</label>
 <label><input name="stopOnExit" type="checkbox"> Stop ComfyUI on exit if Spaces launched it</label>
 <label><input name="agent" type="checkbox"> Start local Agent (Windows and macOS)</label>
-<label>ComfyUI folder<input name="root" placeholder="Detect from custom_nodes"></label>
+<div class="folder"><label>ComfyUI folder<input name="root" placeholder="Folder containing main.py"></label><button type="button" aria-label="Browse for ComfyUI folder">Browse…</button></div>
 <label>ComfyUI Python executable<input name="python" placeholder="Detect environment or portable Python"></label>
 <fieldset><legend>ComfyUI folders</legend>
 <small>Used when Spaces starts ComfyUI locally. Leave blank for the ComfyUI defaults.</small>
 <div class="folder"><label>User folder<input name="userDir" placeholder="Settings and workflows"></label><button type="button" aria-label="Browse for user folder">Browse…</button></div>
+<small id="user-hint"></small><button type="button" id="parent" hidden>Use parent folder</button>
 <div class="folder"><label>Input folder<input name="inputDir" placeholder="Source media"></label><button type="button" aria-label="Browse for input folder">Browse…</button></div>
 <div class="folder"><label>Output folder<input name="outputDir" placeholder="Generated files"></label><button type="button" aria-label="Browse for output folder">Browse…</button></div>
 </fieldset>

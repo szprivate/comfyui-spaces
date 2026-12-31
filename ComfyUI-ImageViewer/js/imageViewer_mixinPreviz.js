@@ -1448,20 +1448,30 @@ export const PrevizMixin = {
         if (menuClass) menu.classList.add(menuClass);
         fill(menu, entries);
         host.appendChild(menu);
+        // The native graph is a sibling stacking context above the viewer.
+        // A manual popover keeps the menu in its shadow root and above both.
+        const topLayer = this.panelWindows && doc === document && menu.showPopover;
+        if (topLayer) {
+            menu.popover = "manual";
+            Object.assign(menu.style, {position:"fixed", inset:"auto", margin:"0", overflow:"visible"});
+            menu.showPopover();
+        }
 
         // Where it was asked for, then pulled back inside the viewer.
         const h = host.getBoundingClientRect();
-        menu.style.left = `${x - h.left}px`;
-        menu.style.top  = `${y - h.top}px`;
+        const dx = topLayer ? 0 : h.left, dy = topLayer ? 0 : h.top;
+        menu.style.left = `${x - dx}px`;
+        menu.style.top  = `${y - dy}px`;
         // A long list (no submenus, which a scrolling box would clip) scrolls within the viewer's height.
         if (!menu.querySelector(":scope > .previz-menu-subwrap") && menu.scrollHeight > h.height - 20) {
             menu.style.maxHeight = `${Math.max(120, h.height - 20)}px`;
             menu.classList.add("scroll");
+            if (topLayer) menu.style.overflow = "auto";
         }
         const m = menu.getBoundingClientRect();
         // (A little short of the edge: the viewer's resize strip lies over its last pixels.)
-        if (m.bottom > h.bottom - 12) menu.style.top  = `${Math.max(0, y - h.top - m.height)}px`;
-        if (m.right  > h.right)  menu.style.left = `${Math.max(0, h.width - m.width - 4)}px`;
+        if (m.bottom > h.bottom - 12) menu.style.top = `${Math.max(h.top - dy, y - dy - m.height)}px`;
+        if (m.right > h.right) menu.style.left = `${Math.max(h.left - dx, h.right - dx - m.width - 4)}px`;
 
         // composedPath, because a listener on the document sees every event from
         // inside the shadow root retargeted to the host element.

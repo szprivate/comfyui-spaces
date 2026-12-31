@@ -4,13 +4,15 @@ const {spawn} = require('node:child_process');
 
 const folders = {userDir:'user', inputDir:'input', outputDir:'output'};
 const defaults = {
-    userDir: '', inputDir: '', outputDir: '',
+    installation:'Default', userDir: '', inputDir: '', outputDir: '',
     address: 'http://127.0.0.1:8188', autoStart: true, reuse: true,
     stopOnExit: true, agent: false, python: '', root: '', args: []
 };
 
 function config(input = {}) {
     const c = {...defaults, ...input};
+    if (typeof c.installation !== 'string' || !c.installation.trim()) throw Error('Name this installation.');
+    c.installation = c.installation.trim();
     const url = new URL(c.address);
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash)
         throw Error('Use an HTTP or HTTPS server address without credentials, query or fragment.');

@@ -708,6 +708,20 @@ export function createHistoryInstance(v, host, st, saved) {
         }
         st._historyHeadings = headsNow;
 
+        const total = sections.reduce((sum, section) => sum + section.count, 0);
+        ui.strip.dataset.historyCount = total;
+        if (total && sections.every(sec => !sec.indices.length)) {
+            const expand = doc.createElement("button");
+            expand.className = "history-expand-all";
+            expand.type = "button";
+            expand.textContent = "Show " + total + (total === 1 ? " hidden item" : " hidden items");
+            expand.onclick = () => {
+                for (const sec of sections) collapsed.delete(sec.group);
+                v.renderHistoryPanel();
+                v.queuePersistViewerState?.();
+            };
+            nodes.unshift(expand);
+        }
         if (stack.length && !nodes.length) {
             const none = doc.createElement('div');
             none.className = 'history-tag-empty';

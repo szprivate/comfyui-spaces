@@ -730,7 +730,11 @@ export const PlaybackMixin = {
         const wasHidden = v.style.display === "none";
         if (this.imgCompare) this.imgCompare.style.display = "none";
         v.style.display = "block";
-        if (wasHidden || keyChanged) this._syncCompareLayout();
+        if (wasHidden || keyChanged) {
+            this._syncCompareLayout();
+            this._compareColorFrame = vObj;
+            this.syncVideoColor?.();
+        }
 
         const fps = this._compareVideoFps || 24;
         if (this.isPlaying) {
@@ -769,7 +773,9 @@ export const PlaybackMixin = {
     },
 
     _hideCompareVideo() {
+        this._compareColorFrame = null;
         const v = this.videoCompare;
+        v?._displayColor?.dispose();
         if (!v) return;
         try { v.pause(); } catch (e) {}
         v.style.display = "none";
@@ -850,6 +856,8 @@ export const PlaybackMixin = {
         // A sound has nothing to show in the <video>: it plays hidden, and the
         // waveform stands in for it.
         const audio = isAudioFrame(imgObj);
+        this.colorShow?.(audio ? null : imgObj);
+        this.syncVideoColor?.();
         v.style.display = audio ? "none" : "block";
         v.loop  = (this.loopMode === "loop" || this.loopMode === "ping-pong");
         // Heard unless the bar's speaker is off (ViewerAudioMixin).
@@ -902,6 +910,7 @@ export const PlaybackMixin = {
     },
 
     _exitVideoMode() {
+        this.videoBase?._displayColor?.dispose();
         if (!this._videoMode) return;
         this._videoMode = false;
         this._pendingVideoFrame = null;

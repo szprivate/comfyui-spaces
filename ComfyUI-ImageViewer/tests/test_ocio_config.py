@@ -68,6 +68,20 @@ class OcioConfig(unittest.TestCase):
             os.environ["OCIO"] = cls.old_ocio
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
+    def test_video_lut_matches_still_processor(self):
+        import numpy as np
+        self.color_io.set_config("")
+        cs = self.color_io.info()["linear"]
+        for ev in (0, -1):
+            table = np.frombuffer(self.color_io.video_lut(cs, ev), dtype=np.uint8).reshape((65, 65, 65, 3))
+            rgb = np.array([[[0.75, 0.5, 0.25]]], dtype=np.float32) ** 2
+            expected = self.color_io.to_srgb(rgb, cs, ev)
+            np.testing.assert_array_equal(table[16, 32, 48], np.rint(expected[0, 0].clip(0, 1) * 255))
+        with self.assertRaises(ValueError):
+            self.color_io.video_lut("unknown space")
+        with self.assertRaises(ValueError):
+            self.color_io.video_lut(cs, float("nan"))
+
     def call(self, method, body=None, origin=True):
         async def go():
             app = web.Application()

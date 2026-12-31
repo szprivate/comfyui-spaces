@@ -1,8 +1,13 @@
 const {app, BrowserWindow, ipcMain, Menu, shell, dialog, screen} = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
-const {Engine, config, folders, folderArguments} = require('./engine.cjs');
+const {Engine, config, folders, folderArguments, command} = require('./engine.cjs');
 
+const {allowedPopup} = require('./windows.cjs');
+const title = 'ComfyUI Spaces';
+app.setName(title);
+process.title = title;
+const installations = new Map();
 const file = path.join(app.getPath('userData'), 'engine.json');
 const engine = new Engine(path.join(app.getPath('userData'), 'engine.log'));
 let launcher, workspace, task, settings, quitting = false, bounds;
@@ -10,15 +15,16 @@ const secure = {sandbox:true, contextIsolation:true, nodeIntegration:false, webS
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => (launcher || workspace)?.focus());
 function save() {
-    const {address, root, python, userDir, inputDir, outputDir, args, autoStart, reuse, agent, stopOnExit} = settings;
-    fs.writeFileSync(file, JSON.stringify({address, root, python, userDir, inputDir, outputDir, args, autoStart, reuse, agent, stopOnExit, bounds}, null, 2), {mode:0o600});
+    const {local, port, ...active} = settings;
+    installations.set(active.installation,active);
+    fs.writeFileSync(file, JSON.stringify({...active,installations:[...installations.values()],bounds}, null, 2), {mode:0o600});
 }
-function status(text, error = false) {
-    launcher?.webContents.send('state', {text, error, settings, log:engine.log});
+function status(text, error = false, edit = false) {
+    launcher?.webContents.send('state', {text, error, edit, settings, installations:[...installations.values()], log:engine.log});
 }
 function showLauncher(edit = false) {
     if (launcher) return launcher.focus();
-    launcher = new BrowserWindow({width:630,height:720,minWidth:470,minHeight:520,backgroundColor:'#151619',
+    launcher = new BrowserWindow({title,width:630,height:720,minWidth:470,minHeight:520,backgroundColor:'#151619',
         webPreferences:{...secure,preload:path.join(__dirname,'preload.cjs')}});
     launcher.removeMenu();
     launcher.webContents.on('will-navigate', e => e.preventDefault());
@@ -29,18 +35,21 @@ function showLauncher(edit = false) {
         if (!workspace) app.quit();
     });
     launcher.loadFile(path.join(__dirname,'index.html')).then(() => {
-        if (edit) status('Engine settings', true);
+        if (edit) status('Choose a ComfyUI installation', false, true);
         else launch(settings);
     });
 }
-function guard(win, origin) {
-    const allowed = url => url === 'about:blank' || new URL(url).origin === origin;
+function guard(win, origin, child = false) {
+    const allowed = url => child ? allowedPopup(url,origin)
+        : url === 'about:blank' || new URL(url).origin === origin;
     win.webContents.on('will-navigate', (event,url) => { if (!allowed(url)) event.preventDefault(); });
     win.webContents.on('will-redirect', (event,url) => { if (!allowed(url)) event.preventDefault(); });
-    win.webContents.setWindowOpenHandler(({url}) => allowed(url)
-        ? {action:'allow', overrideBrowserWindowOptions:{autoHideMenuBar:true,webPreferences:secure}}
+    // Preserve window.opener for OAuth postMessage and same-origin panels.
+    // Never propagate the workspace preload to a provider's window.
+    win.webContents.setWindowOpenHandler(({url}) => allowedPopup(url,origin)
+        ? {action:'allow', overrideBrowserWindowOptions:{autoHideMenuBar:true,webPreferences:{...secure}}}
         : {action:'deny'});
-    win.webContents.on('did-create-window', child => guard(child,origin));
+    win.webContents.on('did-create-window', popup => guard(popup,origin,true));
 }
 async function startAgent(address) {
     const headers = {Origin:new URL(address).origin};
@@ -92,8 +101,22 @@ async function launch(input) {
     let next;
     try {
         const c = config(input);
-        if (engine.child && ['address','root','python','args'].some(k => JSON.stringify(settings[k]) !== JSON.stringify(c[k])))
-            throw Error('Close Spaces before changing the running local engine. You can edit settings at next startup with --settings.');
+        if (engine.child && ['address','root','python','args',...Object.keys(folders)].some(k => JSON.stringify(settings[k]) !== JSON.stringify(c[k]))) {
+            if (c.local && c.autoStart && !c.reuse) command(c);
+            else if (c.local && c.autoStart) folderArguments(c);
+            const {response} = await dialog.showMessageBox(launcher, {
+                type:'question', message:'Restart Spaces to switch engines?',
+                detail:'Save your work first. Restart closes the workspace and stops the current local ComfyUI process, including any running jobs.',
+                buttons:['Cancel','Save and restart'],defaultId:0,cancelId:0
+            });
+            if (response !== 1) return;
+            settings = c;
+            save();
+            engine.stop();
+            app.relaunch();
+            app.quit();
+            return;
+        }
         const foldersChanged = Object.keys(folders).some(key => settings[key] !== c[key]);
         if (foldersChanged) folderArguments(c);
         settings = c;
@@ -120,7 +143,7 @@ async function launch(input) {
         }
         const visible = bounds?.width >= 400 && bounds.height >= 300 && screen.getAllDisplays().some(({workArea:r}) =>
             bounds.x >= r.x && bounds.x < r.x+r.width && bounds.y >= r.y && bounds.y < r.y+r.height);
-        next = new BrowserWindow({width:1440,height:920,...(visible ? bounds : {}),show:false,
+        next = new BrowserWindow({title,width:1440,height:920,...(visible ? bounds : {}),show:false,
             backgroundColor:'#151619',webPreferences:{...secure,preload:path.join(__dirname,'workspace-preload.cjs')}});
         // Revalidate extension modules when switching branches at the same URL.
         next.webContents.session.webRequest.onBeforeSendHeaders({urls:['*://*/extensions/*','*://*/*/extensions/*']},
@@ -128,6 +151,7 @@ async function launch(input) {
                 if (details.resourceType === 'script') details.requestHeaders['Cache-Control'] = 'no-cache';
                 done({requestHeaders:details.requestHeaders});
             });
+        next.on('page-title-updated', event => event.preventDefault());
         guard(next,new URL(c.address).origin);
         next.webContents.session.setPermissionRequestHandler((_wc,permission,done) => done(permission === 'fullscreen'));
         await next.loadURL(c.address + '/?image_viewer_only=1&spaces_desktop=1');
@@ -163,11 +187,16 @@ app.whenReady().then(() => {
     let edit = process.argv.includes('--settings');
     try {
         const saved = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file,'utf8')) : {};
-        bounds = saved.bounds;
-        settings = config(saved);
+        const {installations: profiles = [], bounds: savedBounds, ...active} = saved;
+        bounds = savedBounds;
+        settings = config(active);
+        for (const profile of profiles) installations.set(profile.installation,profile);
+        if (active.address) installations.set(settings.installation,active);
+        if (installations.size > 1) edit = true;
     } catch { settings = config(); edit = true; }
     Menu.setApplicationMenu(Menu.buildFromTemplate([
-        {label:'Spaces',submenu:[
+        {label:title,submenu:[
+            {label:'Choose ComfyUI installation…',click:()=>showLauncher(true)},
             {label:'Toggle ComfyUI Graph',accelerator:'CmdOrCtrl+Shift+G',click:() => {
                 if (!workspace) return;
                 workspace.focus();

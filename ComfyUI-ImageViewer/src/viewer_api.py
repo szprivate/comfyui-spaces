@@ -450,6 +450,16 @@ try:
             info = await asyncio.get_running_loop().run_in_executor(None, color_io.info)
             return web.json_response(info)
 
+        async def _imageviewer_video_lut(request):
+            from . import color_io
+            try:
+                cs = request.query.get("cs", "")
+                ev = float(request.query.get("ev", 0))
+                lut = await _off_loop(color_io.video_lut, cs, ev)
+            except ValueError as exc:
+                return web.json_response({"error": str(exc)}, status=400)
+            return web.Response(body=lut, content_type="application/octet-stream")
+
         def _timeline_media(params):
             """The film a timeline request is about: ``(path, allowed, error)``.
 
@@ -4111,6 +4121,8 @@ try:
         _safe_add("POST", "/api/imageviewer/push", _imageviewer_push)
         _safe_add("POST", "/api/imageviewer/browse_frames", _imageviewer_browse_frames)
         _safe_add("GET", "/imageviewer/view_file", _imageviewer_view_file)
+        _safe_add("GET", "/imageviewer/video_lut", _imageviewer_video_lut)
+        _safe_add("GET", "/api/imageviewer/video_lut", _imageviewer_video_lut)
         _safe_add("GET", "/imageviewer/colorspaces", _imageviewer_colorspaces)
         _safe_add("GET", "/api/imageviewer/colorspaces", _imageviewer_colorspaces)
         _safe_add("GET", "/imageviewer/thumb", _imageviewer_thumb)

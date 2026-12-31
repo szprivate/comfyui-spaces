@@ -8,19 +8,31 @@ Install the extension using the steps for your operating system below. For deskt
 
 Spaces checks `http://127.0.0.1:8188`. It reuses a running ComfyUI with Spaces installed or starts ComfyUI from the parent installation. It looks for a virtual environment or Windows portable Python. If startup fails, check **Open engine log**, enter the folder containing `main.py` and the absolute path to the Python executable, then choose **Save and connect**. Extra arguments use a JSON list such as `["--lowvram"]`.
 
-- Open **Spaces → Engine settings** with **Ctrl+,** or **Cmd+,**. To change a running local engine, quit and launch with `--settings`.
+- Open **ComfyUI Spaces → Engine settings** with **Ctrl+,** or **Cmd+,**. You can also launch with `--settings`.
 - For a trusted remote server, enter its address and enable **Connect to an existing server**. Install this branch on the server too. Automatic startup applies to local servers only. Windows and macOS can also start the local Agent in a separate terminal. On Linux, run `./agentY/run_agent.sh` separately.
 - By default, quitting stops the ComfyUI process Spaces started. Disable **Stop ComfyUI on exit** to keep jobs running. Separately started servers stay running.
 
+### Switch installations
+
+1. Open **ComfyUI Spaces → Choose ComfyUI installation…**. Under **Saved installations**, choose **Add installation…**.
+2. Enter a unique name. For a local installation, choose the ComfyUI folder containing `main.py` and check its Python environment. Install Spaces in each ComfyUI you use.
+3. Choose **Save and connect**. With multiple saved installations, Spaces asks which one to use on startup. To run two servers at once, give them different ports.
+
+Finish any running jobs and save your work before confirming **Save and restart**. This stops the local engine that Spaces started. If you connect to an existing server, its address determines which installation you get.
+
+### Sign in
+
+ComfyUI Cloud and extensions can open HTTPS sign-in windows in Spaces Desktop and return to a local callback. Agent MCP’s **Authorize…** opens the default browser on the Agent host. Finish signing in there and return to Spaces.
+
 ### ComfyUI folders
 
-Open **Spaces → Engine settings** and scroll to **ComfyUI folders**. Use **Browse** or enter the absolute path of an existing folder. **User** stores ComfyUI profiles, settings and workflows. **Input** holds source files. **Output** receives generated files. Leave a field blank to use ComfyUI’s defaults or an existing command-line override. Remove duplicate folder flags from **Extra arguments** before setting a path here.
+Open **ComfyUI Spaces → Engine settings** and scroll to **ComfyUI folders**. Use **Browse** or enter the absolute path of an existing folder. **User** stores ComfyUI profiles, settings and workflows. Choose the **parent** of `default`. For example, if your History is in `shared/user_dir/default/imageviewer`, select `shared/user_dir`. Check the History path shown below the field or click **Use parent folder** to correct it. **Input** holds source files. **Output** receives generated files. Leave a field blank to use ComfyUI’s defaults or an existing command-line override. Remove duplicate folder flags from **Extra arguments** before setting a path here.
 
 Choose **Save and connect**. The folders take effect the next time Spaces starts ComfyUI locally. If the server is already running, finish any active jobs, stop that server and reopen Spaces. Existing files stay where they are. Remote servers use their own folders.
 
 ### Troubleshooting
 
-If **ComfyUI Graph** is missing, try **Reload without cache**. Check **Spaces → Engine settings** for the server address. The server supplies the workspace code, even when Electron starts from a separate checkout. Check that the active ComfyUI installation loads the `standalone` branch in `custom_nodes/comfyui-spaces`. Restart that server after updating and reopen Spaces.
+If **ComfyUI Graph** is missing, try **Reload without cache**. Check **ComfyUI Spaces → Engine settings** for the server address. The server supplies the workspace code, even when Electron starts from a separate checkout. Check that the active ComfyUI installation loads the `standalone` branch in `custom_nodes/comfyui-spaces`. Restart that server after updating and reopen Spaces.
 
 [Work with the graph and extra windows](spaces/pages/workspace.md#desktop-windows)
 

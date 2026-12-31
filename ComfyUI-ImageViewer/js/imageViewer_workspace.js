@@ -449,11 +449,14 @@ export const WorkspaceMixin = {
                 t.classList.toggle("ws-filtered",!hit);
                 if (hit) matches++;
             }
-            count.textContent = matches;
+            // Collapsed groups have headings but no thumbnail DOM nodes.
+            const total = Number(strip.dataset.historyCount ?? matches);
+            count.textContent = query ? matches + "/" + total : total;
+            count.title = query ? "Matches in expanded groups / total items" : "History items including collapsed groups";
         };
         search.oninput = filter;
         this._wsHistoryWatch = new MutationObserver(filter);
-        this._wsHistoryWatch.observe(strip,{childList:true,subtree:true,attributes:true,attributeFilter:["title"]});
+        this._wsHistoryWatch.observe(strip,{childList:true,subtree:true,attributes:true,attributeFilter:["title","data-history-count"]});
         filter();
     },
 
