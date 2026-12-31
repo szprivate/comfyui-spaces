@@ -29,7 +29,7 @@ Run the command for your platform from the `comfyui-spaces` folder. Keep the ter
 | Windows | Double-click **install.bat** in File Explorer or run `.\install.bat` | **Spaces** in the Start menu |
 | Linux | `./install.sh` | **Spaces** in the applications menu |
 
-Approve the runtime download if prompted. Setup reuses Node.js 22.12 or newer with npm, or installs a private copy of Node.js 24 in `.spaces-tools`. Once the desktop runtime is ready, choose **Install Spaces**. The progress bar shows the application files being installed. Click **Continue in Spaces** to scan for ComfyUI installations. Each installation is called a **build**.
+Approve the runtime download if prompted. Setup reuses Node.js 22.12 or newer with npm, or installs a private copy of Node.js 24 in `.spaces-tools`. Once the desktop runtime is ready, review the [detected MCP clients](#connect-mcp-clients) and choose **Install Spaces**. The progress bar shows the application files being installed. Click **Continue in Spaces** to scan for ComfyUI installations. Each installation is called a **build**.
 
 | Platform | Installed application |
 | --- | --- |
@@ -81,13 +81,25 @@ When Spaces starts a local build, the **ComfyUI log** window opens automatically
 
 Closing the log leaves ComfyUI running. Reopen it from **Spaces → Open engine log**. Choose **Open full log file** for older messages and installation details. For an existing or remote server, check the log where that server was started.
 
+### Connect MCP clients
+
+When you install Spaces, setup looks for **Codex**, **Claude Code** and **Claude Desktop** on this computer. It selects detected clients automatically. Clear any you want to skip. If you select a client, setup installs a shared, isolated Python environment and checks the bundled MCP server before registering it in each client’s user settings.
+
+1. Click **Install Spaces** and review the result for each client. Existing Spaces and agentY entries stay in place.
+2. Launch a local ComfyUI build in Spaces, then restart the connected clients. The server reads the saved local build address at startup. Restart clients after switching ports.
+3. In Codex, run `codex mcp list`. In Claude Code, use `/mcp`. In Claude Desktop, check **Settings → Developer**. Try asking the client to list available workflow templates.
+
+To connect another client or retry a failed setup, open **Spaces → Engine settings → Connect MCP clients…**. If Claude Code is missing, check that the `claude` command is installed. On macOS, launching a GUI app can use a different search path from Terminal. If a custom entry was kept, review its command in that client before replacing it.
+
+Direct MCP tools can inspect and run workflows without the optional Spaces Agent. Each client uses its own model access. Paid services and workflows can still require keys. Delegating a task with [`agenty_turn`](agent/integrations/turn-api.md) uses the running Agent’s configured model.
+
 ### Desktop Agent
 
 After choosing a local build, select **Install Agent** or **Skip and launch**. You can reopen this page under **Spaces → Engine settings → Set up Agent…**. Choose the build and its Python first.
 
 - **API keys** accepts Anthropic, OpenAI, Gemini, DashScope, Hugging Face and ComfyUI keys. Local Ollama needs none. Key fields are masked. Existing keys are kept. New keys are saved as plain text in the installed `agentY/.env`. Keep that file private. The installer leaves secrets in the source checkout in place.
 - **MCP servers** lists the Agent’s presets. Tick a tool to see its credential fields. Existing servers keep their configuration. Running setup recipes is optional and can install software or change application preferences. Complete OAuth and any pending setup in **Settings → Spaces Agent → MCP servers**.
-- **Options** lets you select local, hybrid or cloud execution, a memory embedder, reverse image search and the Claude Code plugin.
+- **Options** lets you select local, hybrid or cloud execution, a memory embedder, reverse image search and the Claude Code plugin. The plugin also supplies MCP tools. If you want its extra skills and commands, deselect Claude Code in the client list before installing the plugin.
 
 Select **Start the Agent with this build** to have Spaces start and stop its local Agent on macOS, Windows or Linux. **Install Agent** creates an isolated Python environment and shows progress. Choose **Launch Spaces** when setup is complete. If the preferred Agent port is busy, the Agent uses the next available port for that session and tells the panel where to connect.
 

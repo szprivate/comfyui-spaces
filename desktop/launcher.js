@@ -162,6 +162,7 @@ function showPage(name,title,back,next) {
     page = name;
     byId('setup-title').textContent = title;
     for (const id of ['choices','application','agent-options']) byId(id).hidden = id !== name;
+    byId('clients').hidden = name !== 'clients' && name !== 'application';
     byId('back').textContent = back;
     byId('install').textContent = next;
     byId('back').hidden = !back;
@@ -233,7 +234,10 @@ function showTools(catalog) {
     byId('agent-start').checked = true;
     byId('recipe-label').hidden = true;
     for (const [label,key] of Object.entries(catalog.providers)) field(byId('providers'),key,label);
-    for (const [id,label] of Object.entries(catalog.features)) option(byId('features'),id,label);
+    for (const [id,label] of Object.entries(catalog.features)) {
+        option(byId('features'),id,id === 'claude_code_plugin' ?
+            'Claude Code plugin with skills and its own MCP server (skip if already connected)' : label);
+    }
     for (const tool of catalog.tools) {
         const box = option(byId('tools'),tool.id,tool.name);
         const info = document.createElement('small');
@@ -284,7 +288,29 @@ byId('agent-config').onclick = () => {
     const profile = readProfile();
     if (profile) openAgent(profile);
 };
+function showClients(clients) {
+    const list = byId('client-list');
+    list.replaceChildren();
+    for (const {id,name,found} of clients) {
+        const input = option(list,id,name);
+        input.checked = found;
+        input.disabled = !found;
+        const state = document.createElement('span');
+        state.textContent = found ? 'Detected' : 'Not found';
+        input.parentElement.append(state);
+    }
+}
+byId('connect-clients').onclick = async () => {
+    const {clients} = await window.launcher.options();
+    showClients(clients);
+    showPage('clients','Connect MCP clients','Cancel','Connect');
+    byId('install').disabled = !checked('client-list').length;
+};
+byId('client-list').onchange = () => {
+    if (page === 'clients') byId('install').disabled = !checked('client-list').length;
+};
 byId('install').onclick = async () => {
+    if (page === 'connected') return setup.close();
     if (page === 'installed') return window.launcher.openInstalled();
     if (page === 'complete') {
         setup.close();
@@ -293,15 +319,16 @@ byId('install').onclick = async () => {
     }
     if (page === 'choices' && !destination.reportValidity()) return;
     const options = page === 'choices' ? {parent:destination.value.trim(),device:hardware.value} :
-        page === 'application' ? {action:'application'} :
+        ['application','clients'].includes(page) ? {action:page,clients:checked('client-list')} :
         {action:'agent',profile:agentProfile,choices:agentChoices()};
     installing = true;
     const heading = byId('setup-title').textContent;
     byId('cancel').hidden = byId('cancel').disabled = steps.hidden = false;
-    byId('logs').hidden = page === 'application';
+    byId('logs').hidden = page === 'application' && !options.clients.length;
+    byId('clients').hidden = true;
     byId(page).hidden = byId('back').hidden = byId('install').hidden = true;
     byId('setup-title').textContent = page === 'choices' ? 'Installing ComfyUI' :
-        page === 'application' ? 'Installing Spaces' : 'Installing the Agent';
+        page === 'application' ? 'Installing Spaces' : page === 'clients' ? 'Connecting MCP clients' : 'Installing the Agent';
     message.className = '';
     steps.max = page === 'choices' ? 7 : 100;
     steps.value = 0;
@@ -310,7 +337,10 @@ byId('install').onclick = async () => {
         if (result.error) throw Error(result.error);
         if (page === 'application') {
             showPage('installed','Spaces is installed','','Continue in Spaces');
-            message.textContent = 'Next, select your ComfyUI build and configure the Agent.';
+            message.textContent = [result.connections,'Next, select your ComfyUI build and configure the Agent.'].filter(Boolean).join('\n\n');
+        } else if (page === 'clients') {
+            showPage('connected','Spaces MCP','','Done');
+            message.textContent = result.connections;
         } else if (page === 'choices') {
             await openAgent(result.profile);
         } else {
@@ -320,6 +350,7 @@ byId('install').onclick = async () => {
                 'Finish authorization in Settings → Spaces Agent → MCP servers.';
         }
     } catch (e) {
+        if (page === 'application') byId('clients').hidden = false;
         byId('setup-title').textContent = heading;
         message.className = 'error';
         message.textContent = e.message;
@@ -331,12 +362,13 @@ byId('install').onclick = async () => {
         byId('cancel').hidden = true;
     }
 };
-window.launcher.options().then(({parent,devices,node,first,application,wizard}) => {
+window.launcher.options().then(({parent,devices,node,first,application,wizard,clients}) => {
     destination.value = parent;
     offerAgent = first || wizard;
     for (const [value,name] of Object.entries(devices)) hardware.add(new Option(name,value));
     byId('runtime').textContent = '✓  Node.js ' + (node || '') + ' ready';
     if (application) {
+        showClients(clients);
         byId('app-folder').textContent = application;
         showPage('application','Install Spaces','Run from checkout','Install Spaces');
     } else if (first) openSetup();

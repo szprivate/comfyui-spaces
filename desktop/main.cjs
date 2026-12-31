@@ -8,6 +8,7 @@ const {discover,register,isExtension,checkout,interpreter} = require('./builds.c
 const {installBuild,targets} = require('./installer.cjs');
 const {installApplication,locations} = require('./application.cjs');
 const agentSetup = require('./agent-setup.cjs');
+const mcpClients = require('./mcp-clients.cjs');
 const {prepare} = require('./prepare.cjs');
 const {allowedPopup} = require('./windows.cjs');
 const {AyonSession,actions} = require('./ayon.cjs');
@@ -283,7 +284,7 @@ ipcMain.handle('choose-folder', async (event, current) => {
 ipcMain.handle('setup-options', event => {
     if (event.sender !== launcher?.webContents) return;
     return {parent:path.join(app.getPath('home'),'ComfyUI-Installs'),devices:targets[process.platform],
-        application:installingApp ? target.folder : null, wizard:process.argv.includes('--setup-build') || installingApp,
+        clients:mcpClients.choices(), application:installingApp ? target.folder : null, wizard:process.argv.includes('--setup-build') || installingApp,
         node:process.env.SPACES_NODE_VERSION, first:!workspace && (process.argv.includes('--setup-build') || process.argv.includes('--install') || (!isExtension && !installations.size))};
 });
 ipcMain.on('cancel-install',event => {
@@ -310,8 +311,17 @@ ipcMain.handle('install-build',async (event,options) => {
     try {
         if (options.action === 'application') {
             if (!installingApp) throw Error('Start the installer from a checkout.');
-            installedBinary = await installApplication(target,{signal,progress,shell});
-            return {installed:true};
+            const selected = options.clients || [];
+            installedBinary = await installApplication(target,{signal,shell,
+                progress:(n,label)=>progress(selected.length ? Math.floor(n*0.7) : n,label)});
+            const connections = selected.length ? await mcpClients.connect(selected,{
+                source:target.code,data,signal,write,progress:(n,label)=>progress(70+Math.floor(n*0.3),label)
+            }) : '';
+            return {installed:true,connections};
+        }
+        if (options.action === 'clients') {
+            const connections = await mcpClients.connect(options.clients,{source:checkout,data,signal,progress,write});
+            return {connections};
         }
         if (options.action === 'agent') {
             return await agentSetup.setupAgent(options.profile,options.choices,{signal,progress,write});

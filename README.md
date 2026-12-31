@@ -33,7 +33,7 @@ cd comfyui-spaces
 | Windows | Double-click **install.bat** or run `.\install.bat` | **Spaces** in the Start menu |
 | Linux | `./install.sh` | **Spaces** in the applications menu |
 
-Keep the terminal open while setup downloads Electron and, if needed, a private copy of Node.js. Click **Install Spaces**, then **Continue in Spaces**. The app installs for your account and opens the build chooser. Keep the checkout for updates.
+Keep the terminal open while setup downloads Electron and, if needed, a private copy of Node.js. Setup automatically selects detected [Codex, Claude Code and Claude Desktop clients](docs/install.md#connect-mcp-clients) for Spaces MCP. Review the selection and click **Install Spaces**, then **Continue in Spaces**. The app installs for your account and opens the build chooser. Keep the checkout for updates.
 
 ### 3. Choose a ComfyUI build
 

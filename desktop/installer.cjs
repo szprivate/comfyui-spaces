@@ -131,4 +131,4 @@ async function installBuild({parent,device}, {signal,progress,write,run=execute,
     }
 }
 
-module.exports = {targets,installBuild,execute};
+module.exports = {targets,installBuild,execute,pythonTool};

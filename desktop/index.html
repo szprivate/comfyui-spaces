@@ -68,7 +68,12 @@ button:hover{filter:brightness(1.13)}
 #setup code{display:block;background:#101115;border-radius:6px;padding:12px;overflow-wrap:anywhere}
 #setup #tools small{margin:3px 0 0 24px;font-size:12px;color:#aab1bf}
 #setup #tools label{display:block}
-#agent-config{margin-top:10px}
+#agent-config,#connect-clients{margin-top:10px}
+#clients{margin:12px 0;padding:12px 16px;border:1px solid #393d47;border-radius:10px}
+#clients label{display:flex;align-items:center;gap:8px;margin:6px 0}
+#clients label span{margin-left:auto;color:#91c8ff;font-size:12px}
+#clients label:has(:disabled){opacity:.6}
+#clients small{margin-bottom:0}
 </style></head>
 <body><main><header><img src="../docs/logos/spaces-white.svg" alt=""><h1><b>Spaces</b></h1></header>
 <section id="chooser" hidden>
@@ -87,6 +92,7 @@ button:hover{filter:brightness(1.13)}
 <label><input name="setupAgent" type="checkbox"> Set up the standalone Agent environment</label>
 <label><input name="agent" type="checkbox"> Start local Agent</label>
 <button type="button" id="agent-config">Set up Agent…</button>
+<button type="button" id="connect-clients">Connect MCP clients…</button>
 <div class="folder"><label>ComfyUI folder<input name="root" placeholder="Folder containing main.py"></label><button type="button" aria-label="Browse for ComfyUI folder">Browse…</button></div>
 <label>ComfyUI Python executable<input name="python" placeholder="Detect environment or portable Python"></label>
 <fieldset><legend>ComfyUI folders</legend>
@@ -107,6 +113,11 @@ button:hover{filter:brightness(1.13)}
 <small>Application location</small><code id="app-folder"></code>
 <small>Local settings and existing builds are kept. Close any running Agent before updating.</small>
 </div>
+<fieldset id="clients" hidden>
+<legend>Connect to Spaces MCP</legend>
+<div id="client-list"></div>
+<small>Selected apps can use Spaces tools to inspect and run workflows. Setup adds a local server to your user settings. Existing connections are kept.</small>
+</fieldset>
 <div id="agent-options" hidden>
 <p>Connect providers and tools, or use local Ollama without a key. Blank fields keep existing settings.</p>
 <label class="toggle"><input id="agent-start" type="checkbox" checked> Start the Agent with this build</label>
