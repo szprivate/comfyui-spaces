@@ -49,7 +49,17 @@ function guard(win, origin, child = false) {
     win.webContents.setWindowOpenHandler(({url}) => allowedPopup(url,origin)
         ? {action:'allow', overrideBrowserWindowOptions:{autoHideMenuBar:true,webPreferences:{...secure}}}
         : {action:'deny'});
-    win.webContents.on('did-create-window', popup => guard(popup,origin,true));
+    // The graph and other live panels still use the workspace's animation
+    // loop when displayed on another monitor, even if the workspace is hidden.
+    let panels = 0;
+    win.webContents.on('did-create-window', (popup, details) => {
+        guard(popup,origin,true);
+        if (child || details.url !== 'about:blank') return;
+        if (++panels === 1) win.webContents.setBackgroundThrottling(false);
+        popup.once('closed', () => {
+            if (--panels === 0 && !win.isDestroyed()) win.webContents.setBackgroundThrottling(true);
+        });
+    });
 }
 async function startAgent(address) {
     const headers = {Origin:new URL(address).origin};

@@ -44,7 +44,7 @@ const DROP_CASCADE = 28;
 // Viewer panels that drop onto the graph, oldest first, and whether the
 // page-wide listeners are in (see setupGraphDropTarget).
 const graphDropPanels = [];
-let graphDropListening = false;
+const graphDropWindows = new WeakSet();
 
 export const DnDMixin = {
 
@@ -412,7 +412,7 @@ export const DnDMixin = {
         // graph window use pointer coordinates directly. Detached windows still
         // need native drag-and-drop to cross the window boundary.
         box.addEventListener("pointerdown", (e) => {
-            if (box.ownerDocument.defaultView !== window || !e.shiftKey || e.button !== 0 ||
+            if (this.panelWindows?.has("comfyGraph") || box.ownerDocument.defaultView !== window || !e.shiftKey || e.button !== 0 ||
                 e.ctrlKey || e.metaKey || this.dockSpace() !== "viewer" || this._gridOn) return;
             const item = this._currentFrameDragItem();
             if (!item || item.kind === "model" || item.kind === "audio") return;
@@ -602,25 +602,26 @@ export const DnDMixin = {
     // One pair of listeners for the page, however many viewer panels there are
     // (each would otherwise handle the same drop again); the newest live panel
     // does the work.
-    setupGraphDropTarget() {
-        if (this._graphDropBound) return;
-        this._graphDropBound = true;
-        graphDropPanels.push(this);
-        if (graphDropListening) return;
-        graphDropListening = true;
+    setupGraphDropTarget(win = window) {
+        if (!this._graphDropBound) {
+            this._graphDropBound = true;
+            graphDropPanels.push(this);
+        }
+        if (graphDropWindows.has(win)) return;
+        graphDropWindows.add(win);
         const owner = () => {
             for (let i = graphDropPanels.length - 1; i >= 0; i--) {
                 if (graphDropPanels[i].isConnected !== false) return graphDropPanels[i];
             }
             return graphDropPanels[graphDropPanels.length - 1] || null;
         };
-        window.addEventListener("dragover", (e) => {
+        win.addEventListener("dragover", (e) => {
             const v = owner();
             if (!v || !v._dragHasHistoryPayload(e) || !v._isGraphDropTarget(e.target)) return;
             e.preventDefault(); e.stopPropagation();
             try { e.dataTransfer.dropEffect = "copy"; } catch (_) {}
         }, true);
-        window.addEventListener("drop", (e) => {
+        win.addEventListener("drop", (e) => {
             const v = owner();
             if (!v || !v._dragHasHistoryPayload(e) || !v._isGraphDropTarget(e.target)) return;
             e.preventDefault(); e.stopPropagation();

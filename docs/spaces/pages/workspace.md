@@ -4,7 +4,7 @@
 
 ## Desktop windows
 
-In Spaces Desktop, click **ComfyUI Graph** on the left rail to show the live workflow. You can also choose **ComfyUI Spaces → Toggle ComfyUI Graph** in the desktop app menu or press **Ctrl+Shift+G** (**Cmd+Shift+G** on macOS). Drag its divider to resize it or double-click its header to maximise. The native graph stays in the main window.
+In Spaces Desktop, click **ComfyUI Graph** on the left rail to show the live workflow. You can also choose **ComfyUI Spaces → Toggle ComfyUI Graph** in the desktop app menu or press **Ctrl+Shift+G** (**Cmd+Shift+G** on macOS). Drag its divider to resize it or double-click its header to maximise. Drag the Graph header onto a second monitor or choose **••• → Move to new window**. The same live workflow moves with the panel, including unsaved edits. You can group it with other panels and return it to the main window at any time.
 
 Drag a Spaces panel header out onto the desktop to open a new window. To move it between windows, drop the header over a visible panel in the destination window. Press **Esc** to cancel a drag. You can also use **••• → Move to new window**.
 

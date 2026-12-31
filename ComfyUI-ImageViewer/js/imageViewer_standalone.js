@@ -1,6 +1,5 @@
 import * as DT from "./imageViewer_dockTree.js";
-// The native ComfyUI Vue tree stays mounted in its original document. The dock
-// supplies its rectangle, preserving LiteGraph's input handlers and workflow.
+import { graphHost } from "./imageViewer_graphWindow.js";
 export function desktopMode() {
     if (window.spacesDesktopHost === true) return true;
     const query = new URLSearchParams(location.search);
@@ -38,29 +37,7 @@ export const StandaloneMixin = {
         style.textContent = "#undock-btn, #close-panel-btn { display:none !important }";
         this.shadowRoot.append(style);
 
-        // A splitter, maximise, or rail animation can move a panel without
-        // resizing it. Only measure while open and write when bounds change.
-        let last = "";
-        const align = () => {
-            if (!this.isConnected) return;
-            requestAnimationFrame(align);
-            if (!last && !this.graphOpen) return;
-            const root = document.querySelector("body > #vue-app,body > #app");
-            if (!root) return;
-            const r = this.graphOpen && slot.getBoundingClientRect();
-            const key = r.width && r.height ? [r.x,r.y,r.width,r.height].join(",") : "";
-            if (key === last) return;
-            last = key;
-            if (!key) {
-                root.style.visibility = "hidden";
-                root.style.pointerEvents = "none";
-                return;
-            }
-            Object.assign(root.style, {left:r.x+"px", top:r.y+"px", width:r.width+"px", height:r.height+"px",
-                visibility:"visible", pointerEvents:"auto"});
-            window.dispatchEvent(new Event("resize"));
-        };
-        requestAnimationFrame(align);
+        this.syncGraphHost = graphHost(this,slot);
     },
 
     // Pointer capture stays in the source window. Use screen coordinates
@@ -97,6 +74,7 @@ export const StandaloneMixin = {
         if (Number.isFinite(x) && Number.isFinite(y)) features += ",left=" + x + ",top=" + y;
         const win = window.open("", "_blank", features);
         if (!win) return null;
+        this.setupGraphDropTarget(win);
         const doc = win.document;
         doc.title = "ComfyUI Spaces · Window " + this.nextWindow++;
         const base = doc.createElement("base");
@@ -110,7 +88,7 @@ export const StandaloneMixin = {
         const container = this.container.cloneNode(false);
         const style = doc.createElement("style");
         style.textContent = `
-            :host {display:block!important;position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important}
+            :host {display:block!important;position:fixed!important;z-index:1!important;inset:0!important;width:100vw!important;height:100vh!important}
             .panel-container {display:flex!important;position:fixed!important;inset:0!important;
                 width:100vw!important;height:100vh!important;transform:none!important}
             .satellite {display:flex;flex:1;min-width:0;min-height:0;position:relative;overflow:hidden}
@@ -136,7 +114,7 @@ export const StandaloneMixin = {
     },
 
     movePanel(id, target, layout = {}) {
-        if (!panel(this,id) || id === "comfyGraph") return;
+        if (!panel(this,id)) return;
         const old = this.panelWindows.get(id);
         const group = target === undefined ? this.newPanelWindow(layout) : target;
         if (!group && target !== null) return;
@@ -173,7 +151,7 @@ export const StandaloneMixin = {
 
     windowPanelMenu(id,group) {
         const choices = this.panelSwitchGroups().flatMap(g => g.items)
-            .filter(it => it.id !== "comfyGraph" && it.id !== id);
+            .filter(it => it.id !== id);
         const add = (it,replace) => {
             if (!this.isPanelDocked(it.id)) this.setPanelDocked(it.id,true);
             this.movePanel(it.id,group);
@@ -210,7 +188,6 @@ export const StandaloneMixin = {
     },
 
     syncPanelWindows(place,used) {
-        this.graphOpen = this.isPanelFront("comfyGraph");
         for (const group of groups(this)) {
             group.container.className = this.container.className;
             group.container.style.cssText = this.container.style.cssText;
@@ -222,6 +199,9 @@ export const StandaloneMixin = {
                 panel(this,id).classList.toggle("window-max",group.max === id);
             }
         }
+        const graph = this.panelWindows.get("comfyGraph");
+        this.graphOpen = this.isPanelFront("comfyGraph") && (!!graph || !this._dockMaxId || this._dockMaxId === "comfyGraph");
+        this.syncGraphHost(graph?.win || window);
     },
 
     windowLayout() {
@@ -238,7 +218,7 @@ export const StandaloneMixin = {
         for (const g of old) g.win.close();
         for (const item of layout.slice(0,16)) {
             if (!Array.isArray(item?.ids)) continue;
-            const available = new Set(item.ids.filter(id => typeof id === "string" && id !== "comfyGraph" &&
+            const available = new Set(item.ids.filter(id => typeof id === "string" &&
                 !this.panelWindows.has(id) && (id === view || this._dockKnown(id)) && panel(this,id)));
             if (!available.size) continue;
             const group = this.newPanelWindow(item);

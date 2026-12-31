@@ -125,13 +125,75 @@ class ViewerSpacesTests(unittest.TestCase):
         pg.evaluate("__panel.movePanel('params',null)")
         self.assertEqual(self.errors, [])
 
-    def test_desktop_window_drag(self):
+    def test_graph_window(self):
         pg = self.page(True)
         pg.wait_for_function("__panel._viewerStateRestored")
         pg.evaluate("""() => {
+            const style = document.createElement('style')
+            style.textContent = '#vue-app {position:fixed; z-index:20; background:rgb(10, 20, 30)}'
+            document.head.append(style)
+            window.vue = document.createElement('div')
+            vue.id = 'vue-app'
+            vue.__vue_app__ = {unsaved:true}
+            window.canvas = document.createElement('canvas')
+            canvas.onclick = () => canvas.dataset.clicked = 'yes'
+            document.addEventListener('litegraph:canvas', e => window.edits.push(e.detail.subType))
+            window.edits = []
+            vue.append(canvas)
+            document.body.prepend(vue)
+            __panel.setPanelDocked('comfyGraph',true)
+        }""")
+        with pg.context.expect_page() as popup:
+            pg.evaluate("__panel.comfyGraphPanel.querySelector('.ws-more').click()")
+            pg.get_by_text('Move to new window',exact=True).click(timeout=4000)
+        win = popup.value
+        win.set_default_timeout(4000)
+        win.locator('#vue-app canvas').click()
+        self.assertTrue(pg.evaluate("""() => {
+            const g = __panel.panelWindows.get('comfyGraph')
+            const r = vue.getBoundingClientRect()
+            return vue.ownerDocument === g.win.document && canvas.dataset.clicked === 'yes'
+                && g.win.getComputedStyle(vue).backgroundColor === 'rgb(10, 20, 30)'
+                && document.getElementById('vue-app').__vue_app__ === vue.__vue_app__
+                && r.width>300 && r.height>150
+        }"""))
+        win.locator('#vue-app canvas').evaluate('''canvas => {
+            canvas.dispatchEvent(new CustomEvent("litegraph:canvas",{bubbles:true,detail:{subType:"after-change"}}))
+        }''')
+        self.assertEqual(pg.evaluate("edits"), ["after-change"])
+        win.locator('.ws-more').click()
+        win.get_by_text('Return to main window',exact=True).click()
+        pg.wait_for_function("document.getElementById('vue-app') === vue && vue.contains(canvas)")
+        pg.evaluate("""() => {
+            const p = __panel
+            p.setPanelDocked('history',true)
+            const g = p.movePanel('history')
+            p.movePanel('comfyGraph',g)
+            p.windowDrop(g,'comfyGraph',{kind:'tab',ref:{id:'history'}})
+            p.dockTabFront('history')
+        }""")
+        pg.wait_for_function("vue.style.visibility==='hidden'")
+        pg.evaluate("__panel.dockTabFront('comfyGraph')")
+        pg.wait_for_function("vue.style.visibility==='visible' && vue.ownerDocument !== document")
+        pg.evaluate("() => __panel.applyDockData(__panel.serializeDock())")
+        pg.wait_for_function("vue.ownerDocument === __panel.panelWindows.get('comfyGraph').win.document")
+        pg.evaluate("__panel.panelWindows.get('comfyGraph').win.close()")
+        pg.wait_for_function("vue.ownerDocument===document && vue.isConnected && vue.contains(canvas)")
+        self.assertEqual(self.errors, [])
+
+    def test_desktop_window_drag(self):
+        for panel in ("params", "comfyGraph"):
+            with self.subTest(panel=panel):
+                self.check_window_drag(panel)
+
+    def check_window_drag(self, panel):
+        pg = self.page(True)
+        pg.wait_for_function("__panel._viewerStateRestored")
+        pg.evaluate("""panel => {
+            window.panelId = panel
             const p = window.__panel
             p.setPanelDocked('history',true)
-            p.setPanelDocked('params',true)
+            p.setPanelDocked(panelId,true)
             window.tear = (id,screenX,screenY) => {
                 const h = p._dockPanelEl(id).querySelector(".panel-titlebar")
                 const emit = (type,x,y) => h.dispatchEvent(new PointerEvent(type,{
@@ -143,21 +205,21 @@ class ViewerSpacesTests(unittest.TestCase):
             }
             tear('history',3500,100)
             window.g = p.panelWindows.get('history')
-            tear('params',4500,100)
-            window.h = p.panelWindows.get('params')
-        }""")
+            tear(panelId,4500,100)
+            window.h = p.panelWindows.get(panelId)
+        }""",panel)
         self.assertTrue(pg.evaluate("!!g && !!h && g!==h"))
         pg.evaluate("""() => {
             const w=g.win
-            tear("params",w.screenX+w.outerWidth/2,w.screenY+w.outerHeight/2)
+            tear(panelId,w.screenX+w.outerWidth/2,w.screenY+w.outerHeight/2)
         }""")
-        self.assertTrue(pg.evaluate("__panel.panelWindows.get('params')===g"))
-        self.assertTrue(pg.evaluate("__panel.paramsPanel.ownerDocument===g.win.document"))
+        self.assertTrue(pg.evaluate("__panel.panelWindows.get(panelId)===g"))
+        self.assertTrue(pg.evaluate("__panel._dockPanelEl(panelId).ownerDocument===g.win.document"))
         pg.evaluate("""() => {
             const r=__panel.dockViewEl.getBoundingClientRect()
-            tear("params",screenX+r.x+r.width/2,screenY+r.y+r.height/2)
+            tear(panelId,screenX+r.x+r.width/2,screenY+r.y+r.height/2)
         }""")
-        self.assertTrue(pg.evaluate("__panel.paramsPanel.ownerDocument===document"))
+        self.assertTrue(pg.evaluate("__panel._dockPanelEl(panelId).ownerDocument===document"))
         self.assertEqual(self.errors, [])
 
     def test_detached_render_headers(self):

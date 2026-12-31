@@ -72,6 +72,7 @@ export const UIMixin = {
     // keystroke the viewer claims can be stopped before ComfyUI's own global
     // handler — which sits on window in the bubble phase — ever sees it.
     handleKeyDown(e) {
+        if (e.target?.dataset?.graphHost === "detached") return;
         if (this.container?.querySelector(".ws-dialog[open]")) return;
         const path = e.composedPath();
         // The shader graph owns its shortcuts, including F to frame its nodes.
@@ -166,6 +167,7 @@ export const UIMixin = {
     },
 
     handleKeyUp(e) {
+        if (e.target?.dataset?.graphHost === "detached") return;
         if (this.previzKeyUp) this.previzKeyUp(e);
         if (this._paintOn && this.paintKeyUp && this.paintKeyUp(e)) return;
         if (e.key === 'e' || e.key === 'E') {

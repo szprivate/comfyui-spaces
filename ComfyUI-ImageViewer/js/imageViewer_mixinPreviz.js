@@ -1450,7 +1450,7 @@ export const PrevizMixin = {
         host.appendChild(menu);
         // The native graph is a sibling stacking context above the viewer.
         // A manual popover keeps the menu in its shadow root and above both.
-        const topLayer = this.panelWindows && doc === document && menu.showPopover;
+        const topLayer = this.panelWindows && menu.showPopover;
         if (topLayer) {
             menu.popover = "manual";
             Object.assign(menu.style, {position:"fixed", inset:"auto", margin:"0", overflow:"visible"});

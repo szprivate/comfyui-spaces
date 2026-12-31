@@ -1713,7 +1713,7 @@ export const DockMixin = {
         let started = false;
         let target = null;
         const source = this.panelWindows?.get(id) || null;
-        const transferable = this.panelWindows && id !== "comfyGraph";
+        const transferable = !!this.panelWindows;
         let destination = source;
         const aim = ev => {
             const point = transferable ? this.panelWindowPoint(source,ev) : {group:source,x:ev.clientX,y:ev.clientY};

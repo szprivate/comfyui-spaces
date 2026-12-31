@@ -249,7 +249,7 @@ export const WorkspaceMixin = {
                     items.splice(2,0,{label,run: () => this.dockNewInstance(base,id,side)});
                 }
             }
-            if (this.panelWindows && id !== "comfyGraph") items.unshift(...this.panelWindowActions(id));
+            if (this.panelWindows) items.unshift(...this.panelWindowActions(id));
             popup(this,b,items);
         });
         more.onpointerdown = e => e.stopPropagation();
