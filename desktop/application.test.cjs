@@ -1,0 +1,75 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const exec = require('node:util').promisify(require('node:child_process').execFile);
+const {locations,installApplication} = require('./application.cjs');
+const {setupAgent} = require('./agent-setup.cjs');
+
+for (const platform of ['linux','win32','darwin']) {
+    test('install and update a user application on '+platform, async t => {
+        const home = await fs.mkdtemp(path.join(os.tmpdir(),'Spaces test '));
+        t.after(()=>fs.rm(home,{recursive:true,force:true}));
+        const source = path.join(home,'checkout');
+        const target = locations(home,path.join(home,'data'),platform,{});
+        const mac = platform === 'darwin';
+        const runtime = path.join(home,'dist');
+        const resources = path.join(runtime,target.resources);
+        await fs.mkdir(resources,{recursive:true});
+        const binary = mac ? 'Contents/MacOS/Electron' : platform==='win32' ? 'electron.exe':'electron';
+        await fs.mkdir(path.dirname(path.join(runtime,binary)),{recursive:true});
+        await fs.writeFile(path.join(runtime,binary),'runtime');
+        await fs.mkdir(path.join(source,'desktop'),{recursive:true});
+        const main = path.join('desktop','main.cjs');
+        await fs.writeFile(path.join(source,main),'entry');
+        await fs.writeFile(path.join(source,'desktop/Spaces.icns'),'icon');
+        await fs.writeFile(path.join(source,'.env'),'private');
+        await exec('git',['init'],{cwd:source});
+        await exec('git',['add','.'],{cwd:source});
+        const commands=[],progress=[];
+        const options = {source,resources,platform,signal:new AbortController().signal,
+            progress:n=>progress.push(n),run:async(file,args)=>{
+                commands.push(file);
+                if(file.endsWith('ditto'))await fs.cp(args[0],args[1],{recursive:true});
+            },shell:{writeShortcutLink(file,mode,opts){
+                assert.equal(opts.target,path.join(target.folder,target.binary));
+                commands.push('shortcut');
+                return true;
+            }}};
+        const installed = await installApplication(target,options);
+        assert.equal(await fs.readFile(installed,'utf8'),'runtime');
+        assert.equal(await fs.readFile(path.join(target.code,main),'utf8'),'entry');
+        assert.equal(progress.at(-1),100);
+        await assert.rejects(fs.access(path.join(target.code,'.env')));
+        if (mac) assert.equal(commands.at(-1),'/usr/bin/codesign');
+        if (platform==='linux')assert.ok((await fs.readFile(target.shortcut,'utf8')).includes(installed));
+        if (platform==='win32')assert.ok(commands.includes('shortcut'));
+        const env = path.join(target.code,'.env');
+        await fs.writeFile(env,'kept');
+        await fs.writeFile(path.join(source,main),'updated');
+        await installApplication(target,options);
+        assert.equal(await fs.readFile(env,'utf8'),'kept');
+        assert.equal(await fs.readFile(path.join(target.code,main),'utf8'),'updated');
+        await fs.unlink(path.join(target.folder,target.resources,'app','spaces-installed'));
+        await assert.rejects(installApplication(target,options),/unrelated application/);
+    });
+}
+
+test('Agent keys go to configuration stdin only, never command lines or logs',async()=>{
+    const choices={keys:{OPENAI_API_KEY:'synthetic-secret'}};
+    const log=[],calls=[],progress=[];
+    const result=await setupAgent({python:process.execPath},choices,{
+        signal:new AbortController().signal,progress:n=>progress.push(n),write:b=>log.push(b),
+        run:async(file,args,cwd,signal,write,input)=>{
+            calls.push([file,args]);
+            if(input){
+                assert.deepEqual(JSON.parse(input),choices);
+                write('synthetic-secret\nSPACES_SETUP_OK\n');
+            }else write('Installing packages');
+        }
+    });
+    assert.equal(result.pending,false);
+    assert.deepEqual(progress,[5,35,70,100]);
+    assert.ok(!JSON.stringify({log,calls}).includes('synthetic-secret'));
+});

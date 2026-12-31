@@ -1,4 +1,4 @@
-const {app, BrowserWindow, ipcMain, Menu, dialog, screen} = require('electron');
+const {app, BrowserWindow, ipcMain, Menu, shell, dialog, screen} = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const {Engine, config, folders, folderArguments, command} = require('./engine.cjs');
@@ -6,6 +6,8 @@ const {Engine, config, folders, folderArguments, command} = require('./engine.cj
 const {installLogWindow} = require('./log.cjs');
 const {discover,register,isExtension,checkout,interpreter} = require('./builds.cjs');
 const {installBuild,targets} = require('./installer.cjs');
+const {installApplication,locations} = require('./application.cjs');
+const agentSetup = require('./agent-setup.cjs');
 const {prepare} = require('./prepare.cjs');
 const {allowedPopup} = require('./windows.cjs');
 const {AyonSession,actions} = require('./ayon.cjs');
@@ -26,6 +28,10 @@ if (!app.commandLine.hasSwitch('user-data-dir')) {
     app.setPath('sessionData',directory);
 }
 const data = app.getPath('userData');
+const target = locations(app.getPath('home'),data);
+const installingApp = process.argv.includes('--install') && checkout !== target.code && !isExtension;
+const privateNode = path.join(checkout,'.spaces-tools','node-v24.24.0',process.platform === 'win32' ? '' : 'bin');
+if (fs.existsSync(privateNode)) process.env.PATH = privateNode + path.delimiter + (process.env.PATH || '');
 const file = path.join(data, 'engine.json');
 const engine = new Engine(path.join(app.getPath('userData'), 'engine.log'));
 let launcher, workspace, installation, task, settings, quitting = false, bounds;
@@ -91,6 +97,7 @@ function guard(win, origin, child = false) {
         });
     });
 }
+let agentChild;
 async function startAgent(address) {
     const headers = {Origin:new URL(address).origin};
     const options = {headers,redirect:'error',signal:AbortSignal.timeout(10000)};
@@ -100,7 +107,23 @@ async function startAgent(address) {
         const health = await fetch('http://127.0.0.1:' + port + '/agentY/health', {
             redirect:'error',signal:AbortSignal.timeout(1500)
         }).catch(() => null);
-        if (health?.ok) return;
+        const body = health?.ok && await health.json().catch(() => null);
+        if (body?.status === 'ok' && typeof body.pipeline === 'boolean') return;
+    }
+    if (fs.existsSync(agentSetup.python) && (!info.root || path.resolve(info.root) === agentSetup.root)) {
+        if (agentChild) return;
+        const fd = fs.openSync(path.join(data,'agent.log'),'a',0o600);
+        try {
+            const child = agentChild = require('node:child_process').spawn(agentSetup.python,
+                ['-u','-m','src.agenty_ui_server'],{cwd:agentSetup.root,windowsHide:true,
+                    env:{...process.env,AGENTY_COMFYUI_URL:address},stdio:['ignore',fd,fd]});
+            child.once('error',e=>dialog.showErrorBox('Agent could not start',e.message));
+            child.once('close',code=>{
+                agentChild = null;
+                if (code && !quitting) dialog.showErrorBox('Agent stopped','See '+path.join(data,'agent.log'));
+            });
+        } finally { fs.closeSync(fd); }
+        return;
     }
     const result = await fetch(address + '/api/agent/start_host', {...options,method:'POST'});
     if (!result.ok) {
@@ -158,7 +181,7 @@ async function launch(input) {
             settings = c;
             save();
             engine.stop();
-            const args = process.argv.slice(1).filter(a => !['--settings','--install','--resume-build'].includes(a));
+            const args = process.argv.slice(1).filter(a => !['--settings','--install','--setup-build','--resume-build'].includes(a));
             app.relaunch({args:[...args,'--resume-build']});
             app.quit();
             return;
@@ -260,10 +283,21 @@ ipcMain.handle('choose-folder', async (event, current) => {
 ipcMain.handle('setup-options', event => {
     if (event.sender !== launcher?.webContents) return;
     return {parent:path.join(app.getPath('home'),'ComfyUI-Installs'),devices:targets[process.platform],
-        node:process.env.SPACES_NODE_VERSION, first:!workspace && (process.argv.includes('--install') || (!isExtension && !installations.size))};
+        application:installingApp ? target.folder : null, wizard:process.argv.includes('--setup-build') || installingApp,
+        node:process.env.SPACES_NODE_VERSION, first:!workspace && (process.argv.includes('--setup-build') || process.argv.includes('--install') || (!isExtension && !installations.size))};
 });
 ipcMain.on('cancel-install',event => {
     if (event.sender === launcher?.webContents) installation?.abort();
+});
+ipcMain.handle('agent-catalog', async (event,profile) => {
+    if (event.sender !== launcher?.webContents) return;
+    return agentSetup.catalog(profile);
+});
+let installedBinary;
+ipcMain.on('open-installed', event => {
+    if (event.sender !== launcher?.webContents || !installedBinary || installation) return;
+    app.relaunch({execPath:installedBinary,args:['--setup-build']});
+    app.quit();
 });
 ipcMain.handle('install-build',async (event,options) => {
     if (event.sender !== launcher?.webContents || installation) return;
@@ -274,6 +308,14 @@ ipcMain.handle('install-build',async (event,options) => {
         try { fs.appendFileSync(engine.log,chunk,{mode:0o600}); } catch { /* Log location unavailable. */ }
     };
     try {
+        if (options.action === 'application') {
+            if (!installingApp) throw Error('Start the installer from a checkout.');
+            installedBinary = await installApplication(target,{signal,progress,shell});
+            return {installed:true};
+        }
+        if (options.action === 'agent') {
+            return await agentSetup.setupAgent(options.profile,options.choices,{signal,progress,write});
+        }
         const profile = await installBuild(options,{signal,progress,write});
         const [added] = register(installations,[profile],config);
         if (!workspace) settings = added;
@@ -301,9 +343,9 @@ ipcMain.handle('scan-builds', async (event, choose) => {
 });
 ipcMain.on('launch',(e,c) => { if (e.sender === launcher?.webContents) launch(c); });
 ipcMain.on('log',e => { if (e.sender === launcher?.webContents) log(); });
-app.on('will-quit',() => { quitting=true; task?.abort(); if (settings?.stopOnExit) engine.stop(); });
+app.on('will-quit',() => { quitting=true; task?.abort(); agentChild?.kill(); if (settings?.stopOnExit) engine.stop(); });
 app.whenReady().then(async () => {
-    const setup = process.argv.includes('--install');
+    const setup = process.argv.includes('--install') || process.argv.includes('--setup-build');
     const first = !fs.existsSync(file);
     let edit = setup || process.argv.includes('--settings') || !isExtension;
     try {

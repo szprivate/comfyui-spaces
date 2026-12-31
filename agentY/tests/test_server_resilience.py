@@ -48,5 +48,49 @@ class ServeResilientTest(unittest.TestCase):
         self.assertTrue(srv.server_failure())
 
 
+
+class PortSelection(unittest.TestCase):
+    def test_listener_binds_next_port_without_displacing_existing_hosts(self):
+        import socket
+        import urllib.request
+        import threading
+        import contextlib
+
+        def app(environ, start_response):
+            start_response("200 OK", [("Content-Type", "text/plain")])
+            return [b"ready"]
+
+        with contextlib.ExitStack() as stack:
+            # Find three adjacent available ports, keeping the first two busy.
+            for _ in range(20):
+                try:
+                    first = stack.enter_context(socket.socket())
+                    first.bind(("127.0.0.1", 0))
+                    port = first.getsockname()[1]
+                    if port > 65533:
+                        continue
+                    first.listen()
+                    second = stack.enter_context(socket.socket())
+                    second.bind(("127.0.0.1", port + 1))
+                    second.listen()
+                    with socket.socket() as check:
+                        check.bind(("127.0.0.1", port + 2))
+                    break
+                except OSError:
+                    continue
+            else:
+                self.skipTest("No three adjacent ports")
+            listener = srv._bind_agent("127.0.0.1", port, app)
+            stack.callback(listener.server_close)
+            self.assertEqual(listener.server_port, port + 2)
+            threading.Thread(target=listener.serve_forever, daemon=True).start()
+            stack.callback(listener.shutdown)
+            with urllib.request.urlopen(f"http://127.0.0.1:{port+2}/", timeout=3) as response:
+                self.assertEqual(response.read(), b"ready")
+            for busy in [first, second]:
+                with socket.create_connection(busy.getsockname(), timeout=1):
+                    busy.accept()[0].close()
+
+
 if __name__ == "__main__":
     unittest.main()

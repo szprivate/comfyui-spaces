@@ -119,8 +119,8 @@ window.launcher.ready(({text, error, edit, settings, installations}) => {
     if (error) details.open = true;
     if (error) statusLine.scrollIntoView({block:'nearest'});
 });
-form.onsubmit = event => {
-    event.preventDefault();
+function readProfile() {
+    if (!form.reportValidity()) return;
     const settings = {};
     for (const field of form.elements) {
         if (field.name) settings[field.name] = field.type === 'checkbox' ? field.checked : field.value.trim();
@@ -131,7 +131,15 @@ form.onsubmit = event => {
         && !confirm('Replace the saved settings for “' + settings.installation + '”?')) return;
     if (!parentButton.hidden && !confirm('ComfyUI will add another default folder. Continue with this location?')) return;
     active = settings.installation;
-    window.launcher.start(settings);
+    return settings;
+}
+form.onsubmit = event => {
+    event.preventDefault();
+    const settings = readProfile();
+    if (!settings) return;
+    const requested = settings.setupAgent && !profiles.get(settings.installation)?.setupAgent;
+    if ((offerAgent || requested) && settings.root && settings.autoStart) openAgent(settings);
+    else window.launcher.start(settings);
 };
 for (const row of form.querySelectorAll('.folder')) {
     const field = row.querySelector('input');
@@ -148,22 +156,32 @@ const destination = byId('destination');
 const hardware = byId('hardware');
 const steps = byId('steps');
 const message = byId('message');
-let installing = false, completed;
+let installing = false, page, offerAgent = false, agentProfile;
 
+function showPage(name,title,back,next) {
+    page = name;
+    byId('setup-title').textContent = title;
+    for (const id of ['choices','application','agent-options']) byId(id).hidden = id !== name;
+    byId('back').textContent = back;
+    byId('install').textContent = next;
+    byId('back').hidden = !back;
+    byId('install').hidden = byId('install').disabled = false;
+    steps.hidden = byId('logs').hidden = byId('cancel').hidden = true;
+    message.textContent = message.className = '';
+    if (!setup.open) setup.showModal();
+    setup.scrollTop = 0;
+}
 function openSetup() {
-    completed = null;
-    byId('setup-title').textContent = 'Install a new ComfyUI build';
-    byId('back').textContent = 'Use existing build';
-    byId('install').textContent = 'Install build';
-    byId('choices').hidden = false;
-    steps.hidden = byId('logs').hidden = true;
-    message.textContent = '';
-    setup.showModal();
+    showPage('choices','Install a new ComfyUI build','Use existing build','Install build');
     byId('browse').focus();
 }
 byId('new-build').onclick = openSetup;
-byId('back').onclick = () => setup.close();
-setup.oncancel = event => { if (installing) event.preventDefault(); };
+byId('back').onclick = () => {
+    setup.close();
+    if (page === 'application') openSetup();
+    if (page === 'agent-options') window.launcher.start(agentProfile);
+};
+setup.oncancel = event => { if (installing || page === 'application') event.preventDefault(); };
 byId('browse').onclick = async () => {
     const folder = await window.launcher.chooseFolder(destination.value);
     if (folder) destination.value = folder;
@@ -175,47 +193,151 @@ byId('cancel').onclick = () => {
     window.launcher.cancel();
 };
 window.launcher.progress(({number,label}) => {
-    steps.value = number - 1;
-    message.textContent = number + ' of 7 · ' + label + '…';
+    steps.value = steps.max === 7 ? number - 1 : number;
+    message.textContent = (steps.max === 7 ? number+' of 7 · ' : '') + label + '…';
 });
-byId('install').onclick = async () => {
-    if (completed) {
-        setup.close();
-        window.launcher.start(completed);
-        return;
+
+function field(parent,key,label) {
+    const row = document.createElement('label');
+    row.textContent = label;
+    const input = document.createElement('input');
+    input.type = 'password';
+    input.autocomplete = 'new-password';
+    input.dataset.key = key;
+    row.append(input);
+    parent.append(row);
+}
+function option(parent,id,name) {
+    const row = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.value = id;
+    row.append(box,' '+name);
+    parent.append(row);
+    return box;
+}
+for (const tab of document.querySelectorAll('#tabs button')) {
+    tab.onclick = () => {
+        for (const other of document.querySelectorAll('#tabs button')) {
+            other.setAttribute('aria-pressed',String(other === tab));
+            byId(other.dataset.tab).hidden = other !== tab;
+        }
+        byId('agent-fields').scrollTop = 0;
+    };
+}
+function showTools(catalog) {
+    document.querySelector('#tabs button').click();
+    for (const id of ['providers','tools','features']) byId(id).replaceChildren();
+    byId('mode').value = byId('embedder').value = '';
+    byId('recipes').checked = false;
+    byId('agent-start').checked = true;
+    byId('recipe-label').hidden = true;
+    for (const [label,key] of Object.entries(catalog.providers)) field(byId('providers'),key,label);
+    for (const [id,label] of Object.entries(catalog.features)) option(byId('features'),id,label);
+    for (const tool of catalog.tools) {
+        const box = option(byId('tools'),tool.id,tool.name);
+        const info = document.createElement('small');
+        info.textContent = tool.description;
+        const inputs = document.createElement('div');
+        inputs.className = 'grid';
+        inputs.hidden = true;
+        for (const f of tool.fields) field(inputs,f.key,f.label);
+        byId('tools').append(info,inputs);
+        box.onchange = () => {
+            inputs.hidden = !box.checked;
+            byId('recipe-label').hidden = !catalog.tools.some(t=>t.recipe && checked('tools').includes(t.id));
+        };
     }
-    if (!destination.reportValidity()) return;
-    installing = true;
-    byId('cancel').hidden = byId('cancel').disabled = byId('logs').hidden = steps.hidden = false;
-    byId('choices').hidden = byId('back').hidden = byId('install').hidden = true;
-    byId('setup-title').textContent = 'Installing ComfyUI';
-    message.className = '';
-    steps.value = 0;
+}
+const checked = id => Array.from(byId(id).querySelectorAll('input:checked'),el=>el.value);
+function agentChoices() {
+    const keys = {};
+    for (const el of byId('agent-fields').querySelectorAll('[data-key]')) {
+        if (el.value.trim() && !el.parentElement.parentElement.hidden) keys[el.dataset.key] = el.value.trim();
+    }
+    return {keys,tools:checked('tools'),features:checked('features'),mode:byId('mode').value,
+        embedder:byId('embedder').value,recipes:!byId('recipe-label').hidden && byId('recipes').checked};
+}
+setup.addEventListener('close', () => {
+    if (!setup.open) for (const el of setup.querySelectorAll('[data-key]')) el.value = '';
+});
+async function openAgent(profile) {
+    offerAgent = false;
+    agentProfile = profile;
+    showPage('agent-options','Set up the Spaces Agent','Skip and launch','Install Agent');
+    byId('tabs').hidden = byId('agent-fields').hidden = true;
+    byId('install').disabled = true;
+    message.textContent = 'Loading available tools…';
     try {
-        const result = await window.launcher.install({parent:destination.value.trim(),device:hardware.value});
-        if (result.error) throw Error(result.error);
-        completed = result.profile;
-        steps.value = 7;
-        byId('setup-title').textContent = completed.installation + ' is ready';
-        message.textContent = 'Manager enabled · Python 3.12\n' + completed.root;
-        byId('back').textContent = 'All builds';
-        byId('install').textContent = 'Launch Spaces';
+        const catalog = await window.launcher.catalog(profile);
+        if (!setup.open || page !== 'agent-options') return;
+        showTools(catalog);
+        byId('tabs').hidden = byId('agent-fields').hidden = false;
+        byId('install').disabled = false;
+        message.textContent = '';
     } catch (e) {
-        byId('setup-title').textContent = 'Setup incomplete';
         message.className = 'error';
         message.textContent = e.message;
+    }
+}
+byId('agent-config').onclick = () => {
+    const profile = readProfile();
+    if (profile) openAgent(profile);
+};
+byId('install').onclick = async () => {
+    if (page === 'installed') return window.launcher.openInstalled();
+    if (page === 'complete') {
+        setup.close();
+        window.launcher.start(agentProfile);
+        return;
+    }
+    if (page === 'choices' && !destination.reportValidity()) return;
+    const options = page === 'choices' ? {parent:destination.value.trim(),device:hardware.value} :
+        page === 'application' ? {action:'application'} :
+        {action:'agent',profile:agentProfile,choices:agentChoices()};
+    installing = true;
+    const heading = byId('setup-title').textContent;
+    byId('cancel').hidden = byId('cancel').disabled = steps.hidden = false;
+    byId('logs').hidden = page === 'application';
+    byId(page).hidden = byId('back').hidden = byId('install').hidden = true;
+    byId('setup-title').textContent = page === 'choices' ? 'Installing ComfyUI' :
+        page === 'application' ? 'Installing Spaces' : 'Installing the Agent';
+    message.className = '';
+    steps.max = page === 'choices' ? 7 : 100;
+    steps.value = 0;
+    try {
+        const result = await window.launcher.install(options);
+        if (result.error) throw Error(result.error);
+        if (page === 'application') {
+            showPage('installed','Spaces is installed','','Continue in Spaces');
+            message.textContent = 'Next, select your ComfyUI build and configure the Agent.';
+        } else if (page === 'choices') {
+            await openAgent(result.profile);
+        } else {
+            agentProfile = {...agentProfile,setupAgent:true,agent:byId('agent-start').checked};
+            showPage('complete','Agent setup complete','','Launch Spaces');
+            message.textContent = (result.pending ? 'Some tools require additional setup. ' : '') +
+                'Finish authorization in Settings → Spaces Agent → MCP servers.';
+        }
+    } catch (e) {
+        byId('setup-title').textContent = heading;
+        message.className = 'error';
+        message.textContent = e.message;
+        byId('back').hidden = byId(page).hidden = byId('install').hidden = false;
         steps.hidden = true;
-        byId('choices').hidden = false;
         byId('install').textContent = 'Try again';
     } finally {
         installing = false;
         byId('cancel').hidden = true;
-        byId('back').hidden = byId('install').hidden = false;
     }
 };
-window.launcher.options().then(({parent,devices,node,first}) => {
+window.launcher.options().then(({parent,devices,node,first,application,wizard}) => {
     destination.value = parent;
+    offerAgent = first || wizard;
     for (const [value,name] of Object.entries(devices)) hardware.add(new Option(name,value));
     byId('runtime').textContent = '✓  Node.js ' + (node || '') + ' ready';
-    if (first) openSetup();
+    if (application) {
+        byId('app-folder').textContent = application;
+        showPage('application','Install Spaces','Run from checkout','Install Spaces');
+    } else if (first) openSetup();
 });

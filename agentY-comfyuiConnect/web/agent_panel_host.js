@@ -147,6 +147,12 @@ function carries(e, type) {
   try { return Array.from(e.dataTransfer?.types || []).includes(type); } catch (_) { return false; }
 }
 
+export function spacesDesktop() {
+  const query = new URLSearchParams(globalThis.location?.search || "");
+  return globalThis.spacesDesktopHost === true ||
+    (query.has("image_viewer_only") && query.get("spaces_desktop") === "1");
+}
+
 export function installPanelHost(chat) {
   ensureStyles();
   chat._where = "sidebar";       // "sidebar" | "viewer"
@@ -160,7 +166,7 @@ export function installPanelHost(chat) {
   chat.viewerBtn.addEventListener("click", () => {
     if (chat._where === "viewer") chat.backToSidebar(); else chat.openInViewer();
   });
-  if (bar) bar.append(chat.viewerBtn);
+  if (bar && !spacesDesktop()) bar.append(chat.viewerBtn);
   chat._syncViewerBtn = () => {
     const inViewer = chat._where === "viewer";
     chat.viewerBtn.innerHTML = inViewer ? ICON_BACK : ICON_OUT;

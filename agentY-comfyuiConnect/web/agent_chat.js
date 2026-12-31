@@ -17,12 +17,12 @@ import { collectHistorySelection } from "./agent_history_selection.js";
 import { collectViewerState } from "./agent_viewer_state.js";
 import { openConversationManager, renameConversation, deleteConversations,
          searchConversations } from "./agent_conversations.js";
-import { backendBase, backendReady, hostRefusal, rediscoverBackend } from "./agent_backend.js";
+import { backendBase, backendReady, hostRefusal, isAgentHealth, rediscoverBackend } from "./agent_backend.js";
 import { openTagManager } from "./agent_tag_manager.js";
 import { searchableSelect } from "./agent_combo.js";
 import { formatUsage } from "./agent_usage.js";
 import { standardSize } from "./agent_canvas.js";
-import { installPanelHost } from "./agent_panel_host.js";
+import { installPanelHost, spacesDesktop } from "./agent_panel_host.js";
 import { GAPS, GROUP_COLOR, OUTPUTS_COLOR, OUTPUTS_TITLE, OUTPUT_CELL, blockOrigin, groupBox,
          groupNameFor, isAgentGroup, layoutBlock, outputSlot, outputsOrigin, outputsReach,
          flowArrange, boundsOf, overlaps, chainItems, chainOrigin,
@@ -755,7 +755,7 @@ class AgentChat {
         : ""), { cache: "no-store" });
       if (!r.ok) return false;
       try { this._lastHealth = await r.json(); } catch (_) { this._lastHealth = null; }
-      return true;
+      return isAgentHealth(this._lastHealth);
     } catch (_) { return false; }
   }
 
@@ -6113,6 +6113,17 @@ for (const name of CTX_FIELDS) {
   });
 }
 
+function showAgentChat() {
+  if (spacesDesktop()) return window.imageViewerApi?.openAgentPanel?.();
+  try {
+    const em = app.extensionManager;
+    const store = (em && em.sidebarTab) || em;
+    if (store && typeof store.toggleSidebarTab === "function") {
+      if (store.activeSidebarTabId !== "agentY-chat") store.toggleSidebarTab("agentY-chat");
+    }
+  } catch (_) {}
+}
+
 // ── register the sidebar tab ────────────────────────────────────────────────────
 // One persistent AgentChat for the whole page. ComfyUI destroys and recreates the
 // sidebar panel element on every tab switch; constructing a fresh AgentChat each
@@ -6181,13 +6192,7 @@ window.agentYRunHooks = (text, opts = {}) => {
     return "The Agent is waiting for an answer in the panel — reply there first.";
   }
   // Show the panel, so the run is visible rather than happening off-screen.
-  try {
-    const em = app.extensionManager;
-    const store = (em && em.sidebarTab) || em;
-    if (store && typeof store.toggleSidebarTab === "function") {
-      if (store.activeSidebarTabId !== "agentY-chat") store.toggleSidebarTab("agentY-chat");
-    }
-  } catch (_) {}
+  showAgentChat();
   // Sampled BEFORE send(), which decides then and there whether to queue.
   const wasBusy = chat.streaming;
   const dry = !!opts.dryRun;
@@ -6213,13 +6218,7 @@ window.agentYSendFeedback = ({ text, files } = {}) => {
   if (!_AGENTY_CHAT) _AGENTY_CHAT = new AgentChat();
   const chat = _AGENTY_CHAT;
   const paths = (files || []).map(String).filter(Boolean);
-  try {
-    const em = app.extensionManager;
-    const store = (em && em.sidebarTab) || em;
-    if (store && typeof store.toggleSidebarTab === "function") {
-      if (store.activeSidebarTabId !== "agentY-chat") store.toggleSidebarTab("agentY-chat");
-    }
-  } catch (_) {}
+  showAgentChat();
   chat.attachments = paths.map((p) => ({ path: p, name: p.split("/").pop().split(String.fromCharCode(92)).pop() }));
   try { chat._renderAttachments(); } catch (_) {}
   chat.input.value = String(text || "");
@@ -6231,6 +6230,8 @@ window.agentYSendFeedback = ({ text, files } = {}) => {
 app.registerExtension({
   name: "agentY.chat.sidebar",
   async setup() {
+    // Desktop mounts the same live chat in its own Agent panel.
+    if (spacesDesktop()) return;
     const register = () => {
       if (!app.extensionManager || !app.extensionManager.registerSidebarTab) return false;
       const logo = new URL("./spaces-agent.svg", import.meta.url);

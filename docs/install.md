@@ -21,15 +21,23 @@ git clone --branch standalone https://github.com/szprivate/comfyui-spaces.git
 cd comfyui-spaces
 ```
 
-Run the command for your platform from the `comfyui-spaces` folder. Keep the terminal open while Spaces runs.
+Run the command for your platform from the `comfyui-spaces` folder. Keep the terminal open until setup opens the installed app.
 
 | Platform | Open setup | Launch later |
 | --- | --- | --- |
-| macOS | Double-click **install.command** in Finder or run `./install.command` | `./start_spaces.sh` |
-| Windows | Double-click **install.bat** in File Explorer or run `.\install.bat` | `.\start_spaces.bat` |
-| Linux | `./install.sh` | `./start_spaces.sh` |
+| macOS | Double-click **install.command** in Finder or run `./install.command` | **Spaces** in Applications |
+| Windows | Double-click **install.bat** in File Explorer or run `.\install.bat` | **Spaces** in the Start menu |
+| Linux | `./install.sh` | **Spaces** in the applications menu |
 
-Approve the runtime download if prompted. Setup reuses Node.js 22.12 or newer with npm, or installs a private copy of Node.js 24 in `.spaces-tools`. It downloads Electron and scans for local ComfyUI installations. Each installation is called a **build**.
+Approve the runtime download if prompted. Setup reuses Node.js 22.12 or newer with npm, or installs a private copy of Node.js 24 in `.spaces-tools`. Once the desktop runtime is ready, choose **Install Spaces**. The progress bar shows the application files being installed. Click **Continue in Spaces** to scan for ComfyUI installations. Each installation is called a **build**.
+
+| Platform | Installed application |
+| --- | --- |
+| macOS | `~/Applications/Spaces.app` |
+| Windows | `%LOCALAPPDATA%\Programs\Spaces\Spaces.exe` with a Start menu shortcut |
+| Linux | `~/.local/opt/Spaces/spaces` with an applications menu entry |
+
+The app is installed for your account. Its working files live in the Spaces profile under `installed`. The app runs independently of the source checkout. Keep the checkout for updates. **Run from checkout** skips application installation and uses the source tree directly.
 
 ![Spaces setup showing Install inside, Processing hardware and Use existing build](spaces/images/desktop-setup.png)
 
@@ -40,7 +48,7 @@ Already have ComfyUI? Click [**Use existing build**](#use-an-existing-build) to 
 1. Under **Install inside**, click **Browse…** and choose a parent folder. Setup creates a separate subfolder for each build.
 2. Under **Processing hardware**, select the option that matches your system. Install any required GPU drivers separately.
 3. Click **Install build**. Setup downloads the [latest stable ComfyUI release](https://github.com/Comfy-Org/ComfyUI/releases/latest), creates a Python 3.12 environment and installs PyTorch, ComfyUI, the release’s version of ComfyUI Manager and Spaces dependencies.
-4. Click **Launch Spaces**. Manager starts with this build. Add models separately when you need them.
+4. Complete [Agent setup](#desktop-agent) or click **Skip and launch**. Manager starts with this build. Add models separately when you need them.
 
 | Platform | GPU options in setup | Without a compatible GPU |
 | --- | --- | --- |
@@ -54,13 +62,13 @@ Use **Open log** to follow package installation. If you cancel after setup creat
 
 1. Click **Use existing build**. If the build is missing, choose **Scan folder…** and select its folder containing `main.py`. **Rescan** checks common locations and ComfyUI Desktop’s configured location.
 2. Select a trusted build card. Spaces runs the build’s Python directly. If you see **Choose Python**, click **⋯** and enter the full path to its Python executable in **Engine settings**.
-3. If prompted, review the Python path and choose **Install and launch** to add missing Spaces dependencies to that environment. You can leave the virtual environment inactive.
+3. Complete [Agent setup](#desktop-agent) or choose **Skip and launch**. If prompted, review the Python path and choose **Install and launch** to add missing Spaces dependencies to that environment. You can leave the virtual environment inactive.
 
 ![Spaces build chooser with two detected installations, Scan folder and Add build](spaces/images/desktop-builds.png)
 
 ### Launch and switch builds
 
-Keep the `comfyui-spaces` folder in place. On later launches, use the **Launch later** command above and click a build card. Open **ComfyUI Graph** on the left rail to [try your first workflow](first-run.md) or [move panels between windows](spaces/pages/workspace.md#desktop-windows).
+Open **Spaces** from your applications menu and click a build card. Use the Spaces window’s own panels to access the Agent and workspaces. The embedded ComfyUI canvas omits the duplicate launch buttons. Open **ComfyUI Graph** on the left rail to [try your first workflow](first-run.md) or [move panels between windows](spaces/pages/workspace.md#desktop-windows).
 
 - **Install new build…** creates another installation. **Add build** registers an existing folder or a trusted server address.
 - **⋯** edits a build’s Python, folders, address and arguments. Enter extra arguments as a JSON list such as `["--lowvram"]`.
@@ -75,12 +83,13 @@ Closing the log leaves ComfyUI running. Reopen it from **Spaces → Open engine 
 
 ### Desktop Agent
 
-The local Agent is optional. On the build card, click **⋯**, enable **Set up the standalone Agent environment**, then choose **Save and connect**. Allow setup to install the additional packages when prompted.
+After choosing a local build, select **Install Agent** or **Skip and launch**. You can reopen this page under **Spaces → Engine settings → Set up Agent…**. Choose the build and its Python first.
 
-- **Windows and macOS** can start the host automatically. Enable **Start local Agent** in the build settings.
-- **Linux** users start the host separately. In a second terminal, run `./agentY/run_agent.sh` from the `comfyui-spaces` folder and keep it open.
+- **API keys** accepts Anthropic, OpenAI, Gemini, DashScope, Hugging Face and ComfyUI keys. Local Ollama needs none. Key fields are masked. Existing keys are kept. New keys are saved as plain text in the installed `agentY/.env`. Keep that file private. The installer leaves secrets in the source checkout in place.
+- **MCP servers** lists the Agent’s presets. Tick a tool to see its credential fields. Existing servers keep their configuration. Running setup recipes is optional and can install software or change application preferences. Complete OAuth and any pending setup in **Settings → Spaces Agent → MCP servers**.
+- **Options** lets you select local, hybrid or cloud execution, a memory embedder, reverse image search and the Claude Code plugin.
 
-Configure models, API keys and MCP tools under **Settings → Spaces Agent**.
+Select **Start the Agent with this build** to have Spaces start and stop its local Agent on macOS, Windows or Linux. **Install Agent** creates an isolated Python environment and shows progress. Choose **Launch Spaces** when setup is complete. If the preferred Agent port is busy, the Agent uses the next available port for that session and tells the panel where to connect.
 
 ### Sign in
 
@@ -101,7 +110,7 @@ git pull --ff-only
 git lfs pull
 ```
 
-Use the launch command for your platform and select your saved build. This updates Spaces. To try the latest ComfyUI release alongside your current build, choose **Install new build…**.
+Run the installer for your platform again and click **Install Spaces**. Existing local Agent settings and build profiles are preserved. For a checkout-only installation, use `./start_spaces.sh` or `.\start_spaces.bat` after pulling. To try the latest ComfyUI release alongside your current build, choose **Install new build…**.
 
 ### Troubleshooting
 

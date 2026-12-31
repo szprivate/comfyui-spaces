@@ -34,11 +34,9 @@ Use the [Spaces updater](../install.md#update-or-recover).
 
 ## Ports
 
-The host listens on **5000**, and on **5001 on macOS**, where AirPlay Receiver
-already holds 5000. The host tells the ComfyUI extension which port it bound, so
-the panel finds it without configuration.
+The Agent starts at **5000** or **5001 on macOS** by default. When that port is busy, the Agent tries higher ports in order. It reports the port it bound to ComfyUI so the panel can reconnect. The saved preference stays unchanged.
 
-To pin a port, set `agent_server_url` in `config/settings.local.json`, set
+To choose the preferred port, set `agent_server_url` in `config/settings.local.json`, set
 `AGENTY_UI_PORT`, or pass `-Port` / `--port` to the launcher for one run.
 
 ### ComfyUI alive but port 8188 not listening (Windows)

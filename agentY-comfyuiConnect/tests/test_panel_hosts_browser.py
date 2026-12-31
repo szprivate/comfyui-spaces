@@ -229,6 +229,19 @@ class PanelHostsBrowser(unittest.TestCase):
         return route.fulfill(status=404, body="")
 
     # -- the four places ------------------------------------------------------------
+    def test_desktop_uses_spaces_panels_without_canvas_launchers(self):
+        self.with_viewer = True
+        page = self.ctx.new_page()
+        page.add_init_script("window.spacesDesktopHost = true")
+        page.goto(ORIGIN + "/?image_viewer_only=1&spaces_desktop=1")
+        page.wait_for_function("window.__ready === true", timeout=20000)
+        self.assertEqual(page.evaluate("Object.keys(__sidebarTabs)"), [])
+        self.assertFalse(page.evaluate("__exts.some(e => e.actionBarButtons?.length)"))
+        self.assertTrue(page.evaluate("!!window.imageViewerApi?.openAgentPanel"))
+        page.evaluate("window.imageViewerApi.openAgentPanel()")
+        page.wait_for_selector(".ay-wrap", state="visible", timeout=10000)
+        self.assertEqual(page.locator(".pt-agent-back").count(), 0)
+
     def open_in(self, where):
         """Load the page and show the panel in `where`; returns the Page the panel is drawn in."""
         self.with_viewer = where != "sidebar"

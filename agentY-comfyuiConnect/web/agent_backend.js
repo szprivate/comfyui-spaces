@@ -91,6 +91,11 @@ export function backendBase() {
   return `http://${location.hostname || "127.0.0.1"}:${port}`;
 }
 
+// An unrelated service can return a successful HTTP response on the old port.
+export function isAgentHealth(body) {
+  return body?.status === "ok" && typeof body.pipeline === "boolean";
+}
+
 /** Does a host answer /agentY/health at this origin? Never throws, never hangs. */
 async function answers(origin) {
   const ctrl = new AbortController();
@@ -98,7 +103,7 @@ async function answers(origin) {
   try {
     const r = await realFetch(trimSlash(origin) + "/agentY/health",
                               { cache: "no-store", signal: ctrl.signal });
-    return r.ok;
+    return r.ok && isAgentHealth(await r.json());
   } catch (_) {
     return false;
   } finally {

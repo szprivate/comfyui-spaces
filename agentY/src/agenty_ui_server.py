@@ -108,25 +108,6 @@ def _agent_server_url_defaults() -> tuple[str, int]:
     return host, port
 
 
-def _port_in_use(host: str, port: int) -> bool:
-    """True if a TCP listener is already accepting connections on host:port.
-
-    Guards against launching a second host on top of a leftover one: on Windows
-    SO_REUSEADDR lets the second bind "succeed" silently, so the stale instance
-    keeps answering with old code. A quick connect probe catches that regardless
-    of platform.
-    """
-    import socket
-
-    target = "127.0.0.1" if host in ("0.0.0.0", "", "::") else host
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.settimeout(0.5)
-        try:
-            return s.connect_ex((target, port)) == 0
-        except OSError:
-            return False
-
-
 def _refresh_workflow_corpus() -> None:
     """Pick up templates added to the custom folder by hand, before anything reads them.
 
@@ -376,15 +357,8 @@ def main() -> None:
                              "Env: AGENTY_NO_REINDEX=1.")
     args = parser.parse_args()
 
-    # Fail fast if a host is already serving this port — otherwise a leftover
-    # instance would keep answering with stale code while this one silently does
-    # nothing (see _port_in_use). run_agent.ps1 frees the port before launching;
-    # this covers bare `python -m src.agenty_ui_server` launches too.
-    if _port_in_use(args.host, args.port):
-        print(f"[agenty-ui] ERROR: port {args.port} is already in use — another agentY "
-              f"host appears to be running. Stop it first (run_agent.ps1 frees the port "
-              f"automatically on launch), or use --port <other>.", file=sys.stderr)
-        sys.exit(1)
+    if not 1 <= args.port <= 65535:
+        parser.error("Choose an Agent port between 1 and 65535.")
 
     if not args.no_unload:
         _unload_ollama_models()
@@ -394,7 +368,7 @@ def main() -> None:
         _refresh_workflow_corpus()
 
     from src.pipeline import create_pipeline
-    from src.utils.agentY_server import start_agentY_server
+    from src.utils.agentY_server import bound_port, start_agentY_server
 
     print("[agenty-ui] Building pipeline …")
     pipeline = create_pipeline()
@@ -412,7 +386,7 @@ def main() -> None:
         threading.Thread(target=_sync_templates_at_start, name="agentY-template-sync",
                          daemon=True).start()
 
-    url = f"http://{args.host}:{args.port}"
+    url = f"http://{args.host}:{bound_port()}"
     print("\n" + "=" * 64)
     print("  agentY chat host is running.")
     print(f"  Backend:  {url}   (health: {url}/agentY/health)")

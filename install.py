@@ -183,7 +183,7 @@ def update(args):
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("install", "update", "check"), nargs="?")
+    parser.add_argument("action", choices=("install", "update", "check", "agent"), nargs="?")
     parser.add_argument("--agent", action="store_true", help="Include the isolated Agent host")
     parser.add_argument("--agent-python", help="Python executable for a new Agent environment")
     parser.add_argument("--devices", action="store_true", help="Set up Quest USB tools")
@@ -194,6 +194,9 @@ def main(argv):
     if opts.action == "check" and (opts.devices or opts.agent_python):
         parser.error("check only accepts --agent")
     preflight()
+    if opts.action == "agent":
+        setup_agent(opts.agent_python)
+        return
     if opts.action == "update":
         flags = []
         if opts.agent or AGENT_PY.is_file():

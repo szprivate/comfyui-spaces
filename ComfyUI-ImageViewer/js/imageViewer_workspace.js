@@ -401,7 +401,8 @@ export const WorkspaceMixin = {
                 !entry.hidden && !entry.behind && rail.contains(this._dockPanelEl(entry.id)) &&
                 ![...buttons.querySelectorAll("[data-panel]")].some(b => b.dataset.panel === entry.id));
             if (rail) {
-                if (!auto && this._wsDrawer === rail) this._wsDrawer = null;
+                // Keep the open drawer across resizes. A wider window shows
+                // the same rail inline until the window narrows again.
                 rail.classList.toggle("ws-auto",!!auto);
                 rail.classList.toggle("ws-drawer",!!auto && rail === this._wsDrawer);
                 rail.dataset.wsSide = side;

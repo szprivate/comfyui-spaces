@@ -29,16 +29,20 @@ cd comfyui-spaces
 
 | Platform | First run | Launch later |
 | --- | --- | --- |
-| macOS | Double-click **install.command** or run `./install.command` | `./start_spaces.sh` |
-| Windows | Double-click **install.bat** or run `.\install.bat` | `.\start_spaces.bat` |
-| Linux | `./install.sh` | `./start_spaces.sh` |
+| macOS | Double-click **install.command** or run `./install.command` | **Spaces** in Applications |
+| Windows | Double-click **install.bat** or run `.\install.bat` | **Spaces** in the Start menu |
+| Linux | `./install.sh` | **Spaces** in the applications menu |
 
-Keep the terminal open while setup downloads Electron and, if needed, a private copy of Node.js. Spaces handles Python automatically.
+Keep the terminal open while setup downloads Electron and, if needed, a private copy of Node.js. Click **Install Spaces**, then **Continue in Spaces**. The app installs for your account and opens the build chooser. Keep the checkout for updates.
 
 ### 3. Choose a ComfyUI build
 
-- **New installation** — Choose a folder and [processing hardware](docs/install.md#install-a-new-build). Click **Install build**, then **Launch Spaces**. Setup installs the latest stable ComfyUI with Manager enabled. Models are separate.
+- **New installation** — Choose a folder and [processing hardware](docs/install.md#install-a-new-build). Click **Install build**. Setup installs the latest stable ComfyUI with Manager enabled. Models are separate.
 - **Existing installation** — Click **Use existing build** and select its card. If it’s missing, choose **Scan folder…** and select the folder containing `main.py`.
+
+### 4. Set up the Agent
+
+The optional setup page offers **API keys**, **MCP servers** and **Options** for execution, memory and extra tools. Choose **Install Agent** and follow the progress bar, or **Skip and launch**. Reopen setup from **Spaces → Engine settings → Set up Agent…**.
 
 Open **ComfyUI Graph** on the left rail and [compare two images](docs/first-run.md). You can do this without a model or API key.
 

@@ -6875,8 +6875,37 @@ def _host_log(msg: str) -> None:
         pass
 
 
+def bound_port() -> int:
+    return _bound_port
+
+
+def _bind_agent(host, port, app):
+    """Claim the first available port on the listening socket itself."""
+    import errno
+    import os
+    from werkzeug.serving import ThreadedWSGIServer
+
+    class AgentServer(ThreadedWSGIServer):
+        # Windows SO_REUSEADDR can silently share an active listener.
+        allow_reuse_address = os.name != "nt"
+
+        def server_bind(self):
+            while True:
+                address, candidate, *rest = self.server_address
+                try:
+                    super().server_bind()
+                    self.port = self.server_address[1]
+                    return
+                except OSError as exc:
+                    if exc.errno not in (errno.EADDRINUSE, errno.EACCES, 10048, 10013) or candidate >= 65535:
+                        raise
+                    self.server_address = (address, candidate + 1, *rest)
+
+    return AgentServer(host, port, app)
+
+
 def _serve_resilient(host: str, port: int, app, make=None, max_restarts: int = _SERVE_MAX_RESTARTS,
-                     pause: float = 1.0) -> None:
+                     pause: float = 1.0, initial=None) -> None:
     """Serve until the process ends; rebuild the listener if it dies.
 
     A listener that stops (bind failure, an error out of the accept loop) used to
@@ -6891,7 +6920,8 @@ def _serve_resilient(host: str, port: int, app, make=None, max_restarts: int = _
     while True:
         srv = None
         try:
-            srv = make(host, port, app, threaded=True)
+            srv = initial if initial is not None else make(host, port, app, threaded=True)
+            initial = None
             logger.info("agentY chat host ready on http://%s:%d", host, port)
             _host_log(f"listening on {host}:{port}")
             srv.serve_forever()
@@ -6957,7 +6987,6 @@ def start_agentY_server(agent, host: str = "127.0.0.1", port: int | None = None)
 
     # Before the app: the guard reads it on the very first request, and the token
     # file must exist before the panel asks ComfyUI for it.
-    set_bound_port(port)
     global _bound_host
     _bound_host = str(host)
     _api_guard.session_token(_project_root())
@@ -6977,8 +7006,14 @@ def start_agentY_server(agent, host: str = "127.0.0.1", port: int | None = None)
     # then finds them ready (see _available_models).
     _refresh_models_in_background()
 
+    listener = _bind_agent(host, port, app)
+    if listener.server_port != port:
+        print(f"[agenty-ui] Port {port} unavailable. Using {listener.server_port} for this session.")
+    port = listener.server_port
+    set_bound_port(port)
+
     def _run():
-        _serve_resilient(host, port, app)
+        _serve_resilient(host, port, app, initial=listener)
 
     _server_thread = threading.Thread(target=_run, name="agentY-bridge-server", daemon=True)
     _server_thread.start()

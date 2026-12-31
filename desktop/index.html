@@ -57,6 +57,18 @@ button:hover{filter:brightness(1.13)}
 #setup #message{overflow-wrap:anywhere;white-space:pre-wrap}
 #setup .error{color:#ff9e92}
 #runtime{margin-top:20px;padding-top:12px;border-top:1px solid #373b44;color:#95cfb2}
+#setup{max-height:92vh;overflow-y:auto}
+#setup [hidden]{display:none}
+#setup .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:0 12px}
+#tabs{display:flex;gap:4px;padding:4px;background:#111317;border-radius:9px}
+#tabs button{flex:1;background:transparent;color:#aab1bf;padding:8px 4px}
+#tabs button[aria-pressed=true]{color:#a7d6ff;background:#263a50}
+#setup #agent-fields{height:clamp(140px,calc(85vh - 300px),355px);overflow:auto;padding-right:8px}
+#setup .toggle{margin:0 0 14px}
+#setup code{display:block;background:#101115;border-radius:6px;padding:12px;overflow-wrap:anywhere}
+#setup #tools small{margin:3px 0 0 24px;font-size:12px;color:#aab1bf}
+#setup #tools label{display:block}
+#agent-config{margin-top:10px}
 </style></head>
 <body><main><header><img src="../docs/logos/spaces-white.svg" alt=""><h1><b>Spaces</b></h1></header>
 <section id="chooser" hidden>
@@ -73,7 +85,8 @@ button:hover{filter:brightness(1.13)}
 <label><input name="reuse" type="checkbox"> Connect to an existing server</label>
 <label><input name="stopOnExit" type="checkbox"> Stop ComfyUI on exit if Spaces launched it</label>
 <label><input name="setupAgent" type="checkbox"> Set up the standalone Agent environment</label>
-<label><input name="agent" type="checkbox"> Start local Agent (Windows and macOS)</label>
+<label><input name="agent" type="checkbox"> Start local Agent</label>
+<button type="button" id="agent-config">Set up Agent…</button>
 <div class="folder"><label>ComfyUI folder<input name="root" placeholder="Folder containing main.py"></label><button type="button" aria-label="Browse for ComfyUI folder">Browse…</button></div>
 <label>ComfyUI Python executable<input name="python" placeholder="Detect environment or portable Python"></label>
 <fieldset><legend>ComfyUI folders</legend>
@@ -89,6 +102,30 @@ button:hover{filter:brightness(1.13)}
 <dialog id="setup" aria-labelledby="setup-title">
 <h2>Spaces &nbsp; / &nbsp; Desktop setup</h2>
 <h3 id="setup-title">Install a new ComfyUI build</h3>
+<div id="application" hidden>
+<p>Install Spaces for your account. You can then launch it from your applications menu and choose a new or existing ComfyUI build.</p>
+<small>Application location</small><code id="app-folder"></code>
+<small>Local settings and existing builds are kept. Close any running Agent before updating.</small>
+</div>
+<div id="agent-options" hidden>
+<p>Connect providers and tools, or use local Ollama without a key. Blank fields keep existing settings.</p>
+<label class="toggle"><input id="agent-start" type="checkbox" checked> Start the Agent with this build</label>
+<div id="tabs">
+<button data-tab="provider-list" aria-pressed="true">API keys</button>
+<button data-tab="tool-list" aria-pressed="false">MCP servers</button>
+<button data-tab="feature-list" aria-pressed="false">Options</button>
+</div>
+<div id="agent-fields">
+<section id="provider-list"><div id="providers" class="grid"></div>
+<small>New keys are saved locally in the Agent’s private .env file as plain text. Existing keys are kept.</small></section>
+<section id="tool-list" hidden>
+<small>Choose the tools the Agent can access. Complete OAuth later in Settings → Spaces Agent.</small>
+<div id="tools"></div><label id="recipe-label" hidden><input type="checkbox" id="recipes"> Run setup recipes for selected tools. These can download software, change preferences and test connections.</label></section>
+<section id="feature-list" hidden>
+<div class="grid"><label>Execution<select id="mode"><option value="">Keep default</option><option value="local">Local</option><option value="hybrid">Hybrid</option><option value="cloud">Cloud</option></select></label>
+<label>Memory embedder<select id="embedder"><option value="">Keep default</option><option value="local">Local</option><option value="ollama">Ollama</option><option value="dashscope">DashScope</option><option value="gemini">Gemini</option><option value="openai">OpenAI</option></select></label></div>
+<div id="features"></div></section>
+</div></div>
 <div id="choices">
 <p>Get the latest stable release with ComfyUI Manager enabled. Existing builds stay in place.</p>
 <div class="folder"><label>Install inside<input id="destination" spellcheck="false" required></label><button id="browse">Browse…</button></div>

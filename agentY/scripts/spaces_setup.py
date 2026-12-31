@@ -1,4 +1,4 @@
-"""Optional terminal setup for the Agent bundled with Spaces."""
+"""Optional graphical and terminal setup for the Agent bundled with Spaces."""
 import getpass
 import json
 import os
@@ -7,7 +7,8 @@ import subprocess
 import sys
 import warnings
 
-from dotenv import dotenv_values, set_key
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts import mcp_presets as presets
 
 KEYS = {
@@ -36,6 +37,7 @@ def choose(title, labels):
 
 
 def configure(root):
+    from dotenv import dotenv_values, set_key
     print("\nOptional Agent setup. Existing keys and servers are kept. "
           "You can also configure these later in Settings > Spaces > Agent.")
     env = root / ".env"
@@ -87,9 +89,88 @@ def configure(root):
     print("Finish setup or OAuth in Settings > Spaces > Agent > MCP servers.")
 
 
+def desktop_catalog(root):
+    """Public labels only. The build Python may not have dotenv installed yet."""
+    from scripts.optional_deps import OPTIONAL
+    catalog = []
+    for p in presets.load_catalog():
+        catalog.append({"id": p["id"], "name": p["name"], "description": p["description"],
+                        "fields": [{"key": f["key"], "label": f.get("label") or f["key"]}
+                                   for f in p["env_keys"]], "recipe": bool(p["setup"])})
+    return {"providers": KEYS, "tools": catalog,
+            "features": {key: value["label"] for key, value in OPTIONAL.items()}}
+
+
+def configure_desktop(root, data):
+    from dotenv import dotenv_values, set_key
+    from scripts import optional_deps
+
+    env = root / ".env"
+    saved = dotenv_values(env, interpolate=False)
+    catalog = {p["id"]: p for p in presets.load_catalog()}
+    selected = [catalog[name] for name in data["tools"]]
+    allowed = set(KEYS.values()) | {f["key"] for p in selected for f in p["env_keys"]}
+    mode, embedder = data["mode"], data["embedder"]
+    features = data["features"]
+    if (mode not in ("", "local", "hybrid", "cloud") or
+            embedder not in ("", "local", "ollama", "openai", "gemini", "dashscope") or
+            any(name not in optional_deps.OPTIONAL for name in features)):
+        raise ValueError("Invalid Agent options")
+    for key, value in data["keys"].items():
+        if key not in allowed or not isinstance(value, str) or any(c in value for c in "\r\n\0"):
+            raise ValueError("Invalid key field")
+
+    def read(path, default):
+        obj = json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else default
+        if not isinstance(obj, dict):
+            raise ValueError("Invalid configuration")
+        return obj
+
+    local = root / "config/mcp.local.json"
+    settings = root / "config/settings.local.json"
+    config = read(presets.active_config(root), {"servers": {}})
+    if not isinstance(config.get("servers"), dict):
+        raise ValueError("Invalid server configuration")
+    merged, status = presets.merge(config, selected, root=root)
+    prefs = read(settings, {})
+    if mode:
+        prefs.setdefault("execution", {})["mode"] = mode
+    if embedder:
+        prefs.setdefault("memory", {}).setdefault("embedder", {})["preset"] = embedder
+
+    local.parent.mkdir(exist_ok=True)
+    for key, value in data["keys"].items():
+        aliases = [key, "GOOGLE_API_KEY"] if key == "GEMINI_API_KEY" else [key]
+        if value.strip() and not any(saved.get(k) or os.getenv(k) for k in aliases):
+            set_key(env, key, value.strip(), quote_mode="never")
+    if mode or embedder:
+        settings.write_text(json.dumps(prefs, indent=2) + "\n", encoding="utf-8")
+    if selected and (not local.exists() or "added" in status.values()):
+        local.write_text(json.dumps(merged, indent=2) + "\n", encoding="utf-8")
+    pending = "needs_bundle" in status.values()
+    for name in features:
+        optional_deps.write_choice(name, True, root / "config/optional_deps.json")
+        if not optional_deps.installed(name) and optional_deps.install(name):
+            pending = True
+    recipes = [p["id"] for p in selected if p["setup"]]
+    if recipes and data.get("recipes") is True:
+        result = subprocess.run([sys.executable, "scripts/mcp_presets.py", "--config", str(local),
+                                 "setup", *recipes], cwd=root)
+        if result.returncode:
+            pending = True
+    return pending
+
+
 if __name__ == "__main__":
     try:
-        configure(Path(__file__).resolve().parents[1])
+        root = Path(__file__).resolve().parents[1]
+        if "--catalog" in sys.argv:
+            print(json.dumps(desktop_catalog(root)))
+        elif "--desktop" in sys.argv:
+            pending = configure_desktop(root, json.loads(sys.stdin.buffer.read()))
+            print("SPACES_SETUP_PENDING" if pending else "SPACES_SETUP_OK")
+        else:
+            configure(root)
     except (ValueError, OSError) as exc:
         sys.exit(f"Agent setup failed: {exc}")
     except (EOFError, getpass.GetPassWarning):

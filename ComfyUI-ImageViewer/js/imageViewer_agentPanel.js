@@ -22,6 +22,8 @@
 //
 // Without agentY the panel's body says the agentY panel is not installed.
 
+import { desktopMode } from "./imageViewer_standalone.js";
+
 const PANEL_ID = "agentChat";
 const NOT_THERE = "The Agent panel could not load. Reload ComfyUI to try again.";
 
@@ -71,7 +73,10 @@ export const AgentPanelMixin = {
     agentPanelOpen() {
         const api = window.imageViewerApi || {};
         try { if (api.show) api.show(); } catch (_) { /* the viewer may already be up */ }
-        if (!this.isPanelDocked(PANEL_ID)) this.setPanelDocked(PANEL_ID, true);
+        // A restored tab can be frontmost inside a closed, auto-hidden rail.
+        this.syncWorkspaceRails?.();
+        if (!this.isPanelDocked(PANEL_ID) || this.agentChatPanel?.closest(".ws-auto:not(.ws-drawer)") ||
+            this.panelWindows?.has(PANEL_ID)) this.setPanelDocked(PANEL_ID, true);
         else this._agentPanelMount();
         if (this.isPanelFront && !this.isPanelFront(PANEL_ID)) this.dockTabFront(PANEL_ID);
     },
@@ -127,6 +132,7 @@ export const AgentPanelMixin = {
 
     /** "back to sidebar" in the panel's title bar, once. */
     _agentPanelDecorateBar() {
+        if (desktopMode()) return;
         const bar = this.agentChatPanel && this.agentChatPanel.querySelector(":scope > .panel-titlebar");
         if (!bar || bar.querySelector(".pt-agent-back")) return;
         const doc = bar.ownerDocument;

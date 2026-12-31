@@ -178,6 +178,7 @@ function _ensureActionBarActiveStyle() {
 }
 
 function _updateActionBarButtonState() {
+    if (desktopMode()) return;
     _ensureActionBarActiveStyle();
     try {
         const nodes = Array.from(document.querySelectorAll('[title="Toggle Spaces"]'));
@@ -2020,13 +2021,13 @@ const IMAGE_VIEWER_EXTENSION = {
     // Settings → Spaces: the defaults, and the folders the viewer may open.
     settings: viewerSettings(() => globalViewerPanel),
     commands: [
-        {
+        ...(desktopMode() ? [] : [{
             id:    "ImageViewer.toggleViewer",
             label: "Toggle Spaces",
             function: () => {
                 _toggleViewerPanelFromUi();
             },
-        },
+        }]),
         // The right-click "Send to Image Viewer" entry, reachable from the
         // keyboard. No default combo — it is listed in Settings → Keybinding for
         // the user to assign, since every unmodified key is already spoken for.
@@ -2060,9 +2061,9 @@ const IMAGE_VIEWER_EXTENSION = {
     bottomPanelTabs: compBottomTabs(() => globalViewerPanel, () => _setViewerPanelToggle(true, { syncDisplay: true })),
     menuCommands: [
         { path: ["Extensions", "Spaces"],
-          commands: ["ImageViewer.toggleViewer", "ImageViewer.sendSelectionToViewer", "ImageViewer.openFarm", "ImageViewer.renderOnFarm"] },
+          commands: [...(desktopMode() ? [] : ["ImageViewer.toggleViewer"]), "ImageViewer.sendSelectionToViewer", "ImageViewer.openFarm", "ImageViewer.renderOnFarm"] },
     ],
-    actionBarButtons: [
+    actionBarButtons: desktopMode() ? [] : [
         {
             icon:    "comfyui-spaces-logo",
             label:   "Spaces",
@@ -2122,7 +2123,7 @@ const IMAGE_VIEWER_EXTENSION = {
             _applyViewerOnlyMode(globalViewerPanel);
             _setViewerPanelToggle(true, { syncDisplay: false });
             _updateActionBarButtonState();
-        } else {
+        } else if (!desktopMode()) {
             registerSpacesSidebar();
         }
 
@@ -2281,7 +2282,7 @@ const IMAGE_VIEWER_EXTENSION = {
                 const r = onSceneNodeCreated?.apply(this, arguments);
                 // Without this the tab only appears after a run, and a scene
                 // has to be built before there is anything to run.
-                this.addWidget("button", "Open in Spaces", null,
+                this.addWidget("button", desktopMode() ? "Edit 3D scene" : "Open in Spaces", null,
                                () => _openPrevizFromNode(this));
                 return r;
             };

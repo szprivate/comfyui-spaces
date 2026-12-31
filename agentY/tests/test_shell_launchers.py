@@ -155,19 +155,10 @@ class UpdateRepo(unittest.TestCase):
 
 @unittest.skipIf(BASH is None, "no bash on PATH")
 class FreePort(unittest.TestCase):
-    """The only step in the launcher that destroys something.
-
-    It picks a PID by matching a command line and sends it SIGKILL, so the case
-    that matters most is the one where it must NOT: a stranger holding the port is
-    reported and left alone. lsof/ps/kill are stubbed, so no real process is ever
-    signalled by this test.
-    """
-
-    def test_free_port(self):
+    def test_launchers_leave_existing_listeners_alone(self):
         out = subprocess.run([BASH, str(SHELL_DIR / "free_port_test.sh"), str(ROOT)],
-                             capture_output=True, text=True, timeout=300)
+                             capture_output=True, text=True, timeout=30)
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
-        self.assertIn("0 failed", out.stdout)
 
 
 class LauncherParity(unittest.TestCase):

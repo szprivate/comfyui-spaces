@@ -1,6 +1,8 @@
 const {contextBridge, ipcRenderer} = require('electron');
 // Available only in the bundled launcher's isolated local window.
 contextBridge.exposeInMainWorld('launcher', {
+    catalog: profile => ipcRenderer.invoke('agent-catalog',profile),
+    openInstalled: () => ipcRenderer.send('open-installed'),
     options: () => ipcRenderer.invoke('setup-options'),
     install: options => ipcRenderer.invoke('install-build',options),
     cancel: () => ipcRenderer.send('cancel-install'),

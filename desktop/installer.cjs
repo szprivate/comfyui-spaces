@@ -43,19 +43,23 @@ async function pythonTool(dir,run,signal) {
     return win ? path.join(dir,'uv.exe') : path.join(dir,name,'uv');
 }
 
-function execute(file,args,cwd,signal,write) {
+function execute(file,args,cwd,signal,write,input) {
     signal.throwIfAborted();
     const env = {...process.env,GIT_TERMINAL_PROMPT:'0',PIP_DISABLE_PIP_VERSION_CHECK:'1',PIP_NO_INPUT:'1'};
     for (const key of ['VIRTUAL_ENV','CONDA_PREFIX','PYTHONHOME','PYTHONPATH','PIP_TARGET','PIP_PREFIX','PIP_USER']) delete env[key];
     return new Promise((resolve,reject) => {
         const win = process.platform === 'win32';
-        const child = spawn(file,args,{cwd,env,windowsHide:true,detached:!win,stdio:['ignore','pipe','pipe']});
+        const child = spawn(file,args,{cwd,env,windowsHide:true,detached:!win,stdio:[input === undefined ? 'ignore' : 'pipe','pipe','pipe']});
         const cancel = () => {
             if (!child.pid) return;
             if (win) spawn('taskkill',['/pid',String(child.pid),'/T','/F'],{windowsHide:true}).on('error',()=>child.kill());
             else try { process.kill(-child.pid,'SIGTERM'); } catch { child.kill(); }
         };
         signal.addEventListener('abort',cancel,{once:true});
+        if (input !== undefined) {
+            child.stdin.on('error', e => { if (e.code !== 'EPIPE') reject(e); });
+            child.stdin.end(input);
+        }
         child.stdout.on('data',write);
         child.stderr.on('data',write);
         child.once('error',reject);

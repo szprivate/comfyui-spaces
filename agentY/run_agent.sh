@@ -26,7 +26,7 @@ set -uo pipefail
 # it here as well is how a Mac ended up on 5000 no matter what the settings said,
 # and 5000 is the one port a Mac cannot have: ControlCenter's AirPlay Receiver
 # holds it and answers there. --port still overrides everything.
-PORT=""
+PORT="${AGENTY_UI_PORT:-}"
 BIND_HOST=""
 DEBUG=0
 NO_UPDATE=0
@@ -432,46 +432,7 @@ apply_llm() {   # $1 = "provider,model"   $2 = stage prefix
 apply_llm "$LLM_QUERY_TEMPLATES"   "QUERYTEMPLATES"
 apply_llm "$LLM_ASSEMBLE_WORKFLOW" "ASSEMBLEWORKFLOW"
 
-# ── Free the target port ────────────────────────────────────────────────────
-# A previous host whose Ctrl+C didn't fully stop it can linger and keep answering
-# with OLD code, so a plain restart isn't enough (new routes 404). Stop any leftover
-# agentY host still bound to $PORT.
-#
-# A function rather than inline, because it is the only step here that destroys
-# something: `kill -9` on a PID chosen by a pattern match. That deserves to be
-# testable, and it is — lsof/ps/kill are looked up by name, so a test can define
-# them as shell functions and watch what this would have done.
-#
-# A process on the port that is NOT an agentY host is reported and left alone. It
-# might be somebody's database.
-free_port() {   # $1 = port
-  local port="$1" procId cmdline killed_any=0
-  command -v lsof >/dev/null 2>&1 || {
-    say "[run_agent] Port check skipped (no lsof on PATH)." "$C_GRAY"; return 0; }
-  for procId in $(lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>/dev/null | sort -u); do
-    [ -n "$procId" ] || continue
-    cmdline="$(ps -o command= -p "$procId" 2>/dev/null)"
-    case "$cmdline" in
-      *agenty_ui_server*)
-        say "[run_agent] Port $port held by a leftover agentY host (PID $procId) - stopping it." "$C_YELLOW"
-        kill -9 "$procId" 2>/dev/null
-        killed_any=1 ;;
-      "")
-        # lsof named a PID that ps cannot describe: it exited between the two
-        # calls, or belongs to another user. Either way there is nothing to
-        # identify, and killing on no evidence is exactly what this guards against.
-        say "[run_agent] Port $port held by PID $procId, which cannot be identified - leaving it alone." "$C_GRAY" ;;
-      *)
-        say "[run_agent] WARNING: port $port is held by PID $procId ($(printf '%s' "$cmdline" | cut -c1-40)), which is not an agentY host - leaving it alone. Use --port to pick another port." "$C_RED" ;;
-    esac
-  done
-  [ "$killed_any" = "1" ] && sleep 1
-  return 0
-}
-# Settle the port now: free_port, the message below and the exec all need a real
-# number, and the answer lives in the settings files. Asking the same resolver the
-# host itself uses is what keeps the launcher and the host from disagreeing about
-# where the host is — which the sidebar would then be the one to discover.
+# The Python listener owns port selection. Never stop an existing server.
 if [ -z "$PORT" ]; then
   PORT="$(python - <<'PY' 2>/dev/null
 from urllib.parse import urlsplit
@@ -495,7 +456,7 @@ if [ -z "$PORT" ]; then
   PORT=5000
 fi
 
-free_port "$PORT"
+
 
 # ── Refresh ComfyUI model caches ────────────────────────────────────────────
 say "[run_agent] Refreshing ComfyUI model cache..." "$C_CYAN"
@@ -505,7 +466,7 @@ export COMFYUI_MODELS_REFRESHED=1    # prevent re-runs in child processes
 echo
 
 echo
-say "Starting agentY chat host on http://${BIND_HOST}:${PORT} ..." "$C_CYAN"
+say "Starting agentY chat host, preferred address http://${BIND_HOST}:${PORT} ..." "$C_CYAN"
 say "Open ComfyUI and click the agentY tab in the left sidebar." "$C_GREEN"
 echo
 
