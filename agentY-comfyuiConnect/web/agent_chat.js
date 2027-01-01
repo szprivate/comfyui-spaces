@@ -52,7 +52,7 @@ const EXEC_CLASSES = ["AgentYHook", "AgentYReview", "AgentYLoopStart", "AgentYLo
                       "AgentYJoin", "AgentYEdit"];
 
 // Where /help opens: the GitHub-rendered usage guide (images render inline).
-const DOCS_URL = "https://github.com/szprivate/comfyui-spaces/blob/standalone/docs/index.md";
+const DOCS_URL = "https://github.com/szprivate/comfyui-spaces/blob/main/docs/index.md";
 // Remember which conversation was open so switching away from the sidebar tab
 // and back (ComfyUI unmounts/remounts the panel) reopens it instead of a blank
 // new chat.

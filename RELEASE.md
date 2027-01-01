@@ -1,27 +1,17 @@
 # Spaces v1.0.2
 
-Linux and macOS now have an executable `install.sh`. It detects ComfyUI’s Python environment and installs the Viewer, SZToolset, sidebar and local Agent. The Agent uses a separate environment.
+The current build is on `main` and `stable`. The original `v1.0.2` tag identifies the earlier build. Use a Git clone with Git LFS to get the current desktop app and all colour tables.
 
-Stop ComfyUI and the Agent. For an existing Git checkout, run `git pull --ff-only` in the Spaces folder and then `./install.sh` on Linux or macOS, or `.\install.bat` on Windows.
+## Install Spaces Desktop
 
-For a new install, stop ComfyUI. With Git and Git LFS installed, run these commands from `ComfyUI/custom_nodes`.
-
-### Linux and macOS
+Install [Git](https://git-scm.com/downloads) and [Git LFS](https://git-lfs.com/). Open a terminal outside ComfyUI and run
 
 ```sh
-git clone https://github.com/szprivate/comfyui-spaces.git
-./comfyui-spaces/install.sh
+git lfs install
+git clone https://github.com/szprivate/comfyui-spaces.git comfyui-spaces
+cd comfyui-spaces
 ```
 
-### Windows
+Open `install.command` on macOS, `install.bat` on Windows or run `./install.sh` on Linux. Choose an existing ComfyUI build or install one in setup.
 
-```powershell
-git clone https://github.com/szprivate/comfyui-spaces.git
-.\comfyui-spaces\install.bat
-```
-
-Restart ComfyUI, reload the browser and open **Settings → Spaces**.
-
-The shell installer was tested on Linux with an existing Agent environment. Native macOS testing is pending.
-
-[Installation guide](https://github.com/szprivate/comfyui-spaces/blob/main/docs/install.md)
+[Update an existing installation](docs/install.md#update-spaces-desktop) · [Install as a browser extension](docs/install.md#browser-extension) · [First workflow](docs/first-run.md)

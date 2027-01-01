@@ -26,7 +26,7 @@ Check the task and file list in the confirmation dialog. In Publisher, review th
 This first version targets AYON Core 1.11.0+ and Applications 1.4.0+. Try it in a staging bundle and a test project before enabling it for artists.
 
 1. [Install Spaces Desktop](install.md#spaces-desktop) on the workstation. Start the intended local ComfyUI build once, verify the Graph panel opens and quit Spaces. The addon reuses the last selected build.
-2. Upload [spaces-0.1.0.zip](https://github.com/szprivate/comfyui-spaces/raw/standalone/ayon/package/spaces-0.1.0.zip) from `ayon/package/` to AYON Server under **Addons**. Add **Spaces 0.1.0** to the staging bundle. Use the outer ZIP as supplied. The client inside it runs under AYON Launcher.
+2. Upload [spaces-0.1.0.zip](https://github.com/szprivate/comfyui-spaces/raw/main/ayon/package/spaces-0.1.0.zip) from `ayon/package/` to AYON Server under **Addons**. Add **Spaces 0.1.0** to the staging bundle. Use the outer ZIP as supplied. The client inside it runs under AYON Launcher.
 3. In **Applications → Additional applications**, add a group with name `spaces`, label **Spaces** and host name `spaces`. Add a variant such as `desktop`. Enable the variant for the test project.
 4. Set `SPACES_ROOT` in the application environment to the absolute path of the Spaces checkout. Set the variant executable to the installed Electron binary under that folder. Leave arguments empty. The launch hook starts the AYON host and passes it the task.
 5. Configure a versioned workfile template for the `spaces` host with a JSON extension. Restart Launcher with the updated bundle and test the shot workflow above.
