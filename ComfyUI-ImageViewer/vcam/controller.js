@@ -1,4 +1,4 @@
-import {cameraButtons,timelineHud,shotCaption} from "./timeline.js";
+import {cameraButtons,timelineHud,cameraCaption} from "./timeline.js";
 import {followCamera,sceneReceiver,buildScene,roomPlacement,sceneCameraPose} from "./scene.js";
 import {directorFrame,roomLens,aimBoundary,projectBoundary,placeFrame,placeMonitor,createLensHud,handCamera,localViewfinder,scoutTexture,scoutObject} from "./monitor.js";
 import * as T from "./three.module.js";
@@ -12,7 +12,7 @@ const position=new T.Vector3(), orientation=new T.Quaternion(), bias=new T.Quate
 const move=[0,0], look=[0,0];
 // Drop stale tracking updates under load, but always queue camera controls.
 // A preview switch must precede the first pose in the new coordinate system.
-const controls=new Set(["tracking","format","scene","sceneReady","sceneFailed","preview","record","still","recenter","rebase"]);
+const controls=new Set(["camera","orient","tracking","format","scene","sceneReady","sceneFailed","preview","record","still","recenter","rebase"]);
 const send=msg=>{
     if(ws?.readyState===1 && (ws.bufferedAmount<4096 || controls.has(msg.action))) ws.send(JSON.stringify(msg));
 };
@@ -368,8 +368,12 @@ async function enterVR(ar) {
     // controls on that plane. Put the targets beyond the grips instead.
     const vrControls=ar ? null : new T.Group();
     if(vrControls) hud.add(vrControls);
-    const lensHud=createLensHud(T,vrControls || mount,send,ar);
-    const caption=shotCaption(T,mount,ar);
+    let calibrateAt=0, cameraVersion=settings.cameraVersion||0;
+    const lensHud=createLensHud(T,vrControls || mount,msg=>{
+        if(msg.action==="calibrate") calibrateAt=lastFrame+2000;
+        else send(msg);
+    },ar);
+    const caption=cameraCaption(T,mount,ar);
     const transport=timelineHud(T,send,ar ? display : null);
     (director?.frame || hud).add(transport.mesh);
     let outline=true, editing=false, faceButtons=0;
@@ -489,6 +493,27 @@ async function enterVR(ar) {
         if (!frame || !xr) return;
         const head=frame.getViewerPose(space);
         if (!head) return;
+        if(cameraVersion!==(settings.cameraVersion||0)) {
+            cameraVersion=settings.cameraVersion||0;
+            origin=null;
+            calibrateAt=0;
+            resetCamera();
+            placement?.startAt(settings.startCamera,settings.scale);
+        }
+        let calibrationHint="";
+        if(calibrateAt) {
+            const remaining=calibrateAt-t;
+            if(remaining>0) calibrationHint="Hold the camera level · "+Math.ceil(remaining/1000);
+            else {
+                // Only reset the controller orientation reference. Keep the
+                // current placement and accumulated stick travel intact.
+                neutral.point=filtered=null;
+                rig.reset();
+                if(!placement) send({action:"orient"});
+                else if(source==="head") placement.orient(head.transform);
+                calibrateAt=0;
+            }
+        }
         const inputs=Array.from(xr.inputSources);
         for(const input of moving) if(!inputs.includes(input)) {
             moving.delete(input);
@@ -513,7 +538,8 @@ async function enterVR(ar) {
         // The entire motion lives here. Advance between clock messages and
         // settle on the desktop frame during scrubs, holds and dropped links.
         const dtClock=Math.max(0,Math.min(150,performance.now()-clock.time));
-        playback?.seek(clock.frame+(clock.rate ? dtClock*clock.rate/1000 : 0));
+        const mountPose=ar ? (settings.constrained ? constrainedPose : null) : origin;
+        playback?.seek(clock.frame+(clock.rate ? dtClock*clock.rate/1000 : 0),mountPose);
         const dt=Math.min(.05,(t-lastFrame)/1000);lastFrame=t;
         if(placement) {
             // A tap recentres the frame. Only start moving the model once
@@ -543,7 +569,7 @@ async function enterVR(ar) {
         const tracked=ar ? aimBoundary(T,head.transform,grips,neutral)
             : paired ? rig.sample(left,rightGrip) : source==="head" ? head.transform : grips[0];
         if(ar) placeFrame(display,head.transform,settings.aspect,expanded);
-        else showHint(head.transform,paired && !tracked && "Hold both hands apart in front of you");
+        else showHint(head.transform,calibrationHint || paired && !tracked && "Hold both hands apart in front of you");
         if(!moving.size && tracked) {
             // Stick sensitivity affects navigation only. Keep real-world
             // tracking, grab gestures and the units-per-metre scale intact.
@@ -577,7 +603,7 @@ async function enterVR(ar) {
             const pose=placement ? sceneCameraPose(T,world,cameraPose) : ar ?
                 {p:cameraPose.position.clone().add(offset).toArray(),q:cameraPose.orientation.clone().premultiply(travelRotation).toArray()} :
                 {p:cameraPose.position.toArray(),q:cameraPose.orientation.toArray()};
-            send({...pose,filtered:!!filteredHere,source:(ar?"Passthrough ":"Quest ")+source});
+            send({...pose,cameraVersion,filtered:!!filteredHere,source:(ar?"Passthrough ":"Quest ")+source});
         }
         if(ar) {
             canCapture=!!cameraPose && (stream || world.visible);
@@ -588,9 +614,9 @@ async function enterVR(ar) {
                 else if(!rightGrip) reason="Right grip missing · bring it into view";
                 else reason="Hold the grips in front of you and apart";
             }
-            showHint(head.transform,reason);
+            showHint(head.transform,reason || calibrationHint);
             if(placement) {
-                followCamera(T,content,settings.constrained ? constrainedPose : null);
+                followCamera(T,content,mountPose);
                 scene.environmentRotation.setFromQuaternion(world.quaternion.clone().multiply(content.quaternion));
             }
             const boundary=projectBoundary(T,mount,head.transform,cameraPose || head.transform,display);
@@ -643,7 +669,7 @@ async function enterVR(ar) {
         vrControls.visible=editing;
         if(editing) {
             vrControls.quaternion.copy(head.transform.orientation);
-            vrControls.position.set(0,-.26,-1.1).applyQuaternion(vrControls.quaternion).add(head.transform.position);
+            vrControls.position.set(0,-.30,-1.1).applyQuaternion(vrControls.quaternion).add(head.transform.position);
         }
         lensHud.update(inputs,frame,space,t,settings,editing);
         monitor.material.color.setHex(settings.recording?0xffbbbb:0xffffff);

@@ -19,7 +19,7 @@ For a Quest, set up **Quest scene** before pairing. Use **Pair Quest via USB** w
 
 Before entering AR or VR, open **Movement & camera mount → Follow** in Quest Browser, or choose **Follow** beside **Start from** in Spaces. **Camera parent** uses the starting camera’s existing rig. Select a group or locator to follow its animation while keeping your initial framing.
 
-For a car shot, choose a locator on the car and play the timeline. The camera moves with the car. Move the controllers to reframe, or disable **Tracking → Track translation** to lock the camera position relative to the car. Spaces saves your take under the selected group or locator and leaves the original camera unchanged.
+For a car shot, choose a locator on the car and play the timeline. If the camera already has a single full-strength parent constraint to the car body, leave **Follow** on **Camera parent**. Keep the shot inside the range sent to Quest so the car and camera share the same animation frames. The camera moves with the car. Move the controllers to reframe, or disable **Tracking → Track translation** to lock the camera position relative to the car. Spaces saves your take under the selected group or locator and leaves the original camera unchanged.
 
 Exit the immersive session to change the mount, view or tracking source.
 
@@ -69,9 +69,9 @@ Choose **Enter AR** and allow immersive AR in Quest Browser. Keep the headset bo
 
 ### Frame and record
 
-The small caption above the frame shows the shot name and Spaces timecode in hours, minutes, seconds and frames. It stays visible during recording. In VR, look above the handheld monitor.
+The small caption above the frame shows the active camera name and Spaces timecode in hours, minutes, seconds and frames. It stays visible during recording. In VR, look above the handheld monitor.
 
-![Shot name, timecode and upper frame controls](../images/quest-camera.png)
+![Camera name, timecode and upper frame controls](../images/quest-camera.png)
 
 1. Hold the controllers comfortably in front of you, even at waist height. The first tracked position centres the frame. To centre it again, point away from the buttons and tap the left trigger. With **Both controllers**, move the pair together to aim and raise one hand to roll. The controls rotate with the frame. Choose **Headset** to follow your gaze or either grip to aim with one hand.
 2. Point at **REC** and pull a trigger or pinch. Select **STOP** to save. With camera controls closed, the right trigger away from the buttons is a shortcut for both actions. A red rim indicates recording. Squeeze the left grip to save a still pose.
@@ -86,6 +86,14 @@ Press **A** on the right controller to open camera controls. Point either contro
 ![Quest camera controls with movement and turn speeds](../images/quest-lens.png)
 
 **Move speed** sets travel and height sensitivity. **Turn speed** sets turning sensitivity. Each ranges from **0.1×** to **8×**. Try **0.25×** for a slow push in or **2×** to follow a vehicle. You can also set these under **Movement & camera mount** before entering AR or VR, or under **Tracking** on the desktop.
+
+### Switch cameras and calibrate
+
+Press **A** in AR or VR. Use **‹ Camera** and **Camera ›** to cycle through perspective cameras. Spaces switches to the selected camera’s position, orientation and lens. Cameras with an aim target, orthographic cameras and referenced cameras are unavailable for handheld tracking.
+
+Select **+ New** to create a camera at the current framing, including the lens and mount, and start using it immediately. Stop recording before switching or creating cameras. You can stay in the headset.
+
+Select **Calibrate** and hold the controllers level in a comfortable position for the two-second countdown. In Passthrough with a loaded scene this centres the handheld frame. In VR or a desktop stream it resets your aim to the starting camera direction. Your current position stays in place. Press **B** to close the controls.
 
 ### Position a loaded scene
 
@@ -237,6 +245,8 @@ Both use the shot’s aspect ratio and lens. A free perspective view uses the ac
 Moving objects is limited to eligible unlocked, unparented primitives, meshes and models without animated position. It is disabled while recording. Undo the move in Image Viewer.
 
 ## Camera controls and takes
+
+Recordings use the source camera’s name. For example, **Chase** produces **Chase_take001**, **Chase_take002** and so on. Recording from an existing take continues the same sequence. Open **Takes** to review them.
 
 - **Units per metre** scales physical movement from 0.1 to 100 scene units per metre. Smoothing is in milliseconds. Use zero for direct tracking. The six axis locks constrain position and rotation independently.
 - **Focal length** controls the lens. Focus distance and f-stop are static settings on the resulting camera, used by USD and Blender. Set f-stop to zero to disable depth of field. The streamed raster preview does not simulate focus blur.

@@ -8,8 +8,8 @@ function attachStrip(mesh,gate,width,aspect,side) {
     mesh.updateWorldMatrix(true,false);
 }
 
-// Keep shot identification visible during takes, outside the picture.
-export function shotCaption(T,frame,ar) {
+// Keep camera identification visible during takes, outside the picture.
+export function cameraCaption(T,frame,ar) {
     const canvas=document.createElement("canvas");
     canvas.width=768;canvas.height=56;
     const ctx=canvas.getContext("2d"),texture=new T.CanvasTexture(canvas);
@@ -27,18 +27,18 @@ export function shotCaption(T,frame,ar) {
         const width=ar ? .64 : .32;
         mesh.scale.set(width/gate.scale.x,width*56/768/gate.scale.y,1);
         mesh.position.y=.5+(ar ? .115 : .01)/gate.scale.y+mesh.scale.y/2;
-        const key=clock.shot+"/"+clock.timecode;
+        const key=clock.camera+"/"+clock.timecode;
         if(key===last) return;
         last=key;
         ctx.clearRect(0,0,768,56);
         ctx.fillStyle="#09141eeb";ctx.beginPath();ctx.roundRect(0,0,768,56,14);ctx.fill();
         ctx.fillStyle="#eff6fa";ctx.font="600 31px system-ui";ctx.textAlign="left";
-        let shot=clock.shot||"shot";
-        if(ctx.measureText(shot).width>474) {
-            while(shot.length && ctx.measureText(shot+"…").width>474) shot=shot.slice(0,-1);
-            shot+="…";
+        let name=clock.camera||"Free view";
+        if(ctx.measureText(name).width>474) {
+            while(name.length && ctx.measureText(name+"…").width>474) name=name.slice(0,-1);
+            name+="…";
         }
-        ctx.fillText(shot,20,39);
+        ctx.fillText(name,20,39);
         ctx.fillStyle="#83f0d7";ctx.textAlign="right";ctx.font="600 32px monospace";
         ctx.fillText(clock.timecode,748,39,241);
         texture.needsUpdate=true;

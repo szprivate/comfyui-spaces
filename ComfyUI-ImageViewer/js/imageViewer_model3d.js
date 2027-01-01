@@ -2223,6 +2223,9 @@ export class Model3DView {
         this._poseCars();
         this._poseGroupedCameras();
         if (sampling) return;
+        // Timeline evaluation replaces camera channels. Restore the live
+        // handheld offset on this frame's solved mount before rendering.
+        this._vcamApply?.();
         // The gizmo is a controller, not an object; its handles live in the
         // helper, which has to be told the item moved under it.
         if (this.gizmoHelper && this.gizmo && this.gizmo.object) this.gizmoHelper.updateMatrixWorld();

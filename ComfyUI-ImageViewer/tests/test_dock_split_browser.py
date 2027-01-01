@@ -467,7 +467,7 @@ class DockSplitTests(unittest.TestCase):
         self.assertEqual(state["states"], [[6,True],[6,False],[2,False],[2,False],[3,False],
             [9,False],[2,True],[5,False],[5,False],[9,False],[8,False]])
         self.assertEqual(state["clock"], {"type":"timeline","frame":9,"start":2,"end":9,"playing":False,"rate":0,
-            "shot":"Reel_0050","timecode":"00:00:00:09"})
+            "camera":"Perspective","timecode":"00:00:00:09"})
         body.locator("summary",has_text="Quest scene").click()
         bypass.uncheck()
         body.get_by_text("Update scene",exact=True).click()
@@ -491,6 +491,7 @@ class DockSplitTests(unittest.TestCase):
         pg.evaluate("__panel.setFrame(10)")
         pg.wait_for_timeout(40)
         pg.evaluate('input({p:[4,3,2],q:[0,0,0,1],source:"Passthrough hands"})')
+        self.assertEqual(pg.evaluate('messages.filter(m=>m.type==="roomPose").at(-1).mountFrame'),10)
         self.assertAlmostEqual(pg.evaluate('messages.filter(m=>m.type==="roomPose").at(-1).p[0]'),6,places=5)
         self.assertAlmostEqual(pg.evaluate("fmt.filmHeight"),24.89*16/9)
         self.assertEqual(body.get_by_label("Aspect ratio").input_value(),"9:16")
@@ -513,6 +514,78 @@ class DockSplitTests(unittest.TestCase):
         body.get_by_text("Disconnect",exact=True).click()
         self.assertTrue(body.get_by_text("Pair Quest via USB",exact=True).is_visible())
         self.assertEqual(self.errors, [])
+
+    def test_quest_live_camera_switch(self):
+        pg = self.page()
+        pg.goto(f"http://127.0.0.1:{self.port}/tabs.html")
+        pg.wait_for_function("window.__ready===true",timeout=20000)
+        pg.evaluate("""async () => {
+            const p=__panel;
+            await p.spaceOpen("3d");
+            await p.previzAddMesh("box");
+            const car=p.previzAddLocator();
+            car.tracks.position=[{f:0,v:[0,0,0],ease:"linear"},{f:10,v:[10,0,0],ease:"linear"}];
+            const a=p.previzAddCamera(), b=p.previzAddCamera();
+            a.name="Chase";a.position=[1,2,3];a.rotation=[0,0,0];
+            b.name="Side";b.position=[7,8,9];b.focusDistance=13;
+            await p.previzChanged({reload:true});
+            p.previzConstrain("parent",{driven:a.id,targets:[car.id],maintainOffset:true});
+            p.previzLookThroughHere(a.id);
+            p.setPanelDocked("vcam",true);
+            window.messages=[];
+            window.WebSocket=class {
+                constructor(){this.readyState=1;this.bufferedAmount=0;window.socket=this;}
+                send(x){if(typeof x==="string")messages.push(JSON.parse(x));}
+                close(){}
+            };
+            window.latest=type=>messages.filter(m=>m.type===type).at(-1);
+            window.input=data=>socket.onmessage({data:JSON.stringify({event:"input",data})});
+            window.switchCam=command=>input({action:"camera",command});
+            window.live=()=>p._modelView().activeCameraObject().position.toArray();
+        }""")
+        body=pg.locator("#vcam-panel .vc-body:visible")
+        body.get_by_text("Pair Quest via USB",exact=True).click(timeout=5000)
+        pg.evaluate("""() => {
+            socket.onmessage({data:JSON.stringify({event:"paired"})});
+            input({action:"preview",mode:"standby"});
+            input({action:"preview",mode:"desktop"});
+            input({p:[0,0,0],q:[0,0,0,1]});
+        }""")
+        self.assertEqual(pg.evaluate("latest('timeline').camera"),"Chase")
+        self.assertTrue(pg.evaluate("latest('settings').constrained"))
+        pg.wait_for_timeout(30)
+        displacement=pg.evaluate("""() => {
+            input({p:[1,0,0],q:[0,0,0,1]});
+            const x=live()[0];
+            __panel._modelView().applyFrame(6);
+            const moved=live()[0];
+            __panel._modelView().applyFrame(0);
+            return [x,moved,live()[0]];
+        }""")
+        self.assertGreater(displacement[0],1)
+        self.assertAlmostEqual(displacement[1],displacement[0]+6)
+        self.assertAlmostEqual(displacement[2],displacement[0])
+        pg.evaluate("switchCam('next')")
+        self.assertEqual(pg.evaluate("latest('timeline').camera"),"Side")
+        self.assertEqual(pg.evaluate("latest('settings').startCamera.p"),[7,8,9])
+        self.assertEqual(pg.evaluate("latest('settings').focus"),13)
+        pg.evaluate("switchCam('prev')")
+        self.assertEqual(pg.evaluate("latest('timeline').camera"),"Chase")
+        pg.evaluate("""() => {
+            input({p:[1,0,0],q:[0,0,0,1],cameraVersion:1});
+            input({p:[0,0,0],q:[0,0,0,1],cameraVersion:2});
+            input({action:"record"});switchCam("next");
+        }""")
+        self.assertTrue(pg.evaluate("latest('settings').recording"))
+        self.assertEqual(pg.evaluate("latest('timeline').camera"),"Chase")
+        body.get_by_text("Stop & save",exact=True).click(timeout=5000)
+        self.assertEqual(pg.evaluate("__panel.previzScene().items.at(-1).name"),"Chase_take001")
+        pg.evaluate("switchCam('new')")
+        pg.wait_for_function("latest('settings').cameraVersion===3",timeout=5000)
+        self.assertEqual(pg.evaluate("latest('timeline').camera"),"Camera")
+        self.assertEqual(pg.evaluate("__panel.previzScene().items.at(-1).id===__panel.previzLookingThrough()"),True)
+        self.assertEqual(pg.evaluate("latest('settings').startCamera.p"),[1,2,3])
+        self.assertEqual(self.errors,[])
 
     def test_virtual_camera_in_3d_add_menu(self):
         pg = self.page()

@@ -385,7 +385,8 @@ export function adjustControl(index,dir,state,held=0) {
 // as the ray leaves the pressed button, even if the trigger is still down.
 export function createLensHud(T,monitor,send,director=false) {
     const canvas=document.createElement("canvas");
-    canvas.width=960;canvas.height=352;
+    const tools=[["prev","‹ Camera"],["next","Camera ›"],["new","+ New"],["calibrate","Calibrate"]];
+    canvas.width=960;canvas.height=440;
     const ctx=canvas.getContext("2d"), texture=new T.CanvasTexture(canvas);
     texture.colorSpace=T.SRGBColorSpace;
     texture.generateMipmaps=false;texture.minFilter=T.LinearFilter;
@@ -397,6 +398,10 @@ export function createLensHud(T,monitor,send,director=false) {
     monitor.add(strip);
     const ray=new T.Raycaster(), aim=new T.Vector3(), hits=new Map();
     let last,state,held,now;
+    function available(command) {
+        if(command==="calibrate") return true;
+        return !state.recording && (command==="new" ? state.canCreate : state.cameraCount>0);
+    }
     function change(hit,elapsed=0) {
         const msg=adjustControl(hit.index,hit.dir,state,elapsed);
         if(!msg) return;
@@ -406,7 +411,10 @@ export function createLensHud(T,monitor,send,director=false) {
     function press(input) {
         const hit=hits.get(input);
         if(!hit || !strip.visible) return false;
-        if(hit.dir) {
+        if(hit.tool!=null) {
+            const [command]=tools[hit.tool];
+            if(available(command)) send(command==="calibrate" ? {action:"calibrate"} : {action:"camera",command});
+        } else if(hit.dir) {
             change(hit);
             if(!cameraFields[hit.index].options) held={input,hit,start:now,next:now+380};
         }
@@ -430,7 +438,11 @@ export function createLensHud(T,monitor,send,director=false) {
             ray.set(pose.transform.position,aim.set(0,0,-1).applyQuaternion(pose.transform.orientation));
             const uv=ray.intersectObject(strip,false)[0]?.uv;
             if(!uv) continue;
-            const x=Math.min(959,Math.round(uv.x*960)),y=Math.min(351,Math.round((1-uv.y)*352));
+            const x=Math.min(959,Math.round(uv.x*960)),y=Math.min(canvas.height-1,Math.round((1-uv.y)*canvas.height));
+            if(y>=352) {
+                hits.set(input,{x,y,tool:Math.floor(x/240)});
+                continue;
+            }
             const index=Math.floor(y/88)*2+Math.floor(x/480);
             hits.set(input,{x,y,index,dir:x%480<98?-1:x%480>=382?1:0});
         }
@@ -443,10 +455,10 @@ export function createLensHud(T,monitor,send,director=false) {
         const values=[mm+" mm",String(focus),aperture?"ƒ/"+aperture:"Off",(ev>0?"+":"")+ev+" EV",
             ratios?.[ratioIndex] || "Camera",films?.[filmIndex] || "Camera",moveSpeed+"×",turnSpeed+"×"];
         const points=[...hits.values()];
-        const key=[...values,state.recording,...points.flatMap(p=>[p.x,p.y])].join("/");
+        const key=[...values,state.recording,state.cameraCount,state.canCreate,...points.flatMap(p=>[p.x,p.y])].join("/");
         if(key===last) return;
         last=key;
-        ctx.clearRect(0,0,960,352);
+        ctx.clearRect(0,0,canvas.width,canvas.height);
         ctx.textAlign="center";ctx.textBaseline="middle";
         function box(x,y,w,h,color) {
             ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,13);ctx.fill();
@@ -467,6 +479,14 @@ export function createLensHud(T,monitor,send,director=false) {
                 ctx.fillStyle=disabled?"#768490":hot?"#082720":"#83f0d7";
                 ctx.font="500 46px system-ui";ctx.fillText(dir<0?"−":"+",mid,y+42);
             }
+        });
+        tools.forEach(([command,label],i)=>{
+            const enabled=available(command);
+            const hot=enabled && points.some(p=>p.tool===i);
+            box(240*i+3,355,234,82,hot?"#267769":"#102532f7");
+            ctx.fillStyle=enabled?"#83f0d7":"#768490";
+            ctx.font="600 31px system-ui";
+            ctx.fillText(label,240*i+120,396,218);
         });
         for(const {x,y} of points) {
             ctx.fillStyle="#83f0d7";ctx.strokeStyle="#062727";ctx.lineWidth=3;

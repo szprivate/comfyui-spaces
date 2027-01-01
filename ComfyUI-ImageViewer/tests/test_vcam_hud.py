@@ -115,20 +115,22 @@ class ControllerHUD(unittest.TestCase):
                 const lens=createLensHud(T,frame,msg=>changes.push(msg),true);
                 frame.position.z=-1;
                 const state={mm:35,focus:5,aperture:0,ratios:["Camera","9:16"],films:["Camera","Super 35"],
-                    ratioIndex:0,filmIndex:0,resolution:[1920,1080],filmback:[36,24],speeds:[.5,1,2],moveSpeed:1};
+                    ratioIndex:0,filmIndex:0,resolution:[1920,1080],filmback:[36,24],speeds:[.5,1,2],moveSpeed:1,cameraCount:2,canCreate:true};
                 const input={targetRaySpace:"ray"},strip=frame.children[0];
                 const gate={scale:new T.Vector3(1,1,1)};
                 lens.update([],{},null,0,state,true,gate);
                 let t=0;
                 function point(x,y) {
-                    const aim=strip.localToWorld(new T.Vector3(x/960-.5,.5-y/352,0)).normalize();
+                    const aim=strip.localToWorld(new T.Vector3(x/960-.5,.5-y/strip.material.map.image.height,0)).normalize();
                     const transform={position:new T.Vector3(),orientation:new T.Quaternion()
                         .setFromUnitVectors(new T.Vector3(0,0,-1),aim)};
                     lens.update([input],{getPose:()=>({transform})},null,t+=500,state,true,gate);
                 }
                 function click(x,y) {point(x,y);lens.press(input);lens.release(input);}
                 click(430,44);click(910,220);click(430,220);
+                click(120,396);click(360,396);click(600,396);click(840,396);
                 state.recording=true;
+                click(120,396);click(360,396);click(600,396);
                 click(430,220);click(50,308);
                 point(430,44);lens.press(input);
                 point(240,44);point(430,44); // Dragging off cancels the hold.
@@ -137,7 +139,9 @@ class ControllerHUD(unittest.TestCase):
                 return {changes,below:strip.position.y+strip.scale.y/2<-.5,highlight:active[1]>active[0] && active[3]===255};
             }""")
             self.assertEqual(result, {"changes": [{"mm":36},{"action":"format","filmIndex":1},
-                {"action":"format","ratioIndex":1},{"action":"tracking","moveSpeed":.5},{"mm":37}],
+                {"action":"format","ratioIndex":1},{"action":"camera","command":"prev"},
+                {"action":"camera","command":"next"},{"action":"camera","command":"new"},
+                {"action":"calibrate"},{"action":"tracking","moveSpeed":.5},{"mm":37}],
                 "below":True,"highlight":True})
             browser.close()
 
@@ -239,16 +243,25 @@ class ControllerHUD(unittest.TestCase):
                 const input=session.inputSources[1];
                 input.targetRaySpace="pointer";
                 pad.buttons[4]={pressed:true};
+                const aim=new T.Vector3(-.046,-.139,-.6);
                 const aiming={...frame,getPose:id=>{
                     if(id!=="pointer") return frame.getPose(id);
                     const ray=pose(.2);
                     ray.orientation.setFromUnitVectors(new T.Vector3(0,0,-1),
-                        new T.Vector3(-.046,-.139,-.6).normalize());
+                        aim.clone().normalize());
                     return {transform:ray};
                 }};
                 step(160,aiming);
                 for(const type of ["selectstart","selectend"])
                     session.dispatchEvent(Object.assign(new Event(type),{inputSource:input}));
+                // Calibrate gives the operator two seconds to level their hands.
+                aim.set(.33,-.46,-.6);
+                step(180,aiming);
+                for(const type of ["selectstart","selectend"])
+                    session.dispatchEvent(Object.assign(new Event(type),{inputSource:input}));
+                step(2160,aiming);
+                window.earlyOrientation=sent.some(m=>m.action==="orient");
+                step(2190,aiming);
                 delete input.targetRaySpace;
                 pad.buttons=[];
                 const error=gl.getError();
@@ -257,7 +270,9 @@ class ControllerHUD(unittest.TestCase):
                     pixel:Array.from(pixel),moved:Array.from(moved),error,exit:sent.at(-1)?.mode==="standby"};
             }""")
             self.assertEqual(errors, [])
-            self.assertEqual(result["poses"], [[0, 0, -.5]] * 5)
+            self.assertEqual(result["poses"], [[0, 0, -.5]] * 8)
+            self.assertFalse(page.evaluate("earlyOrientation"))
+            self.assertEqual(page.evaluate("sent.filter(m=>m.action==='orient').length"),1)
             self.assertEqual(page.evaluate("sent.filter(m=>m.mm)"), [{"mm":201}])
             self.assertEqual(page.evaluate("sent.filter(m=>m.action==='transport')"),
                              [{"action":"transport","command":"toggle"}])
@@ -488,11 +503,19 @@ class ControllerHUD(unittest.TestCase):
             actual=page.evaluate("""() => {
                 step(400,xrFrame);
                 const pose=sent.at(-1);
+                receive({type:"settings",aspect:2,mm:50,focus:2,ev:0,aperture:0,
+                    filmHeight:18,scale:2,clip:[.1,100],shift:[0,0],cameraVersion:1,
+                    startCamera:{p:[6,5,-2],q:[0,0,0,1]}});
+                step(420,xrFrame);
+                const switched=sent.at(-1);
                 session.end();
-                return pose;
+                return [pose,switched];
             }""")
-            self.assertEqual(actual["p"],[12,3,7])
-            self.assertEqual(actual["q"],[.5,.5,.5,.5])
+            self.assertEqual(actual[0]["p"],[12,3,7])
+            self.assertEqual(actual[0]["q"],[.5,.5,.5,.5])
+            self.assertEqual(actual[1]["p"],[6,5,-2])
+            self.assertEqual(actual[1]["q"],[0,0,0,1])
+            self.assertEqual(actual[1]["cameraVersion"],1)
             # A new pairing can stream directly, with no scene request.
             page.goto("https://controller.test/?stream#stream")
             page.evaluate("""receive({type:"settings",aspect:2,mm:50,filmHeight:18,scale:1,clip:[.1,100],shift:[0,0]})""")

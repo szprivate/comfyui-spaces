@@ -78,6 +78,30 @@ test("explicit recenter restores the starting mount pose and uses the next senso
     assert.ok(sample(4,120).rotation[1]>30);
 });
 
+test("orientation calibration keeps the current camera location",()=>{
+    const track=tracker(T,start);
+    const sample=(x,yaw)=>track.sample(pose(x,yaw),1,0,[],16);
+    sample(0,0);
+    const moved=sample(4,45);
+    track.recenter({orientationOnly:true});
+    const centred=sample(5,60);
+    assert.deepEqual(centred.position,moved.position);
+    assert.ok(centred.rotation.every(a=>Math.abs(a)<1e-6));
+    assert.ok(Math.abs(sample(5,75).rotation[1]-15)<1e-6);
+});
+
+test("take names advance per original camera, including reopened takes and gaps",()=>{
+    const scene=makeScene({items:[]});
+    const save=name=>makeTake(scene,{name},[{...start,time:0,fov:35}],0,{});
+    const one=save("Car 2");
+    assert.equal(one.name,"Car 2_take001");
+    scene.items.push(one);
+    assert.equal(save(one.name).name,"Car 2_take002");
+    scene.items.push(save("Car 2"),{name:"Car 2_take009"});
+    assert.equal(save("Car 2").name,"Car 2_take010");
+    assert.equal(save("Car").name,"Car_take001");
+});
+
 test("loop takes keep the playhead start, wrap at the exact boundary and clip the final partial pass",()=>{
     const scene=makeScene({fps:10,length:40,items:[]});
     const sample=time=>({time,position:[time,0,0],rotation:[0,time/10,0],fov:30+time/10});
@@ -89,7 +113,7 @@ test("loop takes keep the playhead start, wrap at the exact boundary and clip th
         s.samples.push(pose);
     }
     store(s);
-    assert.deepEqual(scene.items.map(i=>i.name),["Take","Take 2","Take 3","Take 4"]);
+    assert.deepEqual(scene.items.map(i=>i.name),["Camera_take001","Camera_take002","Camera_take003","Camera_take004"]);
     assert.deepEqual(scene.items.map(i=>i.tracks.position.map(k=>k.f)),[[5,6],[3,4,5,6],[3,4,5,6],[3,4,5]]);
     assert.deepEqual(scene.items.map(i=>i.tracks.position[0].v[0]),[0,200,600,1000]);
     assert.equal(scene.items[1].tracks.fov[0].v,50);

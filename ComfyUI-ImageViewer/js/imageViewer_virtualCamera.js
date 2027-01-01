@@ -200,6 +200,7 @@ export function initVirtualCamera(panel) {
     let session=null;
     const scene=()=>panel.previzScene();
     const source=()=>scene()?.items.find(i=>i.id===camera.value);
+    const trackable=item=>item.kind==="camera" && item.projection!=="orthographic" && !item.aim?.on && !item.ref;
     const fields=add(rig,"fieldset");
     function field(label,tag="input") {
         const r=add(fields,"label","","vc-controls");
@@ -296,9 +297,9 @@ export function initVirtualCamera(panel) {
         const [w,h]=S.cameraResolution(item);
         const fov=item.kind?S.evaluateIn(scene(),item,panel.currentFrame||0).fov:panel._model3d?.viewTransform().fov;
         focal.value=focalOf(item,fov||35,w/h).toFixed(1);
-        updateFormat();
         ev.value=item.previewEV||0;
         focus.value=item.focusDistance||5; aperture.value=item.fStop||0;
+        updateFormat();
     }
     function refresh() {
         fields.disabled=type.disabled=bake.disabled=!!session;
@@ -326,13 +327,13 @@ export function initVirtualCamera(panel) {
         camera.replaceChildren();
         add(camera,"option","New from current view").value="";
         for (const item of scene()?.items||[]) {
-            if (item.kind!=="camera" || item.projection==="orthographic" || item.aim?.on || item.ref) continue;
+            if(!trackable(item)) continue;
             add(camera,"option",item.name).value=item.id;
         }
         camera.value=([...camera.options].some(o=>o.value===last)?last:"");
         lens();
         takes.replaceChildren();
-        for (const item of scene()?.items||[]) if (item.kind==="camera" && /^(Take|Virtual camera)\b/.test(item.name)) {
+        for (const item of scene()?.items||[]) if (item.kind==="camera" && /^(Take|Virtual camera)\b|_take\d{3,}$/i.test(item.name)) {
             button(takes,item.name,()=>{
                 if (session) stop();
                 camera.value=item.id;lens();
@@ -356,7 +357,14 @@ export function initVirtualCamera(panel) {
     }
     function beginTracking(s) {
         const v=s.view,T=v.libs.THREE;
-        s.mountId=follow.value || s.base.parent || null;
+        // A rigid one-target parent constraint also acts as a camera mount.
+        // Leave weighted, partial and animated constraints to the scene solver.
+        const active=s.base.constraints?.filter(c=>c.on);
+        const c=active?.length===1 && active[0];
+        const rigid=c?.type==="parent" && c.weight===1 && c.targets.length===1 && c.targets[0].w>0 &&
+            !Object.values(c.skip||{}).some(axes=>axes.length) &&
+            !Object.keys(s.base.tracks||{}).some(k=>k.startsWith("ce:") || k.startsWith("cw:"));
+        s.mountId=follow.value || (rigid && c.targets[0].id) || s.base.parent || null;
         const mount=s.mountId ? v._parentWorld({parent:s.mountId}) : null;
         if(s.mountId && (!mount || Math.abs(mount.determinant())<1e-12))
             throw Error("Camera mount unavailable. Check the group or locator and its scale.");
@@ -403,7 +411,10 @@ export function initVirtualCamera(panel) {
             };
         }
         const aspect=(entry || session.roomCamera || ratio.selectedIndex) ? w/h : viewfinderRect(view,null)?.aspect || cam.aspect;
-        send({type:"settings",startCamera:session.startCamera,aspect,ev:+ev.value,smoothing:+smooth.value,constrained:constrained(session),filmHeight:pictureOnFilm(format,w/h)[1],
+        send({type:"settings",startCamera:session.startCamera,cameraVersion:session.cameraVersion||0,
+            cameraCount:session.busy ? 0 : session.scene.items.filter(i=>trackable(i) && i.id!==base.id).length,
+            canCreate:!!session.pose && !session.busy,
+            aspect,ev:+ev.value,smoothing:+smooth.value,constrained:constrained(session),filmHeight:pictureOnFilm(format,w/h)[1],
             speeds,moveSpeed:+moveSpeed.value,turnSpeed:+turnSpeed.value,
             ...(session.standby ? {mounts:[...follow.options].map(o=>o.textContent),mountIndex:follow.selectedIndex} : {}),
             ratioIndex:ratio.selectedIndex,filmIndex:film.selectedIndex,
@@ -446,7 +457,7 @@ export function initVirtualCamera(panel) {
         clearInterval(s.timer);
         s.finish?.(false);
         s.ws.close();
-        s.view._vcamDraw=s.view._vcamStop=s.view._vcamLens=null;
+        s.view._vcamApply=s.view._vcamDraw=s.view._vcamStop=s.view._vcamLens=null;
         restoreFreeView(s);
         if (s.view.controls) s.view.controls.enabled=s.controls;
         if (scene()===s.scene && s.view.scene3d===s.scene) {
@@ -527,6 +538,10 @@ export function initVirtualCamera(panel) {
                     if(s.base.aim?.on) throw new Error("Select a perspective camera without aim.");
                     s.entry=entry;
                     beginTracking(s);
+                    view._vcamApply=()=>{
+                        if(!s.pose || s.standby || s.switching || s.cam!==view.activeCameraObject()) return;
+                        applyLivePose(s,s.mountId ? view._parentWorld({parent:s.mountId}) : null);
+                    };
                     if (view.controls) view.controls.enabled=false;
                     s.calibrate=true;
                     status.textContent="Paired · waiting for motion";
@@ -550,7 +565,7 @@ export function initVirtualCamera(panel) {
         if(!force && frame===s.lastFrame && rate===s.lastRate) return;
         s.lastFrame=frame;s.lastRate=rate;
         send({type:"timeline",frame,rate,playing:!!panel.isPlaying,...playbackRange(s),
-            shot:panel.previzRenderName?.() || "shot",timecode:timecode(frame,s.scene.fps)});
+            camera:s.base.name || "Free view",timecode:timecode(frame,s.scene.fps)});
     }
 
     // Only the active 3D tab owns the clock. Recording drives it directly
@@ -691,7 +706,57 @@ export function initVirtualCamera(panel) {
         };
         s.view.requestRender();
     }
+    async function changeCamera(s,command) {
+        if(!s.quest || s.standby || s.busy || s.samples || s.switching) return;
+        const choices=s.scene.items.filter(trackable);
+        let item;
+        if(command==="new") {
+            if(!s.pose) return;
+            item=makeTake(s.scene,s.format,[s.pose],0,
+                {focusDistance:+focus.value,fStop:+aperture.value,previewEV:+ev.value},true);
+            item.name=S.uniqueName(s.scene,"Camera");
+            item.parent=s.mountId;
+        } else {
+            if(!choices.length || !["prev","next"].includes(command)) return;
+            const i=choices.findIndex(cam=>cam.id===s.base.id);
+            const next=command==="next" ? i+1 : (i<=0 ? choices.length : i)-1;
+            item=choices[next%choices.length];
+            if(item.id===s.base.id) return;
+        }
+        s.switching=true;
+        try {
+            panel.stop?.();
+            if(command==="new") {
+                panel.previzSnapshot("New Quest camera");
+                s.scene.items.push(item);
+                await panel.previzChanged({reload:true});
+                if(session!==s || s.scene!==scene()) return;
+                add(camera,"option",item.name).value=item.id;
+            }
+            restoreFreeView(s);
+            s.view._vcamLens=null;
+            s.pose=s.startCamera=null;
+            s.last=undefined;
+            s.switched=true;
+            panel.previzLookThroughHere(item.id);
+            s.cam=s.view.activeCameraObject();
+            s.entry=s.view._entries.get(item.id);
+            if(!s.entry || s.cam.userData.imageViewerItemId!==item.id)
+                throw Error("Could not switch the active perspective camera.");
+            s.item=s.base=item;
+            camera.value=item.id;
+            ratio.selectedIndex=film.selectedIndex=0;
+            beginTracking(s);
+            s.cameraVersion=(s.cameraVersion||0)+1;
+            s.calibrate=true;
+            lens();
+            refresh();
+        } catch(error) {
+            if(session===s) stop(error.message);
+        } finally {s.switching=false;}
+    }
     function input(s,d) {
+        if(s.switching && d.action!=="preview") return;
         const now=performance.now(), v=s.view;
         if (v._rendering || !panel.isPanelDocked("vcam") || s.cam!==v.activeCameraObject()) return stop("Camera changed");
         if (d.action==="scene") {
@@ -732,6 +797,7 @@ export function initVirtualCamera(panel) {
             v.requestRender();
             return;
         }
+        if (d.action==="camera") return void changeCamera(s,d.command);
         if (d.action==="transport") return transport(s,d);
         if (d.action==="tracking" && s.quest) {
             if(s.standby && Number.isInteger(d.mountIndex) && d.mountIndex>=0 && d.mountIndex<follow.options.length)
@@ -755,6 +821,11 @@ export function initVirtualCamera(panel) {
         if (d.action==="decoded") {s.inFlight=null;return;}
         if (d.action==="recenter") return recenter();
         if (d.action==="rebase") return reset();
+        if (d.action==="orient" && s.quest && !s.roomCamera) {
+            s.tracker.recenter({orientationOnly:true});
+            s.calibrate=true;
+            return;
+        }
         if (d.action==="record" && s.pose && now-(s.toggleTime??-Infinity)>350) {s.toggleTime=now; return toggle();}
         if (d.action==="still" && s.pose && !s.samples && now-(s.stillTime??-Infinity)>1000) {s.stillTime=now;return save(true);}
         if (d.action==="move" && !s.roomCamera && now-(s.moved??-Infinity)>150 && edit.checked && share.value!=="off" && !s.samples && Number.isInteger(d.id)) {
@@ -768,6 +839,7 @@ export function initVirtualCamera(panel) {
             return;
         }
         if (!validPose(d) || now-s.last<8) return;
+        if(s.quest && (d.cameraVersion||0)!==(s.cameraVersion||0)) return;
         if (s.samples) {
             let frame=s.first+Math.floor((now-s.samples[0].time)*s.scene.fps/1000);
             if (s.loop && frame>s.loop.end) {
@@ -789,19 +861,16 @@ export function initVirtualCamera(panel) {
         if (!s.pose) {s.pose=pose;refresh();}
         s.pose=pose;s.last=now;
         if (v.controls) v.controls.enabled=false;
-        s.cam.position.fromArray(pose.position);
-        s.cam.rotation.set(...pose.rotation.map(n=>n*Math.PI/180),"XYZ");
-        if(mount) {
-            s.cam.scale.set(1,1,1);
-            s.cam.applyMatrix4(mount);
-        }
-        applyShotLens(s,pose);
-        s.cam.updateMatrixWorld();v.requestRender();
+        applyLivePose(s,mount);
+        v.requestRender();
+        // The headset must show the exact frame that produced the mount
+        // transform, even if a newer clock message is already in transit.
+        const mountFrame=mount ? v.sceneFrame : undefined;
         if(localFrame && constrained(s) && s.ws.bufferedAmount<4096) {
-            send({type:"roomPose",p:s.cam.position.toArray(),q:s.cam.quaternion.toArray(),rawP:d.p,rawQ:d.q});
+            send({type:"roomPose",mountFrame,p:s.cam.position.toArray(),q:s.cam.quaternion.toArray(),rawP:d.p,rawQ:d.q});
         }
         if (!s.roomCamera && (s.calibrate || (mount && s.sceneSent && share.value!=="off"))) {
-            send({type:"origin",p:s.cam.position.toArray(),q:s.cam.quaternion.toArray(),raw:d.p,orientation:d.q});
+            send({type:"origin",mountFrame,p:s.cam.position.toArray(),q:s.cam.quaternion.toArray(),raw:d.p,orientation:d.q});
             s.calibrate=false;
             if (s.centerRequested) {
                 send({type:"centered"});
@@ -819,6 +888,17 @@ export function initVirtualCamera(panel) {
             if ((!s.loop || s.loop.end-s.first>=18000) && (now-s.samples[0].time)*s.scene.fps>=17999000) save(false);
         }
         status.textContent=s.samples ? "● Recording · "+(s.loop?"Pass "+s.pass+" · ":"")+((now-s.samples[0].time)/1000).toFixed(1)+" s" : "Tracking · "+(typeof d.source==="string"?d.source.slice(0,32):"Device");
+    }
+    function applyLivePose(s,mount) {
+        const pose=s.pose;
+        s.cam.position.fromArray(pose.position);
+        s.cam.rotation.set(...pose.rotation.map(n=>n*Math.PI/180),"XYZ");
+        if(mount) {
+            s.cam.scale.set(1,1,1);
+            s.cam.applyMatrix4(mount);
+        }
+        applyShotLens(s,pose);
+        s.cam.updateMatrixWorld();
     }
     function applyShotLens(s,pose) {
         const [w,h]=S.cameraResolution(s.format);

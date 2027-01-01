@@ -122,7 +122,10 @@ export function buildScene(T,packet,textures) {
         panorama.mapping=T.EquirectangularReflectionMapping;
     }
     let last;
-    function seek(frame) {
+    function seek(frame,pose) {
+        // A predicted playhead can be several frames ahead of an arriving
+        // rig transform. Use the same sample for the car and the camera.
+        if(Number.isFinite(pose?.mountFrame)) frame=pose.mountFrame;
         const {start,end}=packet.header;
         const f=Math.max(start,Math.min(end,Math.round(frame)))-start;
         if(last===f) return;
@@ -263,5 +266,19 @@ export function roomPlacement(T,world,startCamera,unitsPerMetre=1) {
         world.quaternion.setFromAxisAngle(up,yaw).multiply(initial);
         world.position.copy(pivot).multiplyScalar(-scale).applyQuaternion(world.quaternion).add(anchor);
     }
-    return {reset,select,update,travel};
+    function startAt(camera,units) {
+        startCamera=camera;
+        unitsPerMetre=units;
+        reset();
+        tabletop=false;
+    }
+    function orient(head) {
+        if(!ready || !startCamera) return;
+        // Rotate the room around the current eye, preserving its scene position.
+        pivot.fromArray(sceneCameraPose(T,world,head).p);
+        anchor.copy(head.position);
+        initial.copy(head.orientation).multiply(new T.Quaternion().fromArray(startCamera.q).invert());
+        yaw=0;
+    }
+    return {reset,select,update,travel,startAt,orient};
 }

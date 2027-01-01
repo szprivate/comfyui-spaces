@@ -46,9 +46,9 @@ export function tracker(T, start) {
         // Automatic recalibration keeps the shot. An explicit recenter restores
         // the original mount-local camera pose before sampling a fresh origin.
         reset() { origin = null; },
-        recenter() {
+        recenter({orientationOnly=false}={}) {
             origin = null;
-            pos.fromArray(start.position);
+            if(!orientationOnly) pos.fromArray(start.position);
             previous = start.rotation.slice();
             rotation.setFromEuler(new T.Euler(...previous.map(v=>v*radians)));
         },
@@ -87,10 +87,24 @@ export function tracker(T, start) {
     };
 }
 
+// Continue the original camera's sequence even if a take is used as the
+// next source or earlier takes were deleted.
+function takeName(scene,source) {
+    const base=source.name?.trim().replace(/_take\d{3,}$/i,"") || "Camera";
+    const prefix=base+"_take";
+    let last=0;
+    for(const {name} of scene.items) {
+        if(!name?.startsWith(prefix)) continue;
+        const suffix=name.slice(prefix.length);
+        if(/^\d{3,}$/.test(suffix) && Number.isSafeInteger(+suffix)) last=Math.max(last,+suffix);
+    }
+    return prefix+String(last+1).padStart(3,"0");
+}
+
 // Resample irregular network arrivals on the shot's frame grid. Times in milliseconds.
 export function makeTake(scene, source, samples, first, lens, still=false, lastFrame=Infinity) {
     const initial = samples[0];
-    const camera = makeCameraItem(uniqueName(scene, still ? "Virtual camera" : "Take"), {
+    const camera = makeCameraItem(still ? uniqueName(scene,"Virtual camera") : takeName(scene,source), {
         position:initial.position.slice(), rotation:initial.rotation.slice(), fov:initial.fov, ...lens,
     });
     for (const k of ["filmback","filmFit","resolution","clip","shift"]) {

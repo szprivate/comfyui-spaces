@@ -68,6 +68,20 @@ test("animated transfer preserves indexed geometry, hierarchy, instances, materi
     world.dispose();
 });
 
+test("a car and its mounted camera share one frame despite delayed poses and loop wraps",async()=>{
+    const {view,options}=fixture();
+    const world=buildScene(T,await questScene(view,null,options),[]);
+    const content=new T.Group();
+    content.add(world.root);
+    for(const [predicted,mountFrame] of [[5,3],[8,5],[3,9],[6,3]]) {
+        const pose={mountFrame,rawP:[0,0,0],p:[mountFrame+2,0,0],q:[0,0,0,1],rawQ:[0,0,0,1]};
+        world.seek(predicted,pose);
+        followCamera(T,content,pose);
+        assert.equal(world.objects[0].getWorldPosition(new T.Vector3()).x,-2);
+    }
+    world.dispose();
+});
+
 test("character skin and morph weights survive recording-range scrubbing under the XR origin",async()=>{
     const {scene,view,options}=fixture();
     const g=new T.PlaneGeometry();
@@ -240,6 +254,12 @@ test("AR starts at the active world camera, including tilt and roll, and retains
     const next=sceneCameraPose(T,world,head);
     const expected=new T.Vector3(0,0,-1).applyQuaternion(new T.Quaternion(...start.q)).add(new T.Vector3(...start.p));
     assert.ok(expected.distanceTo(new T.Vector3(...next.p))<1e-6);
+    head.orientation.setFromEuler(new T.Euler(.3,.1,-.4));
+    placement.orient(head);
+    tick();
+    const calibrated=sceneCameraPose(T,world,head);
+    assert.ok(expected.distanceTo(new T.Vector3(...calibrated.p))<1e-6);
+    assert.ok(new T.Quaternion(...calibrated.q).angleTo(new T.Quaternion(...start.q))<1e-6);
 });
 
 test("a constrained camera moves the displayed scene without feeding back into the raw placement",()=>{
