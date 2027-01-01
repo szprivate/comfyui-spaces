@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {make,copy,mediaSource,ports,blank,connect,invalidate} from "../js/imageViewer_automationModel.js";
+import {graphHistory} from "../js/imageViewer_automationHistory.js";
+import {inputCanvas} from "../js/imageViewer_automationWorkflow.js";
+import {editWires} from "../js/imageViewer_automationConnect.js";
+import {swapInputs} from "../js/imageViewer_automationEdges.js";
+import {materialize,order,make,copy,mediaSource,ports,blank,connect,invalidate} from "../js/imageViewer_automationModel.js";
 import {compile,collapse,expand,published} from "../js/imageViewer_automationGroups.js";
 import {execute,planRun,approve,cachedRuns} from "../js/imageViewer_automationRun.js";
 import {viewerOperations,compFor} from "../js/imageViewer_automationViewer.js";
@@ -189,4 +193,83 @@ test("Editing and regrouping preserves the public ports and snapshot name",()=>{
     const restored=collapse(g,new Set(nodes.map(x=>x.id)));
     assert.equal(restored.name,group.name);
     assert.deepEqual(visible(restored),before);
+});
+
+test("Named placeholders bind native loaders independently for every item",()=>{
+    assert.throws(()=>order(graph(make("workflow"))),/Double-click/);
+    for (const [label,loader,key] of [
+        ["Image","LoadImage","image"],["Video","LoadVideo","file"],
+        ["Audio","LoadAudio","audio"],["Mask","LoadImageMask","image"],
+    ]) {
+        const type="SpacesAutomation"+label, data=inputCanvas(type);
+        assert.throws(()=>order(graph(make("workflow",data))),/Apply workflow/);
+        data.graph["1"].inputs.name="Plate";
+        data.graph["2"]={class_type:"SaveImage",inputs:{images:["1",0]}};
+        const n=make("workflow",data), [port]=ports(n).inputs;
+        assert.equal(port.name,"Plate");
+        assert.throws(()=>order(graph(n)),/needs Plate/);
+        assert.throws(()=>materialize(n,{}),/Supply media/);
+        for (const file of ["first","second"]) {
+            const job=materialize(n,{[port.id]:file});
+            assert.equal(job.graph["1"].class_type,loader);
+            assert.deepEqual(job.graph["1"].inputs,label==="Mask"?{image:file,channel:"red"}:{[key]:file});
+            assert.equal(job.ui.nodes[0].type,type);
+            assert.deepEqual(job.graph["2"].inputs.images,["1",0]);
+        }
+        assert.deepEqual(n.data.graph,data.graph);
+        n.exposed=[];
+        assert.throws(()=>order(graph(n)),/Expose all/);
+    }
+});
+
+test("Reconnecting a wire is atomic, including rejection, unchanged ends and swaps",async()=>{
+    const src=make("string"), a=make("case"), b=make("case"), join=make("join");
+    src.values.value="Shot";
+    const g=graph(src,a,b,join);
+    wire(g,src,a,"string");wire(g,a,b,"string");
+    wire(g,src,join,"a");wire(g,b,join,"b");
+    await execute(g,{});
+    const before=copy(g.wires), row=g.runs[join.id];
+    const original=g.wires[0];
+    assert.throws(()=>editWires(g,[original],[{...original,from:b.id}]),/Circular/);
+    editWires(g,[original],[{...original}]);
+    assert.deepEqual(g.wires,before);
+    assert.equal(g.runs[join.id],row);
+    swapInputs(g,[join]);
+    assert.equal(g.wires.find(w=>w.to===join.id && w.in==="a").from,b.id);
+    assert.equal(g.wires.find(w=>w.to===join.id && w.in==="b").from,src.id);
+    assert.ok(!g.runs[join.id]);
+    assert.equal(value(g,b),"SHOT");
+});
+
+test("Undo keeps live jobs on moves, remaps grouped jobs and invalidates changed branches",async()=>{
+    const src=make("string"), a=make("case"), other=make("string");
+    src.values.value="a";other.values.value="keep";
+    const g=graph(src,a,other);
+    wire(g,src,a,"string");
+    const h=graphHistory(g);
+    src.x+=200;
+    h.record();
+    await execute(g,{});
+    assert.ok(h.step());
+    assert.equal(g.nodes[0],src);
+    assert.equal(value(g,a),"A");
+    assert.ok(h.step(true));
+    const group=collapse(g,new Set([a.id]));
+    h.record([[a.id,group.id+"~"+a.id]]);
+    assert.ok(h.step());
+    assert.equal(value(g,a),"A");
+    assert.ok(h.step(true));
+    assert.equal(g.runs[group.id+"~"+a.id][0].out.result,"A");
+    h.step();
+    g.nodes[0].values.value="b";
+    invalidate(g,src.id);
+    h.record();
+    assert.equal(h.can(true),false);
+    await execute(g,{});
+    assert.equal(value(g,a),"B");
+    h.step();
+    assert.equal(g.nodes[0].values.value,"a");
+    assert.ok(!g.runs[a.id]);
+    assert.equal(value(g,other),"keep");
 });

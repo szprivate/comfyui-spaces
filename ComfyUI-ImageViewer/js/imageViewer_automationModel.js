@@ -1,3 +1,4 @@
+import {placeholderPort,bindPlaceholders,isDraft,blankCanvas} from "./imageViewer_automationWorkflow.js";
 import {registry,specFor,contract,itemTypes,presetData} from "./imageViewer_automationRegistry.js";
 import {groupPorts,compile} from "./imageViewer_automationGroups.js";
 import { scalarTypes, valueSpecs, workflowTypes } from "./imageViewer_automationValues.js";
@@ -106,6 +107,11 @@ export function describe(kind, data = {}) {
         for (const [id, node] of Object.entries(data.graph)) {
             const name = node._meta?.title || node.class_type;
             if (!node.class_type || !node.inputs) throw Error("Invalid ComfyUI node " + id);
+            const marker=placeholderPort(node,id);
+            if (marker) {
+                inputs.push(marker);
+                continue;
+            }
             for (const [k,v] of Object.entries(node.inputs)) {
                 if (!scalar(v)) continue;
                 if (secret.test(k) && v) throw Error("Remove embedded credentials before importing " + name);
@@ -162,6 +168,8 @@ export function describe(kind, data = {}) {
 
 export function make(kind, data = {}, name) {
     if (kind==="structured" && !data.inputs) data=presetData();
+    if (kind==="workflow" && !data.graph) data={graph:{},ui:blankCanvas()};
+    if (kind==="workflow" && !name) name="ComfyUI Workflow";
     if (kind === "workflow" && !data.types)
         data = {...data,types:workflowTypes(data.graph,data.ui,globalThis.LiteGraph?.registered_node_types)};
     const spec = describe(kind, data);
@@ -211,7 +219,17 @@ export function materialize(node, values) {
         for (const k of p.path.slice(0, -1)) obj = obj[k];
         obj[p.path.at(-1)] = cast(p.type, values[p.id]);
     }
+    if (node.kind==="workflow") bindPlaceholders(data.graph);
     return data;
+}
+
+export function compatibleTypes(from,to) {
+    const numeric = ["number","float","int"];
+    const scalar = type => type === "number" || Object.hasOwn(scalarTypes,type);
+    return from===to || (from==="mask" && to==="media") ||
+        (scalar(from) && ["text","combo"].includes(to)) ||
+        (from==="text" && scalar(to)) ||
+        (numeric.includes(from) && numeric.includes(to) && to!=="int");
 }
 
 export function order(doc, complete = true) {
@@ -232,13 +250,7 @@ export function order(doc, complete = true) {
             const a = prev && ports(prev).outputs.find(p => p.id === w.out);
             const b = inputs.find(p => p.id === w.in);
             if (!a || !b || b.parameterOnly || used.has(w.in) || n.locked.includes(w.in)) throw Error(n.name + " has an invalid or locked connection");
-            const numeric = ["number","float","int"];
-            const scalar = type => type === "number" || Object.hasOwn(scalarTypes,type);
-            const compatible = a.type === b.type || (a.type==="mask" && b.type==="media") ||
-                (scalar(a.type) && ["text","combo"].includes(b.type)) ||
-                (a.type === "text" && scalar(b.type)) ||
-                (numeric.includes(a.type) && numeric.includes(b.type) && b.type !== "int");
-            if (!compatible) throw Error("Cannot connect " + a.type + " to " + b.type +
+            if (!compatibleTypes(a.type,b.type)) throw Error("Cannot connect " + a.type + " to " + b.type +
                 (b.type === "int" ? ". Use Round to Int for fractional values." : ""));
             used.add(w.in);
             visit(prev);
@@ -250,6 +262,9 @@ export function order(doc, complete = true) {
                 throw Error("Connect both branches to " + n.name);
             if (n.kind === "if" && !Object.hasOwn(branchTests,n.data.operator ?? "equals"))
                 throw Error("Choose a comparison for " + n.name);
+            if (isDraft(n)) throw Error("Double-click "+n.name+" to build it, then choose Apply workflow");
+            if (n.kind==="workflow" && describe(n.kind,n.data).inputs.some(p=>p.placeholder && !n.exposed.includes(p.id)))
+                throw Error("Expose all Automation placeholders on "+n.name);
             if (!outputs.length) throw Error(n.name + " needs an output");
             if (n.kind === "workflow" && Object.values(n.data.graph).some(a => /^AgentY(Hook|Review|Loop|Join|Condition)/.test(a.class_type)))
                 throw Error("Run hooks in ComfyUI or import the baked processing graph. Hook execution would be skipped here.");

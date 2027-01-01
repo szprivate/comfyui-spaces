@@ -1,3 +1,7 @@
+import {wireGestures,swapInputs} from "./imageViewer_automationEdges.js";
+import {socketDrag,wireBetween,connectionChoices,editWires} from "./imageViewer_automationConnect.js";
+import {graphHistory} from "./imageViewer_automationHistory.js";
+import {inputCanvas,isDraft,placeholders} from "./imageViewer_automationWorkflow.js";
 import {registry,specFor,itemTypes,presets,presetData} from "./imageViewer_automationRegistry.js";
 import {groupControls,taskControls} from "./imageViewer_automationInspector.js";
 import {collapse,expand,published,checkTree,compile} from "./imageViewer_automationGroups.js";
@@ -22,7 +26,7 @@ const mediaLabel = n => {
     const count = batchLines(n.values.files).length;
     return count ? count+(count === 1 ? " file" : " files") : "Media source";
 };
-const stageLabel = n => n.kind==="group" ? "Subgraph · "+n.data.nodes.length+" nodes · v"+n.data.version : n.kind === "files" ? mediaLabel(n) : valueKinds.has(n.kind)
+const stageLabel = n => isDraft(n) ? "Double-click to build" : n.kind==="workflow" ? "ComfyUI · "+Object.keys(n.data.graph).length+" nodes" : n.kind==="group" ? "Subgraph · "+n.data.nodes.length+" nodes · v"+n.data.version : n.kind === "files" ? mediaLabel(n) : valueKinds.has(n.kind)
     ? (Object.hasOwn(operations,n.kind) ? operations[n.kind][n.data.operator ?? defaultOp(n.kind)]+" · " : "") +
         scalarTypes[builtins[n.kind][2][0].type]
     : modelStages.has(n.kind)
@@ -77,7 +81,7 @@ export const AutomationMixin = {
             hidden: rec => rec.ui?.hidden(),
             isDirty: rec => !!(rec.busy || rec.dirty),
             dirtyText: rec => rec.busy ? "Stop after the current job and close this automation?" : "Close without saving the latest changes?",
-            dispose: rec => { rec.stop = true; rec.closed = true; },
+            dispose: rec => { rec.ui?.cancelDrag(); rec.stop = true; rec.closed = true; },
         };
     },
 };
@@ -121,6 +125,7 @@ function editor(v, rec) {
         if (dock) v.paramsTitle.textContent = panelTitle;
     }
     function hidden() {
+        cancelDrag();
         if (v._auParams !== seatInspector) return;
         v._auParams = null;
         main.append(inspector);
@@ -133,6 +138,28 @@ function editor(v, rec) {
         panelTitle = name || "Automation";
         if (v._auParams === seatInspector && v.paramsTitle) v.paramsTitle.textContent = panelTitle;
     }
+    let history;
+    const canStep=redo=>editable() && history?.can(redo);
+    function historyStep(redo=false) {
+        if (!canStep(redo) || !history.step(redo)) return;
+        current=g.nodes.find(n=>n.id===current?.id);
+        picked=null; selected.clear();
+        v.vtRelabel(rec.key,g.name);
+        changed(); focusCanvas();
+        say(redo?"Redid graph edit":"Undid graph edit");
+    }
+    function syncHistory() {
+        for (const b of bar.querySelectorAll("[data-history]")) b.disabled=!canStep(b.dataset.history==="redo");
+    }
+    function historyKey(e) {
+        if (!(e.ctrlKey || e.metaKey) || e.altKey || e.isComposing || e.target.closest("input,textarea,select,[contenteditable=true]")) return;
+        const key=e.key.toLowerCase();
+        if (!editable() || (key!=="z" && key!=="y")) return;
+        e.preventDefault(); e.stopPropagation();
+        historyStep(e.shiftKey || key==="y");
+    }
+    root.addEventListener("keydown",historyKey);
+    inspector.addEventListener("keydown",historyKey);
     let writes = Promise.resolve(), revision = 0;
     const roleKey = "Spaces.Automation.roles." + (api.user || "default");
     const roleMap = () => JSON.parse(localStorage.getItem(roleKey) || "{}");
@@ -156,7 +183,11 @@ function editor(v, rec) {
         wrap.append(control);
         return wrap;
     };
-    function persist() {
+    function persist(rename) {
+        if (!rec.busy && mode==="Build") {
+            history?.record(rename);
+            syncHistory();
+        }
         // Keep shared track and camera arrays shared through the IndexedDB save.
         const rev = ++revision, snapshot = structuredClone(g);
         rec.dirty = true;
@@ -174,10 +205,10 @@ function editor(v, rec) {
         });
         return writes;
     }
-    function changed(n) {
+    function changed(n,rename) {
         if (n) invalidate(g,n.id);
         draw();
-        persist().catch(e => say("Could not save · " + e.message));
+        persist(rename).catch(e => say("Could not save · " + e.message));
     }
     function transform() {
         const {x,y,s} = view;
@@ -306,14 +337,16 @@ function editor(v, rec) {
         const ids=selected.size ? selected : new Set([current.id]);
         current=collapse(g,ids);
         selected.clear(); picked=null;
-        changed(); fit(); focusCanvas(); say("Choose which parameters to expose in the Inspector");
+        changed(null,current.data.nodes.map(c=>[c.id,current.id+"~"+c.id]));
+        fit(); focusCanvas(); say("Choose which parameters to expose in the Inspector");
     }
     function openGroup(n) {
         if (!editable()) return;
         const members=expand(g,n);
         selected.clear(); members.forEach(m=>selected.add(m.id));
         current=members[0]; picked=null;
-        changed(); fit(); focusCanvas();
+        changed(null,members.map((member,i)=>[n.id+"~"+n.data.nodes[i].id,member.id]));
+        fit(); focusCanvas();
         say("Expanded "+n.name+" · Select the edited nodes and choose Create subgraph to regroup");
     }
     async function saveGroup(n,shared) {
@@ -369,10 +402,10 @@ function editor(v, rec) {
             b.title = name;
             library.append(b);
         };
-        function entry(name,get,parent = library,draggable = true) {
+        function entry(name,get,parent = library,draggable = true,preview=get) {
             // Only node factories belong in the picker. Keep management actions,
             // whole automations and the separately loaded template catalogue out.
-            if (parent === library) nodeChoices.push({name,group,get});
+            if (parent === library) nodeChoices.push({name,group,get,preview});
             const b = button(name, async () => add(await get()),"item");
             b.title = name;
             b.disabled = rec.busy;
@@ -388,10 +421,11 @@ function editor(v, rec) {
             const list = (await H.selected(v)).filter(Boolean);
             if (!list.length) throw Error("Select media in History or Edit first.");
             return mediaSource(list);
-        });
+        },library,true,()=>mediaSource([]));
         section("Workflows & Apps");
-        entry("Current canvas",() => H.workflow());
-        entry("Import JSON…",browseNode,library,false);
+        entry("ComfyUI Workflow",()=>make("workflow"));
+        entry("Current canvas",() => H.workflow(),library,true,null);
+        entry("Import JSON…",browseNode,library,false,null);
         item("Manage workflows…",workflows.manage);
         workflows.draw(library,entry);
         section("Subgraphs");
@@ -410,7 +444,7 @@ function editor(v, rec) {
             team=(await H.teamLibrary("team")).items;
             drawLibrary(); say(team.length+" shared subgraphs · inspect trusted copies before running");
         });
-        for (const a of team) entry("Team · "+a.name+" · v"+a.version,async()=>groupCopy((await H.teamLibrary("fetch",a.id)).node));
+        for (const a of team) entry("Team · "+a.name+" · v"+a.version,async()=>groupCopy((await H.teamLibrary("fetch",a.id)).node),library,true,null);
         section("Open documents");
         for (const d of H.openDocuments(v)) entry(d.name,d.get);
         item("Refresh library",refresh);
@@ -441,10 +475,10 @@ function editor(v, rec) {
         const r = stage.getBoundingClientRect();
         return [e.clientX-r.left,e.clientY-r.top];
     }
-    function insertAt([x,y]) {
+    function insertAt([x,y],source) {
         // Capture the graph coordinates before waiting for a file or workflow.
-        const left = (x-view.x)/view.s, top = (y-view.y)/view.s;
-        return safe(async get => {
+        const left = (x-view.x)/view.s - (source && !source.output ? 224 : 0), top = (y-view.y)/view.s;
+        return safe(async (get,port) => {
             const n = await get();
             if (!n || !editable()) return;
             // Repeated keyboard additions at one spot stack below the previous card.
@@ -454,13 +488,30 @@ function editor(v, rec) {
                 if (left >= card.x && left < card.x+el.offsetWidth &&
                     y >= card.y && y < card.y+el.offsetHeight) y = card.y+el.offsetHeight+24;
             }
+            if (source) {
+                if (!g.nodes.includes(source.node)) return;
+                const wire=wireBetween(source,{node:n,port,output:!source.output});
+                const next={...g,nodes:[...g.nodes,n]};
+                connect(next,wire);
+                g.wires=next.wires;
+            }
             add(n,left,y,true);
+            if (source) say(isDraft(n) ? "Connected "+port.name+" · Double-click to build the workflow" :
+                "Connected "+n.name+" · "+port.name);
         });
     }
-    function openMenu(point) {
+    function openMenu(point,source) {
         if (!editable()) return;
         const [x,y] = point || [stage.clientWidth/2,stage.clientHeight/2];
-        showNodeMenu({stage,el,x,y,entries:nodeChoices,choose:insertAt([x,y])});
+        const entries=source ? connectionChoices(nodeChoices,source) : nodeChoices;
+        if (source?.output && ["media","mask"].includes(source.port.type)) {
+            const workflows=Object.entries(placeholders).map(([type,[label]])=>{
+                const node=make("workflow",inputCanvas(type));
+                return {group:"Workflows & Apps",name:"ComfyUI Workflow · "+label,get:()=>node,port:ports(node).inputs[0]};
+            });
+            entries.push(...workflows);
+        }
+        showNodeMenu({stage,el,x,y,entries,choose:insertAt([x,y],source),source});
     }
     stage.addEventListener("pointermove",e => { pointer = stagePoint(e); });
     stage.onpointerleave = () => { pointer = null; };
@@ -468,7 +519,18 @@ function editor(v, rec) {
         if (e.target === stage) openMenu(stagePoint(e));
     };
     stage.onkeydown = e => {
-        if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing) return;
+        if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+        if (e.shiftKey) {
+            if (e.key.toLowerCase()==="x" && current && editable() && !e.target.closest(".au-node-menu")) {
+                e.preventDefault(); e.stopPropagation();
+                if (!e.repeat) try {
+                    swapInputs(g,g.nodes.filter(n=>n===current || selected.has(n.id)));
+                    picked=null; changed(); say("Inputs swapped");
+                }
+                catch (err) { say(err.message); }
+            }
+            return;
+        }
         if (e.target !== stage && !e.target.closest(".au-node")) return;
         if (!["Tab","Delete","Backspace","f","F"].includes(e.key)) return;
         e.preventDefault();
@@ -528,6 +590,7 @@ function editor(v, rec) {
         if (e.button !== 0 || rec.busy) return;
         const moving = g.nodes.filter(a => a === n || selected.has(a.id)).map(a => [a,a.x,a.y]);
         const target = e.target;
+        let insertion,hot;
         target.setPointerCapture(e.pointerId);
         target.onpointermove = a => {
             const x = a.clientX-e.clientX, y = a.clientY-e.clientY;
@@ -536,9 +599,19 @@ function editor(v, rec) {
                 place(node);
             }
             links();
+            if (moving.length===1 && (x || y)) {
+                insertion ??= edges.insertion(n);
+                const card=cards.get(n.id);
+                hot=insertion([n.x+card.offsetWidth/2,n.y+card.offsetHeight/2]);
+            } else hot=null;
         };
+        target.onpointercancel = () => { hot=null; };
         target.onlostpointercapture = () => {
-            target.onpointermove = null;
+            target.onpointermove = target.onpointercancel = null;
+            if (hot && editable()) {
+                try { commitWires([hot.wire],hot.add); return; }
+                catch (err) { say(err.message); links(); }
+            }
             persist().catch(e => say(e.message));
         };
     }
@@ -593,6 +666,23 @@ function editor(v, rec) {
     const svg = tag => doc.createElementNS("http://www.w3.org/2000/svg",tag);
     const paths = svg("svg");
     const loops = loopOverlay(svg,div,cards);
+    function commitWires(remove,add) {
+        editWires(g,remove,add);
+        picked=null; changed(); focusCanvas();
+        say(add.length ? "Connected" : "Disconnected "+remove.length+(remove.length===1?" wire":" wires"));
+    }
+    const edges=wireGestures({stage,world,paths,svg,view,editable,graph:()=>g,commit:commitWires});
+    const dragWire=socketDrag({stage,world,svg,view,editable,say,
+        start:()=>{ picked=null; highlight(); },
+        carry:({node,port})=>{
+            const wire=g.wires.find(w=>w.to===node.id && w.in===port.id);
+            return wire && {wire,button:sockets.get(JSON.stringify([wire.from,wire.out,true])),
+                path:paths.children[g.wires.indexOf(wire)]};
+        },
+        drop:(wire,old)=>commitWires(old?[old]:[],wire?[wire]:[]),
+        pick:(ev,source)=>openMenu(stagePoint(ev),source),
+    });
+    function cancelDrag() { dragWire.cancel(); edges.cancel(); }
     function links() {
         loops.layout();
         paths.replaceChildren();
@@ -643,7 +733,15 @@ function editor(v, rec) {
         label.title = path;
         box.append(pic,label);
     }
+    async function editSource(n) {
+        if (!editable()) return;
+        if (await H.editSource(v,n) && editable() && g.nodes.includes(n)) {
+            current=n; selected.clear(); highlight(); inspect();
+            say("Editing "+n.name+" · Add inputs and a Save node in ComfyUI, then choose Apply workflow");
+        }
+    }
     function graph() {
+        dragWire.cancel();
         if (world.querySelector(":focus")) focusCanvas();
         world.replaceChildren(loops.layer,paths);
         cards.clear(); sockets.clear();
@@ -666,9 +764,13 @@ function editor(v, rec) {
                 focusCanvas();
                 if (!selected.has(n.id) || e.target !== header) selected.clear();
                 current = n; highlight(); inspect();
-                if (e.target === header) dragNode(e,n);
+                if (!e.target.closest("button")) dragNode(e,n);
             };
-            header.ondblclick = safe(() => n.kind==="group" ? openGroup(n) : !builtins[n.kind] && H.editSource(v,n));
+            card.ondblclick = safe(e => {
+                if (e.target.closest("button")) return;
+                if (n.kind==="group") openGroup(n);
+                else if (!builtins[n.kind]) return editSource(n);
+            });
             const done = Object.values(g.runs[n.id] || {}).filter(r => r.state === "done").length;
             card.append(header,div("sub",stageLabel(n) + (g.runs[n.id] ? "   ·   "+done+" done" : "")));
             if (isMediaSource(n) && !g.wires.some(w => w.to === n.id)) {
@@ -688,7 +790,7 @@ function editor(v, rec) {
                         picked = picked?.b === b ? null : {from:n.id,out:p.id,b};
                         say(picked ? "Choose an input socket" : "Connection cancelled");
                     } else if (picked) {
-                        connect(g,{from:picked.from,out:picked.out,to:n.id,in:p.id});
+                        editWires(g,[],[{from:picked.from,out:picked.out,to:n.id,in:p.id}]);
                         picked = null; changed(); say("Connected"); return;
                     } else if (connected) {
                         g.wires = g.wires.filter(w => w.to !== n.id || w.in !== p.id);
@@ -702,6 +804,7 @@ function editor(v, rec) {
                 b.setAttribute("aria-label",b.title);
                 b.classList.toggle("wired",connected);
                 sockets.set(JSON.stringify([n.id,p.id,output]),b);
+                dragWire.attach(b,{node:n,port:p,output});
                 const label = el("span",null,p.name);
                 label.title = b.title;
                 row.append(b,label);
@@ -742,7 +845,7 @@ function editor(v, rec) {
         inspector.replaceChildren();
         const n = current;
         if (!n) {
-            inspector.append(div("heading","Inspector"),div("muted","Select a node to edit its controls. Click an output, then an input to connect. Click a wired input to disconnect."));
+            inspector.append(div("heading","Inspector"),div("muted","Drag between sockets to connect. Drag a free socket into empty space to add a node. Pull a wired input away to disconnect, or hold Y and drag across wires to cut them."));
             return;
         }
         if (selected.size > 1) {
@@ -870,18 +973,18 @@ function editor(v, rec) {
             inspector.append(button("Configure roles…",configureRoles));
         }
         if (!builtins[n.kind]) {
-            inspector.append(button("Open source copy ↗",() => H.editSource(v,n)));
-            if (n.kind === "workflow") inspector.append(button("Approve for library",() => workflows.approve(n)));
+            inspector.append(button(n.kind==="workflow"?"Open ComfyUI ↗":"Open source copy ↗",() => editSource(n)));
+            if (n.kind==="workflow" && !isDraft(n)) inspector.append(button("Approve for library",() => workflows.approve(n)));
             const replace = async get => {
                 const replacement = await get();
-                if (rec.busy) return;
+                if (!editable() || !g.nodes.includes(n)) return;
                 replacement.id = n.id;
                 replacement.name = n.name;
                 replacement.x = n.x;
                 replacement.y = n.y;
                 // Keep bindings only when they still identify the same field.
                 const fresh = describe(n.kind,replacement.data);
-                const same = p => inputs.some(a => a.id === p.id && a.name === p.name && a.type === p.type);
+                const same = p => inputs.some(a => a.id === p.id && a.type===p.type && a.placeholder===p.placeholder && (p.placeholder || a.name===p.name));
                 const kept = fresh.inputs.filter(same).map(p => p.id);
                 if (g.wires.some(w => w.to === n.id && !kept.includes(w.in)))
                     throw Error("A connected control changed. Disconnect it before replacing the source.");
@@ -890,17 +993,35 @@ function editor(v, rec) {
                 for (const id of kept) if (Object.hasOwn(n.values,id)) replacement.values[id] = n.values[id];
                 const nodes = g.nodes.map(a => a === n ? replacement : a);
                 order({...g,nodes},false);
-                if (!doc.defaultView.confirm("Replace this snapshot and reset dependent results?")) return;
+                if (!isDraft(n) && !doc.defaultView.confirm("Replace this snapshot and reset dependent results?")) return;
                 g.nodes = nodes; current = replacement; picked = null;
                 changed(current);
+                if (n.kind==="workflow") {
+                    if (!view.manual) fit();
+                    say("Workflow applied · Connect Media or For Each to its input sockets");
+                }
             };
-            if (n.kind === "workflow") inspector.append(button("Update from canvas",() => replace(() => H.workflow())));
-            else for (const d of H.openDocuments(v)) {
+            if (n.kind === "workflow") {
+                if (H.hasEditor(n)) {
+                    inspector.append(div("heading","Workflow inputs"),div("muted",
+                        "Add a placeholder, name it in ComfyUI and connect it to your graph. Finish with a Save or Preview node."));
+                    for (const [type,[label]] of Object.entries(placeholders))
+                        inspector.append(button("+ "+label,()=>H.addPlaceholder(n,type)));
+                    inspector.append(button("Apply workflow",()=>replace(()=>H.editedWorkflow(n)),"go"));
+                } else {
+                    if (isDraft(n)) inspector.append(div("muted","Double-click to build a new workflow, or use the current ComfyUI canvas."));
+                    inspector.append(button(isDraft(n)?"Use current canvas":"Update from canvas",() => replace(() => H.workflow())));
+                }
+            } else for (const d of H.openDocuments(v)) {
                 if (d.kind === n.kind) inspector.append(button("Update from " + d.name,() => replace(d.get)));
             }
             const details = el("details");
             details.append(el("summary",null,"Expose inputs & outputs"));
             const expose = (p,output) => {
+                if (p.placeholder) {
+                    details.append(div("muted",p.name+" · Automation input"));
+                    return;
+                }
                 const list = output ? n.outputs : n.exposed;
                 details.append(toggle((output ? "Out · " : "")+p.name,list.includes(p.id),on => {
                     if (on) list.push(p.id);
@@ -918,7 +1039,7 @@ function editor(v, rec) {
             };
             inputs.forEach(p => expose(p,false));
             if (n.kind === "workflow") for (const [id,node] of Object.entries(n.data.graph))
-                if (!outputs.some(o => o.id === id)) outputs.push({id,name:node.class_type+" #"+id});
+                if (!Object.hasOwn(placeholders,node.class_type) && !outputs.some(o => o.id === id)) outputs.push({id,name:node.class_type+" #"+id});
             outputs.forEach(p => expose(p,true));
             inspector.append(details);
         }
@@ -1171,6 +1292,14 @@ function editor(v, rec) {
             b.setAttribute("aria-pressed",mode === name); bar.append(b);
         }
         if (editable()) {
+            for (const [name,redo] of [["Undo",false],["Redo",true]]) {
+                const b=button(redo?"↷":"↶",()=>historyStep(redo));
+                b.dataset.history=name.toLowerCase();
+                b.title=name+" · Ctrl/Cmd+"+(redo?"Shift+":"")+"Z";
+                b.setAttribute("aria-label",name);
+                bar.append(b);
+            }
+            syncHistory();
             const addButton = button("+ Add node",() => openMenu());
             addButton.title = "Add node (Tab)";
             bar.append(addButton);
@@ -1203,6 +1332,7 @@ function editor(v, rec) {
             button("Test one",() => run(true)),
             button(Object.keys(g.runs).length ? "Resume" : "Run all",() => run(false),"go"));
         main.dataset.mode = mode;
+        if (mode!=="Build") cancelDrag();
         if (mode === "Build") { if (current && !g.nodes.includes(current)) current=null; drawLibrary(); graph(); inspect(); }
         else {
             runList();
@@ -1223,6 +1353,7 @@ function editor(v, rec) {
     safe(async () => {
         if (!g) g = rec.graph = await store("get",rec.key.slice(11));
         if (!g) { say("This document is unavailable in this browser. Open a new automation to import a copy."); return; }
+        history=graphHistory(g);
         current = g.nodes[0];
         draw();
         if (g.nodes.length) fit();
@@ -1238,6 +1369,6 @@ function editor(v, rec) {
             if (mode === "Build") focusCanvas();
             await refresh();
         }),
-        refresh:safe(refresh),fit,importFile:safe(async () => add(await browseNode())),exportFile:safe(exportFile),
+        cancelDrag,historyStep,canStep,refresh:safe(refresh),fit,importFile:safe(async () => add(await browseNode())),exportFile:safe(exportFile),
     };
 }

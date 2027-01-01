@@ -10,7 +10,8 @@ import { asPrompt } from "./imageViewer_compAiWorkflow.js";
 import { outputRefs } from "./imageViewer_compExtra.js";
 import { HISTORY_FILES_TYPE } from "./imageViewer_historyData.js";
 import { HISTORY_TYPE, uploadPicture } from "./imageViewer_atlasDrops.js";
-import { copy, make, materialize, ports, wrapBlueprint } from "./imageViewer_automationModel.js";
+import { placeholders } from "./imageViewer_automationWorkflow.js";
+import { copy, make, materialize, ports, wrapBlueprint, uid } from "./imageViewer_automationModel.js";
 
 async function request(path, data) {
     const res = await api.fetchApi(path, data === undefined ? {cache:"no-store"} : {
@@ -173,13 +174,77 @@ async function documentPath(kind, data, name) {
     if (!r.path) throw Error("No saved document");
     return r.path;
 }
+// A node owns a snapshot. ComfyUI owns the editing tab. Never load the
+// runtime paths into the editor or capture an unrelated tab on Apply.
+const editors = new WeakMap();
+const activeTab = () => app.extensionManager?.workflow?.activeWorkflow ?? app.workflowManager?.activeWorkflow;
+function checkEditor(n) {
+    const session=editors.get(n);
+    if (!session || (session.tab && activeTab()!==session.tab) ||
+        (!session.tab && session.graph!==app.graph))
+        throw Error("Switch back to the ComfyUI tab for "+n.name+" before applying edits");
+}
+export function hasEditor(n) { return editors.has(n); }
+export async function editedWorkflow(n) {
+    checkEditor(n);
+    const fresh=await workflow();
+    checkEditor(n);
+    if (!fresh.outputs.length) throw Error("Add a Save Image, Save Video, Save Audio or Preview Image output to the workflow");
+    return fresh;
+}
+export function addPlaceholder(n,type) {
+    checkEditor(n);
+    if (!Object.hasOwn(placeholders,type)) throw Error("Unknown placeholder");
+    const node=globalThis.LiteGraph?.createNode?.(type);
+    if (!node) throw Error("Restart ComfyUI to register the Spaces Automation inputs");
+    const canvas=app.canvas, graph=canvas?.graph || app.graph;
+    const [x,y,w,h]=canvas?.visible_area || [0,0,800,400];
+    const pos=[x+w*.15,y+h*.35];
+    const nodes=graph._nodes || [];
+    const name=node.widgets?.find(w=>w.name==="name");
+    if (name) {
+        const base=placeholders[type][0];
+        const used=new Set(nodes.filter(n=>Object.hasOwn(placeholders,n.type))
+            .map(n=>n.widgets?.find(w=>w.name==="name")?.value));
+        for (let i=2;used.has(name.value);i++) name.value=base+" "+i;
+    }
+    while (nodes.some(other=>other.pos && Math.abs(other.pos[0]-pos[0])<250 && Math.abs(other.pos[1]-pos[1])<120))
+        pos[1]+=135;
+    node.pos=pos;
+    graph.beforeChange?.();
+    try { graph.add(node); }
+    finally { graph.afterChange?.(); }
+    canvas?.selectNode?.(node);
+    canvas?.centerOnNode?.(node);
+    canvas?.setDirty?.(true,true);
+}
+function showCanvas(v) {
+    if (v.comfyGraphPanel) {
+        if (v._dockMaxId && v._dockMaxId!=="comfyGraph") v.dockToggleMaximized(v._dockMaxId,false);
+        v.setPanelDocked("comfyGraph",true);
+        if (v.isPanelCollapsed("comfyGraph")) v.dockToggleCollapsed("comfyGraph",false);
+    } else if (!v.pageDockSide?.()) v.setPageDock?.("bottom",{save:false});
+}
 export async function editSource(v, n) {
-    const data = materialize(n, n.values);
-    if (n.kind === "workflow") {
-        if (data.ui) await app.loadGraphData(data.ui, true, true, n.name);
-        else await app.loadApiJson(data.graph, n.name);
-        v.setPanelDocked("comfyGraph", true);
-    } else await openResult(v,n.kind,await documentPath(n.kind,data,n.name));
+    if (n.kind!=="workflow") return openResult(v,n.kind,await documentPath(n.kind,materialize(n,n.values),n.name));
+    const previous=editors.get(n);
+    if (previous && (previous.tab ? previous.tab===activeTab() : previous.graph===app.graph)) {
+        showCanvas(v);
+        return true;
+    }
+    if (!activeTab() && app.graph?._nodes?.length &&
+        !window.confirm("This ComfyUI version may replace the current canvas. Save any edits first. Continue?")) return false;
+    const data=copy(n.data);
+    const title="Automation "+n.name.replace(/[\\/:*?"<>|]/g," ").slice(0,64)+" "+uid().slice(0,8);
+    showCanvas(v);
+    if (data.ui) {
+        // A fresh tab must not be identified as the original saved workflow.
+        delete data.ui.id;
+        const loaded=await app.loadGraphData(data.ui,true,true,title);
+        if (loaded===false) throw Error("ComfyUI could not open this workflow");
+    } else await app.loadApiJson(data.graph,title);
+    editors.set(n,{tab:activeTab(),graph:app.graph});
+    return true;
 }
 
 async function runPrompt(n, data, job, checkpoint) {

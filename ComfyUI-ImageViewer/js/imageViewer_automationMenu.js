@@ -2,14 +2,14 @@
 // while moving the active option, and dismiss on blur without global listeners.
 import { uid } from "./imageViewer_automationModel.js";
 
-export function showNodeMenu({stage, el, x, y, entries, choose}) {
+export function showNodeMenu({stage, el, x, y, entries, choose, source}) {
     const menu = el("div","node-menu"), input = el("input"), list = el("div","node-list");
     const help = el("div","node-help","↑ ↓ Select     Enter Add     Esc Close");
     list.id = "au-list-" + uid();
     list.setAttribute("role","listbox");
     list.setAttribute("aria-label","Automation nodes");
     input.type = "search";
-    input.placeholder = "Search nodes…";
+    input.placeholder = source ? (source.output?"Send ":"Receive ")+source.port.type+" · Search nodes…" : "Search nodes…";
     input.setAttribute("aria-label","Search nodes");
     input.setAttribute("role","combobox");
     input.setAttribute("aria-controls",list.id);
@@ -39,7 +39,7 @@ export function showNodeMenu({stage, el, x, y, entries, choose}) {
         let prev;
         active = null;
         options = [];
-        for (const {group,name,get} of entries) {
+        for (const {group,name,get,port} of entries) {
             const text = (name+" "+group).toLowerCase();
             if (!words.every(word => text.includes(word))) continue;
             if (group !== prev) list.append(el("div","heading",group));
@@ -47,11 +47,11 @@ export function showNodeMenu({stage, el, x, y, entries, choose}) {
             const option = el("button","node-option",name);
             option.type = "button";
             option.tabIndex = -1;
-            option.title = name;
+            option.title = port ? name+" · "+port.name+" ("+port.type+")" : name;
             option.id = list.id+"-"+options.length;
             option.setAttribute("role","option");
             option.onpointermove = () => select(option);
-            option.onclick = () => { close(); choose(get); };
+            option.onclick = () => { close(); choose(get,port); };
             list.append(option);
             options.push(option);
         }

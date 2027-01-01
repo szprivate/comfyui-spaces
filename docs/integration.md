@@ -37,5 +37,5 @@ PYTHONPATH=. python /path/to/spaces/checks/load_spaces.py
 ```
 
 The test uses the real ComfyUI loader and an in-memory aiohttp app. It checks
-63 nodes, the three sets of frontend assets and routes, and default OCIO processing.
+67 nodes, the three sets of frontend assets and routes, and default OCIO processing.
 The baseline host commit is f0c5e28. No web server or inference job is started.

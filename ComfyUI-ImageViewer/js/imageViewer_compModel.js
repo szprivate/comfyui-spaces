@@ -969,7 +969,7 @@ export function layoutAxis(dx, dy, least = 6) {
     if (Math.abs(dx) < least && Math.abs(dy) < least) return null;
     return Math.abs(dx) >= Math.abs(dy) ? "h" : "v";
 }
-function segCross(a, b, c, d) {
+export function segCross(a, b, c, d) {
     const den = (d[1] - c[1]) * (b[0] - a[0]) - (d[0] - c[0]) * (b[1] - a[1]);
     if (den === 0) return false;
     const ua = ((d[0] - c[0]) * (a[1] - c[1]) - (d[1] - c[1]) * (a[0] - c[0])) / den;

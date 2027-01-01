@@ -19,7 +19,11 @@ async def check():
     before = set(nodes.NODE_CLASS_MAPPINGS)
     assert await nodes.load_custom_node(str(ROOT))
     added = set(nodes.NODE_CLASS_MAPPINGS) - before
-    assert len(added) == 63, sorted(added)
+    assert len(added) == 67, sorted(added)
+    for label in ("Image", "Video", "Audio", "Mask"):
+        cls = nodes.NODE_CLASS_MAPPINGS["SpacesAutomation" + label]
+        assert cls.RETURN_TYPES[0] == label.upper()
+        assert cls.INPUT_TYPES()["required"]["name"][1]["default"] == label
     assert {"SZColorTransform", "ImageViewerSend", "AgentYHook", "AgentYCondition", "AgentYEdit"} <= added
     assert nodes.NODE_DISPLAY_NAME_MAPPINGS["ImageViewerSend"] == "Spaces Save"
     assert not getattr(nodes.NODE_CLASS_MAPPINGS["ImageViewerSend"], "DEPRECATED", False)

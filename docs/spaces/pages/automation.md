@@ -109,7 +109,18 @@ In **Build**, double-click empty canvas or press **Tab** with the canvas focused
 
 Select a node to edit its parameters in **Window → Inspector**. A connected input shows the name of the node supplying its value. Closing the dock keeps the controls beside the graph. In **Run**, select a result to inspect it.
 
-Click an output socket, then a matching input. Click a wired input to disconnect it. Drag a node by its header.
+Drag between sockets in either direction. Compatible ports light up. Drop on a node body to use a free compatible port, or on a specific input to replace its connection. You can also click an output and then an input.
+
+| To | Gesture |
+| --- | --- |
+| Add a connected node | Drag from a free socket to empty canvas. Search the compatible choices and pick a port. |
+| Move a wire | Drag its connected input to another input. Press **Esc** to cancel. |
+| Disconnect | Click the wired input or drag it to empty canvas. |
+| Cut several wires | Hold **Y** and drag a stroke across the wires. Release the mouse to cut them in one edit. |
+| Swap inputs | Press **Shift+X** to swap the first two eligible inputs on each selected node. Incompatible swaps leave both wires in place. |
+| Insert a node | Drag a free node by its header until its centre is over a compatible wire. Release when the wire highlights. |
+
+Use **Undo** and **Redo** in the toolbar or the **Edit** menu. With the canvas focused, press **Ctrl/Cmd+Z** to undo and **Ctrl/Cmd+Shift+Z** or **Ctrl+Y** to redo. Each open Automation tab keeps up to 80 graph edits. Changes to processing or wiring clear affected checkpoints. Undo leaves rendered files, submitted jobs and review actions outside graph history.
 
 Navigation matches the [Comp node graph](comp-reference.md#the-node-graph). Drag empty space to pan, or hold **Alt** and drag empty space. A middle-button drag pans even over a node. Scroll to zoom around the pointer. Press **F** or click **Fit** to frame all nodes. Panning keeps your selection. Clicking empty space clears it.
 
@@ -171,6 +182,17 @@ Each member has a matching color mark on its header. A node in two loops shows b
 
 For example, connect **Media** to **If / Else**, choose **Contains** and enter `_night_`. Wire **Then** to a night grade and **Else** to a daylight grade. Feed both results into **Merge**, then check the full sequence with **Sequence QA**. For prompts and other strings, set **Item type** to **Text** before wiring the logic nodes.
 
+### Build a ComfyUI workflow inside Automation
+
+1. Press **Tab** and choose **ComfyUI Workflow**. Double-click the node to open a working copy in the **ComfyUI Graph** panel.
+2. Select **+ Image**, **+ Video**, **+ Audio** or **+ Mask** in the Automation Inspector. You can also find these inputs in ComfyUI under **Spaces → Automation**. Give each a name such as *Plate* or *Background*. Each name becomes an input socket. **Image** provides both image and mask outputs. **Mask** reads the red channel of a grayscale matte.
+3. Wire the placeholders into the ComfyUI graph. Finish with a save or preview node that returns one file per item. While that ComfyUI tab is active, choose **Apply workflow** in the Inspector. Apply again after editing to update the Automation snapshot.
+4. Connect **Media → For Each → ComfyUI Workflow**, using the item output for the plate. Wire a single shared background directly to the second input. Use **Test one** before running the batch. Automation fills the placeholders for each iteration and leaves the editable graph intact.
+
+For a shortcut, drag a media output into empty space and choose **ComfyUI Workflow · Image** or another media type. The workflow starts with the matching placeholder already connected on the Automation canvas.
+
+Run graphs with placeholders from **Automation**. ComfyUI’s own Run button has no media to supply to those placeholders. Ordinary file loaders also work. To start from an existing graph instead, choose **Use current canvas** on a new workflow node.
+
 ### Reuse a workflow or document
 
 In **Build → Workflows & Apps**, choose **Current canvas** or **Import JSON…** to add a workflow once. To reuse a saved workflow, open **Manage workflows…**, search by filename or folder and click **Approve**. Click or drag the approved entry into any automation. Saving a workflow in ComfyUI or generating one with the Agent never adds it to this list automatically.
@@ -179,7 +201,7 @@ To start from an example, expand **Official ComfyUI templates**. Browse a catego
 
 For a Spaces document, choose an entry under **Open documents**. In [Comp](comp.md), [Motion](motion.md) or [3D](3d.md), you can also start with **File → Create automation…**.
 
-Select the new node and open **Expose inputs & outputs**. Expose just what changes between shots. **Lock value** fixes a control and prevents wiring it. Double-click the node header to open a source copy. After editing, return to Automation and choose **Update from canvas** or the matching open document. This replaces the snapshot and resets dependent results. Disconnect changed controls first.
+Select the new node and open **Expose inputs & outputs**. Expose just what changes between shots. **Lock value** fixes a control and prevents wiring it. Double-click the node header to open a source copy. After editing, return to Automation and choose **Apply workflow** or the matching open document. Use **Update from canvas** to capture an existing canvas without opening a working copy. This replaces the snapshot and resets dependent results. Disconnect changed controls first.
 
 Choose **Approve for library** on a workflow node to keep its current settings and exposed controls. Approvals save a snapshot in this browser for the current ComfyUI user. Later edits to the source file leave the approved version unchanged. **Manage workflows… → Remove** takes the copy out of the library and leaves the original file and existing automations intact. To use a newer version of a saved file, approve it again after removing the old copy.
 

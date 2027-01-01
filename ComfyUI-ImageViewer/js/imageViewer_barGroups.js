@@ -419,7 +419,14 @@ export const BarGroupsMixin = {
     },
 
     _spaceEdit(kind) {
-        if (kind === "automation") return [{ label: "Fit graph", run: () => this._vtState().tabs[this.activeTab].ui.fit() }];
+        if (kind === "automation") {
+            const ui=this._vtState().tabs[this.activeTab].ui;
+            return [
+                { label:"Undo", disabled:!ui.canStep(false), run:()=>ui.historyStep(false) },
+                { label:"Redo", disabled:!ui.canStep(true), run:()=>ui.historyStep(true) },
+                "-", { label:"Fit graph", run:()=>ui.fit() },
+            ];
+        }
         if (kind === "farm") return [
             { label: "Add machines…", run: () => this._farmAddDlg(this._farmRec()) },
             { label: "Setup", run: () => this._farmView(this._farmRec(), "setup") },

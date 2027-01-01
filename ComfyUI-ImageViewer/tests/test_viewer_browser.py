@@ -633,6 +633,220 @@ class BrowserTests(unittest.TestCase):
         self.assertNotIn("Make video", root.locator(".au-lib > .au-item").all_inner_texts())
         self.assertEqual(self.errors, [])
 
+    def test_automation_wire_drag_and_undo(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(5000)
+        pg.evaluate("()=>__panel.newSpaceTab('automation')")
+        root = self.automation_ui(pg)
+        canvas = root.locator(".au-stage")
+        lib = root.locator(".au-lib")
+        lib.get_by_text("Media", exact=True).click()
+        lib.get_by_text("Shot QA", exact=True).click()
+        source = canvas.locator("[data-kind=files] .au-out button")
+        target = canvas.locator("[data-kind=qa] .au-in button").first
+        wires = canvas.locator(".au-world path")
+        source.drag_to(target)
+        self.assertEqual(wires.count(),1)
+        pg.keyboard.press("Control+z")
+        self.assertEqual(wires.count(),0)
+        pg.keyboard.press("Control+Shift+z")
+        self.assertEqual(wires.count(),1)
+        target.click()
+        self.assertEqual(wires.count(),0)
+        target.drag_to(source)
+        self.assertEqual(wires.count(),1)
+        target.click()
+        target.drag_to(canvas,target_position={"x":130,"y":40})
+        search = canvas.get_by_role("combobox",name="Search nodes")
+        search.wait_for()
+        self.assertEqual(canvas.get_by_role("option",name="Int",exact=True).count(),0)
+        canvas.get_by_role("option",name="Media",exact=True).click()
+        canvas.locator("[data-kind=files]").nth(1).wait_for()
+        self.assertEqual(wires.count(),1)
+        root.get_by_role("button",name="Undo",exact=True).click()
+        self.assertEqual(canvas.locator("[data-kind=files]").count(),1)
+        self.assertEqual(wires.count(),0)
+        root.get_by_role("button",name="Redo",exact=True).click()
+        self.assertEqual(wires.count(),1)
+        canvas.locator("[data-kind=files] .au-out button").first.drag_to(canvas,target_position={"x":650,"y":32})
+        search.fill("For Each")
+        pg.keyboard.press("Enter")
+        canvas.locator("[data-kind=each]").wait_for()
+        self.assertEqual(wires.count(),2)
+        pg.keyboard.press("Control+z")
+        self.assertEqual(wires.count(),1)
+        self.assertEqual(canvas.locator("[data-kind=each]").count(),0)
+        source.first.drag_to(canvas,target_position={"x":650,"y":32})
+        search.press_sequentially("ComfyUI Workflow")
+        self.assertEqual(canvas.get_by_role("option").count(),4)
+        canvas.get_by_role("option",name="ComfyUI Workflow · Video").click()
+        canvas.locator("[data-kind=workflow] .au-in").get_by_text("Video").wait_for()
+        self.assertEqual(wires.count(),2)
+        pg.keyboard.press("Control+z")
+        self.assertEqual(wires.count(),1)
+        self.assertEqual(canvas.locator("[data-kind=workflow]").count(),0)
+        self.assertEqual(self.errors,[])
+
+    def test_automation_swap_selection(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(5000)
+        pg.evaluate("()=>__panel.newSpaceTab('automation')")
+        root = self.automation_ui(pg)
+        canvas = root.locator(".au-stage")
+        lib = root.locator(".au-lib")
+        for name in ("String","Join Strings","Join Strings"):
+            lib.get_by_text(name,exact=True).click()
+        src = canvas.locator("[data-kind=string] .au-out button")
+        joins = canvas.locator("[data-kind=join]")
+        for card in joins.all():
+            src.drag_to(card.locator(".au-in button").first)
+        box = canvas.bounding_box()
+        pg.keyboard.down("Shift")
+        pg.mouse.move(box["x"]+4,box["y"]+4)
+        pg.mouse.down()
+        pg.mouse.move(box["x"]+box["width"]-5,box["y"]+box["height"]-5,steps=6)
+        pg.mouse.up()
+        pg.keyboard.up("Shift")
+        self.assertEqual(canvas.locator("[data-kind=join].selected").count(),2)
+        pg.keyboard.press("Shift+x")
+        for card in joins.all():
+            self.assertIn("wired",card.locator(".au-in button").nth(1).get_attribute("class"))
+        pg.keyboard.press("Control+z")
+        for card in joins.all():
+            self.assertIn("wired",card.locator(".au-in button").first.get_attribute("class"))
+        self.assertEqual(self.errors,[])
+
+    def test_automation_comp_wire_gestures(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(4500)
+        pg.evaluate("()=>__panel.newSpaceTab('automation')")
+        root=self.automation_ui(pg)
+        canvas=root.locator(".au-stage")
+        lib=root.locator(".au-lib")
+        for name in ("Media","Shot QA","Artist approval","Checkpoint"):
+            lib.get_by_text(name,exact=True).click()
+        media=canvas.locator("[data-kind=files]")
+        qa=canvas.locator("[data-kind=qa]")
+        approval=canvas.locator("[data-kind=approval]")
+        wires=canvas.locator(".au-world path")
+        start=media.locator(".au-out button")
+        end=qa.locator(".au-in button").first
+        start.drag_to(qa.locator(".au-head"))
+        self.assertEqual(wires.count(),1)
+        end.drag_to(approval.locator(".au-head"))
+        self.assertEqual(wires.count(),1)
+        self.assertEqual(qa.locator(".au-in .wired").count(),0)
+        active=approval.locator(".au-in .wired")
+        active.drag_to(canvas,target_position={"x":30,"y":36})
+        self.assertEqual(wires.count(),0)
+        self.assertEqual(canvas.locator(".au-node-menu").count(),0)
+        pg.keyboard.press("Control+z")
+        active.drag_to(end)
+        self.assertEqual(wires.count(),1)
+        self.assertEqual(qa.locator(".au-in .wired").count(),1)
+        qa.locator(".au-out button").first.drag_to(approval.locator(".au-in button").first)
+        self.assertEqual(wires.count(),2)
+
+        def midpoint(path):
+            return path.evaluate("""p=>{
+                const q=p.getPointAtLength(p.getTotalLength()/2).matrixTransform(p.getScreenCTM());
+                return [q.x,q.y];
+            }""")
+
+        # A red stroke cuts multiple different edges as one undoable edit.
+        a,b=[midpoint(wires.nth(i)) for i in range(2)]
+        pg.keyboard.down("y")
+        pg.mouse.move(a[0],a[1]-65)
+        pg.mouse.down()
+        pg.mouse.move(a[0],a[1]+65,steps=4)
+        pg.mouse.move(b[0],b[1]+65,steps=4)
+        pg.mouse.move(b[0],b[1]-65,steps=4)
+        self.assertEqual(canvas.locator("path.cut").count(),2)
+        pg.mouse.up()
+        pg.keyboard.up("y")
+        self.assertEqual(wires.count(),0)
+        pg.keyboard.press("Control+z")
+        self.assertEqual(wires.count(),2)
+
+        # Drag the centre of a free node onto an existing wire.
+        free=canvas.locator("[data-kind=checkpoint]")
+        rect=free.bounding_box()
+        head=free.locator(".au-head").bounding_box()
+        x,y=midpoint(wires.first)
+        pg.mouse.move(rect["x"]+rect["width"]/2,head["y"]+10)
+        pg.mouse.down()
+        pg.mouse.move(x,y+head["y"]+10-rect["y"]-rect["height"]/2,steps=6)
+        self.assertEqual(canvas.locator("path.hot").count(),1)
+        pg.mouse.up()
+        self.assertEqual(wires.count(),3)
+        pg.keyboard.press("Control+z")
+        self.assertEqual(wires.count(),2)
+        self.assertAlmostEqual(free.bounding_box()["x"],rect["x"],delta=1)
+        self.assertEqual(self.errors,[])
+
+    def test_automation_workflow_editor_and_loop(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(5000)
+        pg.on("dialog",lambda d:d.accept())
+        pg.evaluate("""async () => {
+            const {app}=await import('/scripts/app.js');
+            window.tabs=app.extensionManager.workflow={activeWorkflow:{filename:"Other"}};
+            app.loadGraphData=async (ui,clean,restore,name)=>{
+                window.opened=ui;
+                tabs.activeWorkflow=window.editing={filename:name};
+                app.graph={_nodes:ui.nodes,add(node){this._nodes.push(node);}};
+            };
+            window.LiteGraph={createNode:type=>({type,id:1})};
+            app.graphToPrompt=async()=>({workflow:opened,output:{
+                1:{class_type:opened.nodes[0].type,inputs:{name:"Plate"}},
+                2:{class_type:"SaveImage",inputs:{images:["1",0]}}
+            }});
+            window.calls=[];
+            __api.queuePrompt=async (num,p)=>{
+                calls.push(p);
+                return {prompt_id:"abc"};
+            };
+            const fetchApi=window.__fetchApi;
+            window.__fetchApi=async (url,opts)=>{
+                if(url==="/history/abc")return Response.json({abc:{outputs:{2:{images:[{filename:"img.png"}]}}}});
+                if(url==="/imageviewer/automation") {
+                    const {source,action}=JSON.parse(opts.body);
+                    return Response.json(action==="input"?{name:"automation"+source}:{path:"/out/img.png"});
+                }
+                return fetchApi(url,opts);
+            };
+            __panel.newSpaceTab("automation");
+        }""")
+        root = self.automation_ui(pg)
+        canvas = root.locator(".au-stage")
+        lib = root.locator(".au-lib")
+        lib.get_by_text("Media",exact=True).click()
+        root.locator("textarea").fill("/a.png\n/b.png")
+        root.locator("textarea").blur()
+        lib.get_by_text("For Each",exact=True).click()
+        canvas.locator("[data-kind=files] .au-out button").drag_to(canvas.locator("[data-kind=each] .au-in button"))
+        root.get_by_text("+ Add node",exact=True).click()
+        canvas.get_by_role("combobox",name="Search nodes").fill("ComfyUI Workflow")
+        pg.keyboard.press("Enter")
+        card=canvas.locator("[data-kind=workflow]")
+        card.locator(".au-sub").dblclick()
+        root.get_by_text("+ Image",exact=True).click()
+        self.assertEqual(pg.evaluate("opened.nodes[0].type"),"SpacesAutomationImage")
+        pg.evaluate("tabs.activeWorkflow={filename:'Another tab'}")
+        root.get_by_text("Apply workflow",exact=True).click()
+        root.locator(".au-status").get_by_text("Switch back",exact=False).wait_for()
+        pg.evaluate("tabs.activeWorkflow=editing")
+        root.get_by_text("Apply workflow",exact=True).click()
+        card.get_by_text("Plate",exact=True).wait_for()
+        root.get_by_text("Fit",exact=True).click()
+        canvas.locator("[data-kind=each] .au-out button").first.drag_to(card.locator(".au-in button"))
+        self.assertEqual(canvas.locator(".au-world path").count(),2)
+        root.get_by_text("Run all",exact=True).click()
+        root.get_by_text("Complete",exact=True).wait_for()
+        self.assertEqual(pg.evaluate("calls.map(p=>p.output[1].inputs.image)"),["automation/a.png","automation/b.png"])
+        self.assertTrue(pg.evaluate("calls.every(p=>p.output[1].class_type==='LoadImage' && p.workflow.nodes[0].type==='SpacesAutomationImage')"))
+        self.assertEqual(self.errors,[])
+
     def test_automation_workflow(self):
         pg = self.page("tabs")
         pg.set_default_timeout(4000)
