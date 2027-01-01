@@ -59,7 +59,7 @@ Choose **Enter AR** and allow immersive AR in Quest Browser. Keep the headset bo
 
 ![Upper frame controls for recording, lens settings and frame visibility](../images/quest-camera.png)
 
-1. With **Both controllers**, hold the grips in front of you about 32 cm apart. Move the pair together to aim and raise one hand to roll. The controls rotate with the frame. The camera looks from your eyes through the midpoint of the grips. Choose **Headset** to centre the frame on your gaze, or either grip to aim with one hand.
+1. Hold the controllers comfortably in front of you, even at waist height. The first tracked position centres the frame. To centre it again, point away from the buttons and tap the left trigger. With **Both controllers**, move the pair together to aim and raise one hand to roll. The controls rotate with the frame. Choose **Headset** to follow your gaze or either grip to aim with one hand.
 2. Point at **REC** and pull a trigger or pinch. Select **STOP** to save. The right trigger away from the controls is a shortcut for both actions. A red rim indicates recording. Squeeze the left grip to save a still pose.
 3. **Hide frame** removes the outline while tracking continues. Select **Show frame** to restore it. Hold the right grip to magnify the view for inspection. This leaves the recorded focal length unchanged.
 
@@ -71,10 +71,12 @@ Choose **Enter AR** and allow immersive AR in Quest Browser. Keep the headset bo
 
 ### Position a loaded scene
 
-The model starts about 1.3 metres ahead and measures 80 cm along its longest axis. The lens affects the entire virtual scene, including the area outside the frame. The real room stays visible through gaps.
+**Load scene** starts at the active Spaces 3D camera, including its position, tilt and roll. To use a different camera, choose it under **Start from** before pairing. Set **Units per metre** before entering AR to match your scene scale.
+
+The lens affects the entire virtual scene. Changing focal length zooms the scene while the frame and buttons stay in place. The real room stays visible through gaps.
 
 - While idle, hold the left trigger or pinch with your left hand and drag the model. Add the right trigger or a second pinch to resize and rotate it with both hands. Release to leave it in place.
-- While holding the left trigger, turn with the left stick or resize with the right stick. Squeeze a grip to reset the model in front of you.
+- While holding the left trigger, turn with the left stick or resize with the right stick. Squeeze a grip while holding the left trigger to fit the scene on a tabletop, about 80 cm across and 1.3 metres ahead.
 
 Placement lasts for this session. It leaves the original scene unchanged.
 
@@ -89,7 +91,7 @@ Placement lasts for this session. It leaves the original scene unchanged.
 
 With **Load scene**, Passthrough estimates depth of field from the virtual scene depth. Transparent objects and fine edges can look different in a final render. The take records motion and field of view over time. Focus distance, f-stop and preview EV are saved as single values when you stop.
 
-Spaces converts the camera position and orientation back into scene coordinates, including when you turn the model or scale it down to tabletop size. Model scale sets travel distance in local AR. **Units per metre** applies to streaming and VR. The Quest keeps the room view local. The saved take contains the virtual camera animation, with no passthrough video.
+Spaces converts the camera position and orientation back into scene coordinates, including when you turn the model or scale it down to tabletop size. Resizing the model in AR changes how far you travel per physical step. The Quest keeps the room view local. The saved take contains the virtual camera animation, with no passthrough video.
 
 ## Camera rigs
 

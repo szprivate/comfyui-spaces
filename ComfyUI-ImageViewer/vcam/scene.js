@@ -147,7 +147,7 @@ export function buildScene(T,packet,textures) {
 }
 
 // Only send the camera in production scene units. The room placement (a
-// translation, yaw and uniform scale) stays on the headset.
+// translation, rotation and uniform scale) stays on the headset.
 export function sceneCameraPose(T,world,pose) {
     const inverse=world.quaternion.clone().invert();
     return {
@@ -159,17 +159,30 @@ export function sceneCameraPose(T,world,pose) {
 
 // In passthrough the scene root is a virtual model in metres. Only this root
 // moves. No transforms, gestures or room data are sent to the desktop.
-export function roomPlacement(T,world) {
+export function roomPlacement(T,world,startCamera,unitsPerMetre=1) {
     const held=new Set(), up=new T.Vector3(0,1,0);
     const anchor=new T.Vector3(), pivot=new T.Vector3(), forward=new T.Vector3();
-    let ready=false, previous, scale=1, yaw=0;
-    function reset() { ready=false;previous=null;held.clear(); }
+    const initial=new T.Quaternion();
+    let ready=false, previous, scale=1, yaw=0, tabletop=false;
+    function reset() { ready=false;previous=null;held.clear();tabletop=true; }
     function select(input,down) {
         if(down) held.add(input);
         else held.delete(input);
         previous=null;
     }
     function place(head) {
+        if(startCamera && !tabletop) {
+            // Invert the desktop camera at the first head pose, so sampling
+            // the eye through sceneCameraPose returns that exact world pose.
+            pivot.fromArray(startCamera.p);
+            anchor.copy(head.position);
+            initial.copy(head.orientation).multiply(new T.Quaternion().fromArray(startCamera.q).invert());
+            yaw=0;
+            scale=1/unitsPerMetre;
+            ready=true;
+            return;
+        }
+        initial.identity();
         world.position.set(0,0,0);
         world.quaternion.identity();
         world.scale.setScalar(1);
@@ -220,7 +233,7 @@ export function roomPlacement(T,world) {
         previous=grips;
         scale=T.MathUtils.clamp(scale,1e-6,1e5);
         world.scale.setScalar(scale);
-        world.quaternion.setFromAxisAngle(up,yaw);
+        world.quaternion.setFromAxisAngle(up,yaw).multiply(initial);
         world.position.copy(pivot).multiplyScalar(-scale).applyQuaternion(world.quaternion).add(anchor);
         world.visible=true;
     }
@@ -230,7 +243,7 @@ export function roomPlacement(T,world) {
         if(!ready) return;
         yaw+=angle;
         anchor.sub(eye).applyAxisAngle(up,angle).add(eye).sub(delta);
-        world.quaternion.setFromAxisAngle(up,yaw);
+        world.quaternion.setFromAxisAngle(up,yaw).multiply(initial);
         world.position.copy(pivot).multiplyScalar(-scale).applyQuaternion(world.quaternion).add(anchor);
     }
     return {reset,select,update,travel};

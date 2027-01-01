@@ -200,3 +200,21 @@ test("placed camera reverses room rotation, translation and scale without changi
     assert.equal(world.scale.x,.04);
     assert.equal(world.rotation.y,1.2);
 });
+
+test("AR starts at the active world camera, including tilt and roll, and retains the placement on travel",()=>{
+    const world=new T.Group();
+    const start={p:[3,-1,8],q:new T.Quaternion().setFromEuler(new T.Euler(.4,-.78,.2)).toArray()};
+    const head={position:new T.Vector3(-.2,1.65,-.4),orientation:new T.Quaternion().setFromEuler(new T.Euler(-.1,.37,.14))};
+    const placement=roomPlacement(T,world,start,2);
+    const tick=()=>placement.update(head,[],()=>null,.01);
+    tick();
+    const pose=sceneCameraPose(T,world,head);
+    assert.ok(new T.Vector3().fromArray(pose.p).distanceTo(new T.Vector3(...start.p))<1e-6);
+    assert.ok(new T.Quaternion().fromArray(pose.q).angleTo(new T.Quaternion(...start.q))<1e-6);
+    const forward=new T.Vector3(0,0,-.5).applyQuaternion(head.orientation);
+    placement.travel(head.position,forward,0);
+    tick();
+    const next=sceneCameraPose(T,world,head);
+    const expected=new T.Vector3(0,0,-1).applyQuaternion(new T.Quaternion(...start.q)).add(new T.Vector3(...start.p));
+    assert.ok(expected.distanceTo(new T.Vector3(...next.p))<1e-6);
+});

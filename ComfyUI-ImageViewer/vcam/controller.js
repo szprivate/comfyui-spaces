@@ -305,7 +305,7 @@ async function enterVR(ar) {
     world.add(key,key.target);
     const fill=new T.HemisphereLight(0xffffff,0x989eb0,1.7);
     scene.add(world,fill);
-    const placement=ar && !stream ? roomPlacement(T,world) : null;
+    const placement=ar && !stream ? roomPlacement(T,world,settings.startCamera,settings.scale) : null;
     const shotBackground=new T.Color(0x191d22);
     scene.background=ar ? null : shotBackground;
     const textures=stream ? [] : snapshots.map(snapshot=>scoutTexture(T,snapshot));
@@ -317,7 +317,7 @@ async function enterVR(ar) {
         playback=nextWorld;
         objects=playback.objects;
         world.add(playback.root);
-        if(placement && next.header.refit) placement.reset();
+        if(placement && next.header.refit && !settings.startCamera) placement.reset();
         key.visible=fill.visible=!next.lights.length;
         const sky=next.header.panorama;
         scene.environment=sky?.lighting ? playback.panorama : null;
@@ -328,7 +328,7 @@ async function enterVR(ar) {
     };
     if(packet) updateWorld?.(packet);
     else for (const mesh of objects) world.add(mesh);
-    const source=$("source").value, rig=handCamera(T);
+    const source=$("source").value, rig=handCamera(T), neutral={};
     const local=!ar && !stream ? localViewfinder(T) : null;
     const texture=new T.Texture($("image"));
     texture.colorSpace=T.SRGBColorSpace;texture.minFilter=T.LinearFilter;texture.generateMipmaps=false;
@@ -395,6 +395,7 @@ async function enterVR(ar) {
     const up=new T.Vector3(0,1,0), travelRotation=new T.Quaternion();
     const stickAxis=value=>Math.abs(value)>.18 ? Math.sign(value)*(Math.abs(value)-.18)/.82 : 0;
     function resetCamera() {
+        neutral.point=null;
         rig.reset();
         offset.set(0,0,0);
         travelRotation.identity();
@@ -402,6 +403,7 @@ async function enterVR(ar) {
     }
     if(ar) resetRoomCamera=resetCamera;
     let leftDown;
+    const grabDelay=220;
     on("selectstart",({inputSource:input})=>{
         if(!moving.size && (buttons?.press(input) || transport.press(input))) return;
         // Start a grab with the left trigger. Add the right to scale or
@@ -418,7 +420,7 @@ async function enterVR(ar) {
         transport.release(input);
         if(moving.delete(input)) {
             placement.select(input,false);
-            if(leftDown!=null && performance.now()-leftDown<220) send({action:"recenter"});
+            if(leftDown!=null && performance.now()-leftDown<grabDelay) send({action:"recenter"});
             leftDown=null;
         }
     });
@@ -483,7 +485,10 @@ async function enterVR(ar) {
         playback?.seek(clock.frame+(clock.rate ? dtClock*clock.rate/1000 : 0));
         const dt=Math.min(.05,(t-lastFrame)/1000);lastFrame=t;
         if(placement) {
-            placement.update(head.transform,moving.size ? inputs : [],input=>{
+            // A tap recentres the frame. Only start moving the model once
+            // this is a hold (or both triggers are down).
+            const grabbing=moving.size && (leftDown==null || performance.now()-leftDown>=grabDelay);
+            placement.update(head.transform,grabbing ? inputs : [],input=>{
                 const wrist=input.hand?.get("wrist");
                 const pose=wrist ? frame.getJointPose(wrist,space) : frame.getPose(input.gripSpace||input.targetRaySpace,space);
                 return pose?.transform.position;
@@ -505,7 +510,7 @@ async function enterVR(ar) {
         const padFor=hand=>inputs.find(i=>i.handedness===hand && i.gamepad?.axes?.length>=4)?.gamepad;
         const sticks=padFor("left")?.axes, rightPad=padFor("right");
         const grips=paired ? [left,rightGrip] : source==="head" ? [] : [source==="left"?left:rightGrip];
-        const tracked=ar ? aimBoundary(T,head.transform,grips,settings)
+        const tracked=ar ? aimBoundary(T,head.transform,grips,neutral)
             : paired ? rig.sample(left,rightGrip) : source==="head" ? head.transform : grips[0];
         if(ar) {
             placeFrame(display,head.transform,settings.aspect,expanded);
@@ -570,10 +575,10 @@ async function enterVR(ar) {
             const shot=placement && settings.constrained && constrainedPose ?
                 {orientation:world.quaternion.clone().multiply(new T.Quaternion().fromArray(constrainedPose.q))} :
                 cameraPose || head.transform;
-            projectBoundary(T,mount,head.transform,shot,display,settings);
+            const boundary=projectBoundary(T,mount,head.transform,shot,display);
             buttons.update(display,inputs,frame,space,settings.recording,editing,outline,canCapture || settings.recording);
             transport.update(head.transform,inputs,frame,space,clock,editing || settings.recording || !!moving.size);
-            optics?.draw(renderer,scene,head,settings,display,world.scale.x);
+            optics?.draw(renderer,scene,head,settings,display,world.scale.x,boundary);
             renderer.render(hud,camera);
             return;
         }

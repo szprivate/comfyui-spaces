@@ -306,7 +306,12 @@ class ControllerHUD(unittest.TestCase):
                     const row=new Uint8Array(320*4);
                     gl.readPixels(0,160,320,1,gl.RGBA,gl.UNSIGNED_BYTE,row);
                     const edges=[];
-                    for(let x=0;x<320;x++) if(row[4*x+1]>225 && row[4*x+2]>210) edges.push(x);
+                    // A subpixel edge can cover two samples. Compare the mint
+                    // rim against its coverage in the premultiplied buffer.
+                    for(let x=0;x<320;x++) {
+                        const [r,g,b,a]=row.subarray(4*x,4*x+4);
+                        if(a>=64 && g>.9*a && b>.85*a && r<.8*a) edges.push(x);
+                    }
                     return edges;
                 };
                 const centred=rimX();
@@ -364,7 +369,8 @@ class ControllerHUD(unittest.TestCase):
             self.assertEqual(page.evaluate("cameraPixels"), [room["model"],room["other"],0,0])
             centred, moved = page.evaluate("outline")
             self.assertTrue(centred and moved,(centred,moved))
-            self.assertGreater(max(moved),max(centred)+15)
+            for edge in (min,max):
+                self.assertAlmostEqual(edge(moved)-edge(centred),28.6,delta=1)
             self.assertGreater(page.evaluate("expandedWidth"),page.evaluate("normalWidth"))
             self.assertEqual(page.evaluate("hiddenRim"), [])
             self.assertEqual(page.evaluate("restoredRim"), centred)
@@ -390,8 +396,11 @@ class ControllerHUD(unittest.TestCase):
                 const head=xrFrame.getViewerPose().transform;
                 head.position.x=0;
                 let missing=true;
-                const low={...xrFrame,getPose:id=>missing && id==="left" ? null : {transform:{
-                    position:new DOMPointReadOnly(id==="left"?-.2:.2,-.8,-.25),
+                let height=-.8;
+                const low={...xrFrame,getViewerPose:()=>({...xrFrame.getViewerPose(),transform:{
+                    position:new DOMPointReadOnly(0,0,0),orientation:new DOMPointReadOnly(0,0,0,1)}}),
+                    getPose:id=>missing && id==="left" ? null : {transform:{
+                    position:new DOMPointReadOnly(id==="left"?-.2:.2,height,-.25),
                     orientation:new DOMPointReadOnly(0,0,0,1)}}};
                 const pixel=(x,y)=>{
                     const p=new Uint8Array(4);
@@ -408,9 +417,22 @@ class ControllerHUD(unittest.TestCase):
                 pad.buttons[3]={pressed:true};pad.axes=[0,0,0,0];step(350,low);
                 pad.axes=[0,0,0,-1];step(360,low);
                 const live=[pixel(164,129),pixel(164,110),gl.getError()];
+                height=-.7;
+                step(370,low);
+                const raised=sent.at(-1);
+                missing=true;step(380,low);
+                missing=false;step(390,low);
+                const recovered=sent.at(-1);
+                const left=session.inputSources[0];
+                for(const type of ["selectstart","selectend"])
+                    session.dispatchEvent(Object.assign(new Event(type),{inputSource:left}));
+                const recenter=sent.at(-1).action;
+                receive({type:"resetRoomCamera"});
+                step(400,low);
+                const centred=sent.at(-1);
                 const events=sent.slice(start);
                 session.end();
-                return {waiting,live,events};
+                return {waiting,live,events,raised,recovered,recenter,centred};
             }""")
             self.assertEqual(errors, [])
             self.assertEqual(result["waiting"][::2], [255,0])
@@ -418,7 +440,26 @@ class ControllerHUD(unittest.TestCase):
             self.assertTrue(any(m.get("mm")==51 for m in result["events"]))
             pose=next(m for m in result["events"] if m.get("source")=="Passthrough hands")
             self.assertAlmostEqual(pose["p"][1],.35*.3/.8,places=5)
-            self.assertLess(pose["q"][0],0)
+            self.assertAlmostEqual(pose["q"][0],0,places=6)
+            self.assertGreater(result["raised"]["q"][0],0)
+            self.assertEqual(result["raised"]["q"],result["recovered"]["q"])
+            self.assertEqual(result["recenter"],"recenter")
+            self.assertEqual(pose["q"],result["centred"]["q"])
+            # Start a new session at the real desktop camera despite the
+            # model bounds, physical grip height and incoming refit flag.
+            page.evaluate("""receive({type:"settings",aspect:2,mm:50,focus:2,ev:0,aperture:0,
+                filmHeight:18,scale:2,clip:[.1,100],shift:[0,0],
+                startCamera:{p:[12,3,7],q:[.5,.5,.5,.5]}})""")
+            page.click("#ar")
+            page.wait_for_function("sent.at(-1)?.mode==='ar-local'")
+            actual=page.evaluate("""() => {
+                step(400,xrFrame);
+                const pose=sent.at(-1);
+                session.end();
+                return pose;
+            }""")
+            self.assertEqual(actual["p"],[12,3,7])
+            self.assertEqual(actual["q"],[.5,.5,.5,.5])
             # A new pairing can stream directly, with no scene request.
             page.goto("https://controller.test/?stream#stream")
             page.evaluate("""receive({type:"settings",aspect:2,mm:50,filmHeight:18,scale:1,clip:[.1,100],shift:[0,0]})""")
@@ -471,7 +512,7 @@ class ControllerHUD(unittest.TestCase):
                 const camera=new T.PerspectiveCamera(80,1,.1,100);
                 camera.layers.set(1);
                 const gate={scale:new T.Vector3(.5,.5,1)};
-                const head={transform:{position:new T.Vector3()},views:[{transform:{matrix:new T.Matrix4().elements},
+                const head={transform:{position:new T.Vector3(),orientation:new T.Quaternion()},views:[{transform:{matrix:new T.Matrix4().elements},
                     projectionMatrix:camera.projectionMatrix.elements}]};
                 renderer.xr.getCamera().cameras=[{viewport:new T.Vector4(0,0,256,256)}];
                 for(const sign of [-1,1]) {

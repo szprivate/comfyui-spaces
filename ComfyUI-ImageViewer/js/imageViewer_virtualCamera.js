@@ -320,8 +320,17 @@ export function initVirtualCamera(panel) {
         timeline(session,true);
         const {base,view,entry,cam}=session;
         const [w,h]=S.cameraResolution(base);
+        // Capture the active viewport in world space, including any rig.
+        // Never feed tracked camera changes back into the XR origin.
+        if(!session.startCamera || session.standby) {
+            const T=view.libs.THREE;
+            session.startCamera={
+                p:cam.getWorldPosition(new T.Vector3()).toArray(),
+                q:cam.getWorldQuaternion(new T.Quaternion()).toArray()
+            };
+        }
         const aspect=entry || session.roomCamera ? w/h : viewfinderRect(view,null)?.aspect || cam.aspect;
-        send({type:"settings",aspect,ev:+ev.value,smoothing:+smooth.value,constrained:constrained(session),filmHeight:pictureOnFilm(base,w/h)[1],
+        send({type:"settings",startCamera:session.startCamera,aspect,ev:+ev.value,smoothing:+smooth.value,constrained:constrained(session),filmHeight:pictureOnFilm(base,w/h)[1],
             shift:shiftOf(base),clip:entry ? clipOf(base) : [cam.near,cam.far],recording:!!session.samples,mm:+focal.value,focus:+focus.value,aperture:+aperture.value,
             scale:+scale.value,edit:edit.checked});
     }

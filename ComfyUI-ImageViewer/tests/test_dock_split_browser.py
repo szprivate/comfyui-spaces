@@ -384,11 +384,18 @@ class DockSplitTests(unittest.TestCase):
             socket.onmessage({data:JSON.stringify({event:'paired'})});
             input({action:'preview',mode:'standby'});
             window.streamed=null;
+            const cam=__panel._modelView().activeCameraObject();
+            window.expectedStart={p:cam.position.toArray(),q:cam.quaternion.toArray()};
+            window.actualStart=messages.filter(m=>m.type==='settings').at(-1).startCamera;
             input({action:'preview',mode:'desktop'});
             input({action:'transport',command:'seek',frame:3});
         }""")
         pg.wait_for_function("messages.some(m=>m.type==='timeline' && m.frame===3)",timeout=5000)
         pg.wait_for_function("window.streamed==='image/jpeg'",timeout=5000)
+        for key in ("p","q"):
+            actual=pg.evaluate("actualStart."+key)
+            for a,b in zip(actual,pg.evaluate("expectedStart."+key),strict=True):
+                self.assertAlmostEqual(a,b,places=6)
         self.assertFalse(pg.evaluate("messages.some(m=>m.type==='beginScene')"))
         pg.evaluate("input({action:'scene'})")
         pg.wait_for_function("messages.some(m=>m.type==='endScene')", timeout=10000)

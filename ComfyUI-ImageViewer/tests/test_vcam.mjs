@@ -106,7 +106,7 @@ test("non-loop recording stays continuous and a late sensor packet can cross mul
     assert.equal(s.samples[0].time,400);
 });
 
-import {aimBoundary,projectBoundary,roomProjection,placeMonitor,placeFrame,lensStick,handCamera,localViewfinder,scoutObject} from "../vcam/monitor.js";
+import {aimBoundary,projectBoundary,roomFilm,roomProjection,placeMonitor,placeFrame,lensStick,handCamera,localViewfinder,scoutObject} from "../vcam/monitor.js";
 import {viewfinderRect,previewMesh,previewTextures} from "../js/imageViewer_vcamData.js";
 
 test("Quest monitor centers between grips, rolls and keeps a fixed screen width",()=>{
@@ -294,20 +294,26 @@ test("Touch controllers steer a transparent gate matching the captured frustum a
     const head={position:new T.Vector3(.2,1.65,-.4),orientation:new T.Quaternion().setFromEuler(new T.Euler(.1,.35,0))};
     const grip=(x,y)=>({position:new T.Vector3(x,y,-.6).applyQuaternion(head.orientation).add(head.position)});
     const frame=new T.Object3D(),gate=new T.Object3D();
-    for(const mm of [28,85]) for(const expanded of [false,true]) {
+    const neutral={},frames=new Map();
+    const resting=aimBoundary(T,head,[grip(-.15,-.55),grip(.15,-.55)],neutral);
+    assert.ok(resting.orientation.angleTo(head.orientation)<1e-6);
+    assert.equal(aimBoundary(T,head,[null,grip(.15,-.55)],neutral),null);
+    for(const mm of [12,28,85,200]) for(const expanded of [false,true]) {
         const settings={aspect:2,mm,filmHeight:18,shift:[.05,-.08],clip:[.1,100]};
         placeFrame(gate,head,settings.aspect,expanded);
-        const shot=aimBoundary(T,head,[grip(-.05,-.1),grip(.25,.04)],settings);
+        const shot=aimBoundary(T,head,[grip(-.05,-.65),grip(.25,-.51)],neutral);
         assert.ok(shot.position.equals(head.position));
         const forward=new T.Vector3(0,0,-1).applyQuaternion(shot.orientation).applyQuaternion(head.orientation.clone().invert());
         assert.ok(forward.x>0 && forward.y<0);
         const right=new T.Vector3(1,0,0).applyQuaternion(shot.orientation).applyQuaternion(head.orientation.clone().invert());
         assert.ok(right.y>0);
-        projectBoundary(T,frame,head,shot,gate,settings);
+        const boundary=projectBoundary(T,frame,head,shot,gate);
+        if(frames.has(expanded)) assert.deepEqual(frame.matrix.elements,frames.get(expanded));
+        frames.set(expanded,frame.matrix.toArray());
         const native=new T.PerspectiveCamera(82,1,.1,100);
         native.projectionMatrix.elements[8]=.06;
         const room=new T.PerspectiveCamera();
-        roomProjection(room,{projectionMatrix:native.projectionMatrix.elements},settings,gate,.5);
+        roomProjection(room,{projectionMatrix:native.projectionMatrix.elements},settings,.5,new T.Matrix4(),roomFilm(T,gate,settings,boundary));
         assert.equal(room.near,.05);
         assert.equal(room.far,50);
         for(const x of [-.5,.5]) for(const y of [-.5,.5]) {
@@ -319,6 +325,43 @@ test("Touch controllers steer a transparent gate matching the captured frustum a
             const edge=local(new T.Vector3(x,y,0).applyMatrix4(frame.matrix).sub(head.position))
                 .applyMatrix4(native.projectionMatrix);
             assert.ok(Math.hypot(scenePoint.x-edge.x,scenePoint.y-edge.y)<1e-6);
+        }
+    }
+});
+
+test("canted asymmetric eyes share the frame plane and retain horizontal stereo across focal lengths",()=>{
+    const head={position:new T.Vector3(),orientation:new T.Quaternion()};
+    const gate=new T.Object3D(),frame=new T.Object3D();
+    const shot={orientation:new T.Quaternion().setFromEuler(new T.Euler(.12,-.18,.4))};
+    placeFrame(gate,head,2,false);
+    const boundary=projectBoundary(T,frame,head,shot,gate);
+    for(const mm of [12,35,85,200]) {
+        const settings={mm,filmHeight:18,shift:[.03,-.05],clip:[.1,100]};
+        const film=roomFilm(T,gate,settings,boundary);
+        for(const depth of [.8,1.15,3]) {
+            const points=[];
+            for(const sign of [-1,1]) {
+                const eye=new T.Matrix4().makeRotationY(sign*.09).setPosition(sign*.032,0,0);
+                const native=new T.PerspectiveCamera(88,1,.1,100);
+                native.projectionMatrix.elements[8]=sign*.11;
+                native.projectionMatrix.elements[9]=sign*.02;
+                const view={projectionMatrix:native.projectionMatrix.elements};
+                const lens=new T.PerspectiveCamera();
+                roomProjection(lens,view,settings,1,eye,film);
+                const pixel=new T.Vector3(.13*36/mm,.15*18/mm,-1).multiplyScalar(depth)
+                    .applyQuaternion(shot.orientation).applyMatrix4(eye.clone().invert()).applyMatrix4(lens.projectionMatrix);
+                // Unproject through the actual headset optics to a common screen.
+                const origin=new T.Vector3().setFromMatrixPosition(eye);
+                const ray=pixel.applyMatrix4(native.projectionMatrix.clone().invert()).applyMatrix4(eye).sub(origin);
+                points.push(origin.addScaledVector(ray,-1.15/ray.z));
+            }
+            const centre=new T.Vector3(.1,.2,0).applyMatrix4(frame.matrix);
+            assert.ok(points[0].clone().lerp(points[1],.5).distanceTo(centre)<1e-6);
+            assert.ok(Math.abs(points[0].y-points[1].y)<1e-6);
+            const disparity=points[0].x-points[1].x;
+            const native=.064*(1.15/depth-1);
+            assert.ok(Math.abs(disparity)<=Math.abs(native)+1e-6);
+            if(depth!==1.15) assert.ok(disparity*native>0);
         }
     }
 });

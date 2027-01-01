@@ -76,56 +76,74 @@ export function placeFrame(frame,head,aspect,expanded) {
     frame.position.set(0,expanded?0:-.065,-gateDistance).applyQuaternion(frame.quaternion).add(head.position);
 }
 
-// The controllers point out a region of the stereo room view. The camera's
-// optical centre stays at the viewer, not out in front at the grips.
-export function aimBoundary(T,head,grips,settings) {
+// Calibrate once at the operator's comfortable grip height. Measure
+// displacement in metres instead of dividing by a short wrist-to-chest
+// distance. Missing poses must not replace the neutral point.
+export function aimBoundary(T,head,grips,neutral) {
     const eye=new T.Vector3().copy(head.position);
     const orientation=new T.Quaternion().copy(head.orientation);
     if(!grips.length) return {position:eye,orientation};
     if(grips.some(g=>!g)) return null;
     const target=new T.Vector3().copy(grips[0].position);
-    const across=new T.Vector3(1,0,0);
     const inverse=orientation.clone().invert();
+    let roll=0;
     if(grips.length===2) {
         target.lerp(grips[1].position,.5);
-        across.subVectors(grips[1].position,grips[0].position).applyQuaternion(inverse);
-        if(across.length()<.08) return null;
+        const across=new T.Vector3().subVectors(grips[1].position,grips[0].position).applyQuaternion(inverse);
+        if(Math.hypot(across.x,across.y)<.08) return null;
+        roll=Math.atan2(across.y,across.x);
     }
     target.sub(eye).applyQuaternion(inverse);
     if(target.z>=-.05) return null;
-    // Inspecting a larger guide must not change the recorded direction.
-    const zoom=gateHeight(settings.aspect)/gateDistance*settings.mm/settings.filmHeight;
-    // Keep the centre within reach even if controllers rest at waist level.
-    const z=target.set(
-        -T.MathUtils.clamp(target.x/-target.z,-.5,.5)/zoom,
-        -T.MathUtils.clamp(target.y/-target.z,-.38,.38)/zoom,1
-    ).normalize();
-    const y=new T.Vector3().crossVectors(z,across.setZ(0));
-    if(y.lengthSq()<1e-6) return null;
-    y.normalize();
-    const x=across.crossVectors(y,z);
-    orientation.multiply(new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z)));
+    if(!neutral.point) {
+        neutral.point=target.clone();
+        neutral.roll=roll;
+    }
+    target.sub(neutral.point);
+    const forward=new T.Vector3(0,0,-1);
+    target.set(T.MathUtils.clamp(target.x/.6,-.42,.42),
+        T.MathUtils.clamp(target.y/.6,-.31,.31),-1).normalize();
+    orientation.multiply(new T.Quaternion().setFromUnitVectors(forward,target))
+        .multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),roll-neutral.roll));
     return {position:eye,orientation};
 }
 
-// Project the camera's four film edges through the same room zoom as the
-// scene. Preserve perspective and roll when aiming away from the centre.
-export function projectBoundary(T,frame,head,shot,gate,settings) {
-    const {filmHeight,mm,aspect,shift}=settings;
-    const distance=gateDistance, height=distance*filmHeight/mm, width=height*aspect;
-    const zoom=gate.scale.y/height;
+// The frame is a rigid rectangle at a fixed depth in headset coordinates.
+// Extract twist about the viewing axis separately so panning never skews
+// the buttons. Focal length and film shift belong only to the scene pass.
+export function projectBoundary(T,frame,head,shot,gate) {
     const q=new T.Quaternion().copy(head.orientation);
-    const relative=q.clone().invert().multiply(shot.orientation);
+    const relative=q.clone().invert().multiply(new T.Quaternion().copy(shot.orientation));
+    const centre=new T.Vector3(0,0,-1).applyQuaternion(relative);
+    const distance=Math.max(.01,-centre.z);
+    centre.set(
+        T.MathUtils.clamp(centre.x/distance,-.42,.42)*gateDistance,
+        T.MathUtils.clamp(centre.y/distance,-.31,.31)*gateDistance,-gateDistance);
+    const roll=2*Math.atan2(relative.z,relative.w);
     frame.matrixAutoUpdate=false;
     frame.matrix.makeRotationFromQuaternion(q).setPosition(head.position.x,head.position.y,head.position.z)
-        .multiply(new T.Matrix4().set(
-            zoom,0,shift[0]*gate.scale.x/distance,0,
-            0,zoom,shift[1]*gate.scale.y/distance,0,
-            0,0,1,0, 0,0,0,1))
-        .multiply(new T.Matrix4().makeRotationFromQuaternion(relative))
-        .multiply(new T.Matrix4().makeTranslation(width*shift[0],height*shift[1],-distance))
-        .scale(new T.Vector3(width,height,1));
+        .multiply(new T.Matrix4().makeRotationZ(roll).setPosition(centre)).scale(gate.scale);
     frame.matrixWorldNeedsUpdate=true;
+    return {relative,centre,roll};
+}
+
+// Map the shot's four film rays to the rigid gate once, in head space.
+// Both eyes look at this same projected scene through their native optics.
+export function roomFilm(T,gate,settings,boundary) {
+    const {mm,filmHeight,shift}=settings;
+    const zoom=gate.scale.y/gateDistance*mm/filmHeight;
+    const film=new T.Matrix4().set(
+        zoom,0,shift[0]*gate.scale.x/gateDistance,0,
+        0,zoom,shift[1]*gate.scale.y/gateDistance,0,
+        0,0,1,0, 0,0,0,1);
+    if(boundary) {
+        const {relative,centre,roll}=boundary;
+        film.premultiply(new T.Matrix4().makeRotationZ(roll));
+        film.elements[8]-=centre.x/gateDistance;
+        film.elements[9]-=centre.y/gateDistance;
+        film.multiply(new T.Matrix4().makeRotationFromQuaternion(relative).transpose());
+    }
+    return {film,zoom};
 }
 
 // The outline and controls never depend on an image, shader or grip pose.
@@ -204,22 +222,29 @@ function roomMaterial(T,target) {
     });
 }
 
-// The virtual lens spans the gate, with overscan on every side. Retain each
-// eye's asymmetric optical centre and IPD. Do not edit the runtime XR cameras:
-// the frame, text and pointer still need their native projection.
-export function roomProjection(lens,view,settings,gate,scale) {
-    const {mm,filmHeight,clip,shift}=settings;
-    const zoom=gate.scale.y/gateDistance*mm/filmHeight;
-    const p=lens.projectionMatrix.fromArray(view.projectionMatrix).elements;
-    const near=clip[0]*scale, far=clip[1]*scale;
+// Conjugate the shared film transform into each native eye's space. This
+// preserves asymmetric frusta, canted displays and the measured eye poses.
+// At wide angles, converge the excess disparity at the physical guide
+// instead of spreading the virtual eyes farther apart than the user's IPD.
+export function roomProjection(lens,view,settings,scale,eyeToHead,{film,zoom}) {
+    const near=settings.clip[0]*scale, far=settings.clip[1]*scale;
     lens.near=near;
     lens.far=far;
-    p[8]+=p[0]*shift[0]*gate.scale.x/gateDistance;
-    p[9]+=p[5]*shift[1]*gate.scale.y/gateDistance;
-    p[0]*=zoom;
-    p[5]*=zoom;
+    const p=lens.projectionMatrix.fromArray(view.projectionMatrix).elements;
     p[10]=-(far+near)/(far-near);
     p[14]=-2*far*near/(far-near);
+    const headToEye=eyeToHead.clone().invert();
+    const transform=film.clone();
+    if(zoom<1) {
+        // For depth d this gives disparity proportional to
+        // zoom / d + (1 - zoom) / gateDistance, with no toe-in.
+        for(let i=0;i<2;i++) {
+            const delta=(1-zoom)*eyeToHead.elements[12+i];
+            transform.elements[12+i]+=delta;
+            for(let col=0;col<3;col++) transform.elements[4*col+i]+=delta*film.elements[4*col+2]/gateDistance;
+        }
+    }
+    lens.projectionMatrix.multiply(headToEye).multiply(transform).multiply(eyeToHead);
     lens.projectionMatrixInverse.copy(lens.projectionMatrix).invert();
 }
 
@@ -237,11 +262,14 @@ export function roomLens(T,overlay) {
         return {target,quad};
     }
     return {
-        draw(renderer,scene,head,settings,gate,scale) {
+        draw(renderer,scene,head,settings,gate,scale,boundary) {
             const previous=renderer.getRenderTarget(), xr=renderer.xr.enabled;
             const cameras=renderer.xr.getCamera().cameras;
             const views=head.views;
-            const zoom=gate.scale.y/gateDistance*settings.mm/settings.filmHeight;
+            const projection=roomFilm(T,gate,settings,boundary);
+            const worldToHead=new T.Matrix4().makeRotationFromQuaternion(
+                new T.Quaternion().copy(head.transform.orientation)).setPosition(
+                    head.transform.position.x,head.transform.position.y,head.transform.position.z).invert();
             try {
                 renderer.xr.enabled=false;
                 for(const {quad} of eyes) quad.visible=false;
@@ -253,9 +281,8 @@ export function roomLens(T,overlay) {
                     target.setSize(Math.round(viewport.z*factor),Math.round(viewport.w*factor));
                     const view=views[i];
                     lens.matrix.fromArray(view.transform.matrix).decompose(lens.position,lens.quaternion,lens.scale);
-                    // Preserve physical stereo separation on the display when zooming.
-                    lens.position.sub(head.transform.position).divideScalar(zoom).add(head.transform.position);
-                    roomProjection(lens,view,settings,gate,scale);
+                    const eyeToHead=new T.Matrix4().multiplyMatrices(worldToHead,lens.matrix);
+                    roomProjection(lens,view,settings,scale,eyeToHead,projection);
                     const {mm,filmHeight,focus,aperture,clip,ev=0}=settings;
                     const u=quad.material.uniforms;
                     u.gain.value=2**ev;
