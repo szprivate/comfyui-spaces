@@ -223,24 +223,51 @@ class ControllerHUD(unittest.TestCase):
             page.wait_for_function("sent.some(m=>m.mode==='ar')")
             room = page.evaluate("""() => {
                 const before=sent.length;
+                xrFrame.getViewerPose().transform.position.x=0;
+                const props={type:"settings",aspect:2,mm:54.47,filmHeight:18,scale:1,clip:[.1,100],shift:[0,0],focus:2,aperture:0};
                 receive({type:"timeline",frame:0,rate:0});
+                receive(props);
+                const pixel=(x,y)=>{
+                    const p=new Uint8Array(4);
+                    gl.readPixels(x,y,1,1,gl.RGBA,gl.UNSIGNED_BYTE,p);
+                    return Array.from(p);
+                };
+                window.xrPixel=pixel;
+                window.redWidth=()=>{
+                    const row=new Uint8Array(320*4);
+                    gl.readPixels(0,129,320,1,gl.RGBA,gl.UNSIGNED_BYTE,row);
+                    let count=0;
+                    for(let i=0;i<row.length;i+=4) if(row[i]>row[i+1]+40) count++;
+                    return count;
+                };
                 step(160,xrFrame);
+                const model=pixel(164,129), other=pixel(476,129), edge=redWidth();
+                receive({...props,ev:-3});
+                step(165,xrFrame);
+                const dark=pixel(164,129);
+                receive({...props,mm:160});
+                step(170,xrFrame);
+                const zoomed=redWidth();
+                receive(props);
+                session.inputSources[1].gamepad.axes=[0,0,0,-1];
+                step(175,xrFrame);
+                session.inputSources[1].gamepad.axes=[];
+                receive(props);
                 session.dispatchEvent(Object.assign(new Event("selectstart"),{inputSource:session.inputSources[1]}));
                 step(180,xrFrame);
-                const blank=new Uint8Array(4),model=new Uint8Array(4);
-                gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,blank);
-                // AR places the centre 35 cm lower and 1.3 metres away.
-                gl.readPixels(194,109,1,1,gl.RGBA,gl.UNSIGNED_BYTE,model);
-                const result={mode,alpha:blank[3],model:model[0],error:gl.getError(),sent:sent.slice(before)};
+                const result={mode,alpha:pixel(0,0)[3],model,other,dark,edge,zoomed,error:gl.getError(),sent:sent.slice(before)};
                 session.end();
                 return result;
             }""")
             self.assertEqual(errors, [])
             self.assertEqual(room["mode"],"immersive-ar")
             self.assertEqual(room["alpha"],0)
-            self.assertGreater(room["model"],80)
+            self.assertGreater(room["model"][0],80)
+            self.assertGreater(room["other"][0],80)
+            self.assertLess(room["dark"][0],room["model"][0]-30)
+            self.assertGreater(room["zoomed"],room["edge"])
             self.assertEqual(room["error"],0)
-            self.assertEqual(room["sent"],[])
+            self.assertEqual(room["sent"],[{"mm":55.47}])
             # Pinch to open the tab, play, then drag from frame 5 to frame 10.
             page.click("#ar")
             page.wait_for_function("sent.at(-1)?.mode==='ar'")
@@ -272,16 +299,28 @@ class ControllerHUD(unittest.TestCase):
                 aim.set(.185,.26,-1.2);step(265,frame);click();
                 socket.bufferedAmount=0;
                 aim.set(0,0,-1);step(275,frame);
-                const blank=new Uint8Array(4),screen=new Uint8Array(4);
-                gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,blank);
-                gl.readPixels(171,160,1,1,gl.RGBA,gl.UNSIGNED_BYTE,screen);
-                window.cameraPixels=[blank[3],screen[3],gl.getError()];
+                // Same stereo view in both modes. The transparent opening
+                // above the triangle must still show the room, not a screen.
+                const rimX=()=>{
+                    const row=new Uint8Array(320*4);
+                    gl.readPixels(0,160,320,1,gl.RGBA,gl.UNSIGNED_BYTE,row);
+                    const edges=[];
+                    for(let x=0;x<320;x++) if(row[4*x+1]>225 && row[4*x+2]>210) edges.push(x);
+                    return edges;
+                };
+                const centred=rimX();
+                const moved={...frame,getPose:id=>{
+                    const pose=frame.getPose(id);
+                    if(id!=="ray") pose.transform.position.x+=.09;
+                    return pose;
+                }};
+                step(276,moved);
+                window.outline=[centred,rimX()];
+                window.cameraPixels=[xrPixel(164,129),xrPixel(476,129),xrPixel(164,182)[3],gl.getError()];
                 select("squeezestart");step(285,frame);
-                gl.readPixels(285,160,1,1,gl.RGBA,gl.UNSIGNED_BYTE,screen);
-                window.expandedPixel=screen[3];
+                window.expandedWidth=redWidth();
                 select("squeezeend");step(295,frame);
-                gl.readPixels(285,160,1,1,gl.RGBA,gl.UNSIGNED_BYTE,screen);
-                window.normalPixel=screen[3];
+                window.normalWidth=redWidth();
                 click();
                 receive({type:"settings",recording:true,aspect:2,mm:200,filmHeight:18,scale:1,clip:[.1,100],shift:[0,0]});
                 input.gamepad.buttons[4].pressed=true;
@@ -296,8 +335,11 @@ class ControllerHUD(unittest.TestCase):
                 return events;
             }""")
             self.assertEqual(errors, [])
-            self.assertEqual(page.evaluate("cameraPixels"), [0,255,0])
-            self.assertEqual(page.evaluate("[expandedPixel,normalPixel]"), [255,0])
+            self.assertEqual(page.evaluate("cameraPixels"), [room["model"],room["other"],0,0])
+            centred, moved = page.evaluate("outline")
+            self.assertTrue(centred and moved,(centred,moved))
+            self.assertGreater(max(moved),max(centred)+15)
+            self.assertGreater(page.evaluate("expandedWidth"),page.evaluate("normalWidth"))
             self.assertTrue(page.evaluate("placedAgain"))
             self.assertEqual([m["mode"] for m in actions if m.get("action")=="preview"], ["ar-local","ar"])
             self.assertEqual([m["action"] for m in actions if m.get("action")!="transport" and "action" in m],
@@ -306,7 +348,7 @@ class ControllerHUD(unittest.TestCase):
             self.assertTrue(poses)
             # Original triangle is centred at z=-2, scaled by .8/.3 in the room.
             for pose in poses:
-                for v,expect in zip(pose["p"],[-.2*.3/.8,.35*.3/.8,-2+.8*.3/.8]):
+                for v,expect in zip(pose["p"],[0,.35*.3/.8,-2+1.3*.3/.8]):
                     self.assertAlmostEqual(v,expect,places=5)
             self.assertEqual([m for m in actions if m.get("action")=="transport"],
                              [{"action":"transport","command":"toggle"},
@@ -337,7 +379,7 @@ class ControllerHUD(unittest.TestCase):
                 const pad=session.inputSources[1].gamepad;
                 pad.axes=[0,0,0,-1];
                 step(360,low);
-                const live=[pixel(164,160),pixel(164,110),gl.getError()];
+                const live=[pixel(164,129),pixel(164,110),gl.getError()];
                 const events=sent.slice(start);
                 session.end();
                 return {waiting,live,events};
@@ -347,10 +389,11 @@ class ControllerHUD(unittest.TestCase):
             self.assertEqual(result["live"], [255,255,0])
             self.assertTrue(any(m.get("mm")==51 for m in result["events"]))
             pose=next(m for m in result["events"] if m.get("source")=="Passthrough hands")
-            self.assertAlmostEqual(pose["p"][1],(-.8+.35)*.3/.8,places=5)
+            self.assertAlmostEqual(pose["p"][1],.35*.3/.8,places=5)
+            self.assertLess(pose["q"][0],0)
             browser.close()
 
-    def test_director_frame_depth_and_exposure(self):
+    def test_room_depth_and_exposure(self):
         """Read actual shader pixels on a bisected target two scene units away."""
         with sync_playwright() as pw:
             binary = shutil.which("chromium") or pw.chromium.executable_path
@@ -364,17 +407,18 @@ class ControllerHUD(unittest.TestCase):
                 self.skipTest("needs WebGL 2")
             result = page.evaluate("""async () => {
                 const T=await import("/three.module.js");
-                const {localViewfinder,directorMaterial,updateFrame}=await import("/monitor.js");
-                const renderer=new T.WebGLRenderer();
+                const {roomLens}=await import("/monitor.js");
+                const renderer=new T.WebGLRenderer({alpha:true});
                 renderer.setSize(256,256);
                 const gl=renderer.getContext();
-                const feed=localViewfinder(T,true);
                 const stage=new T.Scene(), output=new T.Scene();
-                const pose={position:new T.Vector3(),orientation:new T.Quaternion()};
-                const camera=new T.OrthographicCamera(-.5,.5,.5,-.5,.01,2);
-                camera.position.z=1;
-                const frame=new T.Mesh(new T.PlaneGeometry(1,1),directorMaterial(T,feed.texture,feed.depth));
-                output.add(frame);
+                const feed=roomLens(T,output);
+                const camera=new T.PerspectiveCamera(80,1,.1,100);
+                camera.layers.set(1);
+                const gate={scale:new T.Vector3(.5,.5,1)};
+                const head={transform:{position:new T.Vector3()},views:[{transform:{matrix:new T.Matrix4().elements},
+                    projectionMatrix:camera.projectionMatrix.elements}]};
+                renderer.xr.getCamera().cameras=[{viewport:new T.Vector4(0,0,256,256)}];
                 for(const sign of [-1,1]) {
                     const half=new T.Mesh(new T.PlaneGeometry(1,2),new T.MeshBasicMaterial({color:sign<0?0:0x888888}));
                     half.position.set(.5*sign,0,-1);
@@ -383,15 +427,14 @@ class ControllerHUD(unittest.TestCase):
                 const props={mm:100,filmHeight:20,aspect:1,scale:2,clip:[.1,100],shift:[0,0]};
                 function render(focus,aperture,ev=0,expanded=false) {
                     const settings={...props,focus,aperture,ev,expanded};
-                    feed.draw(renderer,stage,frame,{visible:false},pose,settings);
-                    updateFrame(frame.material,settings,1);
+                    feed.draw(renderer,stage,head,settings,gate,.5);
                     renderer.render(output,camera);
                     const sample=x=>{
                         const pixel=new Uint8Array(4);
                         gl.readPixels(x,128,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
                         return pixel[0];
                     };
-                    return [sample(126),sample(200),gl.getError()];
+                    return [sample(127),sample(200),gl.getError()];
                 }
                 const shots=[render(2,1.4),render(5,1.4),render(5,0),render(2,1.4,1,true),render(5,1.4)];
                 feed.dispose();renderer.dispose();

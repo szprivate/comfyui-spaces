@@ -199,7 +199,7 @@ export function roomPlacement(T,world) {
             }
             const axes=input.gamepad?.axes;
             if(input.handedness==="left" && Math.abs(axes?.[2])>.25) yaw+=axes[2]*dt*1.6;
-            if(input.handedness==="right" && Math.abs(axes?.[3])>.25) scale*=Math.exp(-axes[3]*dt);
+            if(held.size && input.handedness==="right" && Math.abs(axes?.[3])>.25) scale*=Math.exp(-axes[3]*dt);
         }
         if(grips.length && previous?.length===grips.length) {
             const centre=points=>points.length===2 ? points[0].clone().lerp(points[1],.5) : points[0];

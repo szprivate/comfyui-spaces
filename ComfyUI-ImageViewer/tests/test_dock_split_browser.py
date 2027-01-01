@@ -417,8 +417,9 @@ class DockSplitTests(unittest.TestCase):
         self.assertFalse(pg.evaluate("messages.some(m=>m.key?.startsWith('geometries/'))"))
         pg.wait_for_function("messages.some(m=>m.type==='settings' && !m.recording)", timeout=5000)
         pg.evaluate("""() => {
-            input({action:"preview",mode:"ar-local"});
+            input({action:"preview",mode:"ar"});
             input({mm:50,focus:2.5,aperture:1.8,ev:-1});
+            input({action:"preview",mode:"ar-local"});
             input({p:[4,3,2],q:[0,0,0,1],source:"Passthrough hands",filtered:true});
         }""")
         body.get_by_text("Record take",exact=True).click(timeout=5000)

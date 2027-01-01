@@ -130,7 +130,7 @@ export function initVirtualCamera(panel) {
     const focus=number(lensBox,"Focus distance",.01,10000,5,.1);
     const aperture=number(lensBox,"F-stop (0 = off)",0,64,0,.1);
     const ev=number(lensBox,"Passthrough preview (EV)",-6,6,0,.1);
-    add(lensBox,"small","Quest preview shows focus and aperture in the director’s frame. EV affects the preview only.");
+    add(lensBox,"small","In Passthrough the lens affects the whole virtual scene. EV affects the preview only.");
     const tracking=section("Tracking");
     const scale=number(tracking,"Units per metre",.1,100,1,.1);
     const smooth=number(tracking,"Smoothing (ms)",0,1500,60,10);
@@ -320,7 +320,7 @@ export function initVirtualCamera(panel) {
         timeline(session,true);
         const {base,view,entry,cam}=session;
         const [w,h]=S.cameraResolution(base);
-        const aspect=entry || session.roomCamera ? w/h : viewfinderRect(view,null)?.aspect || cam.aspect;
+        const aspect=entry || session.roomCamera || session.placing ? w/h : viewfinderRect(view,null)?.aspect || cam.aspect;
         send({type:"settings",aspect,ev:+ev.value,smoothing:+smooth.value,constrained:constrained(session),filmHeight:pictureOnFilm(base,w/h)[1],
             shift:shiftOf(base),clip:entry ? clipOf(base) : [cam.near,cam.far],recording:!!session.samples,mm:+focal.value,focus:+focus.value,aperture:+aperture.value,
             scale:+scale.value,edit:edit.checked});
@@ -631,6 +631,9 @@ export function initVirtualCamera(panel) {
             return;
         }
         if (d.action==="transport") return transport(s,d);
+        for(const [key,field] of [["mm",focal],["focus",focus],["aperture",aperture],["ev",ev]]) {
+            if (Number.isFinite(d[key])) field.value=Math.min(+field.max,Math.max(+field.min,d[key]));
+        }
         if (s.placing) return;
         if (d.action==="decoded") {s.inFlight=null;return;}
         if (d.action==="recenter") return recenter();
@@ -646,9 +649,6 @@ export function initVirtualCamera(panel) {
                 item.position=item.position.map((x,i)=>x+d.delta[i]);panel.previzChanged();
             }
             return;
-        }
-        for(const [key,field] of [["mm",focal],["focus",focus],["aperture",aperture],["ev",ev]]) {
-            if (Number.isFinite(d[key])) field.value=Math.min(+field.max,Math.max(+field.min,d[key]));
         }
         if (!validPose(d) || now-s.last<8) return;
         if (s.samples) {

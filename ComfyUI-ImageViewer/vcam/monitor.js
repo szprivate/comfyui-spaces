@@ -65,20 +65,72 @@ export function placeMonitor(T, monitor, head, left, right, aspect, rig=null) {
     return true;
 }
 
-// Keep the gate and controls in view even with both controllers at waist
-// height. The tracked transform belongs only to the taking camera.
+const gateDistance=1.15;
+const gateHeight=aspect=>Math.min(.48,.76/aspect);
+
+// Keep the lens controls steady while the separate outline follows the hands.
 export function placeFrame(frame,head,aspect,expanded) {
-    const wide=expanded ? 1.48 : .76, tall=expanded ? .91 : .48;
-    const width=Math.min(wide,tall*aspect);
-    frame.scale.set(width,width/aspect,1);
+    const height=expanded ? Math.min(.91,1.48/aspect) : gateHeight(aspect);
+    frame.scale.set(height*aspect,height,1);
     frame.quaternion.copy(head.orientation);
-    frame.position.set(0,expanded?0:-.065,-1.15).applyQuaternion(frame.quaternion).add(head.position);
+    frame.position.set(0,expanded?0:-.065,-gateDistance).applyQuaternion(frame.quaternion).add(head.position);
+}
+
+// The controllers point out a region of the stereo room view. The camera's
+// optical centre stays at the viewer, not out in front at the grips.
+export function aimBoundary(T,head,grips,settings) {
+    const eye=new T.Vector3().copy(head.position);
+    const orientation=new T.Quaternion().copy(head.orientation);
+    if(!grips.length) return {position:eye,orientation};
+    if(grips.some(g=>!g)) return null;
+    const target=new T.Vector3().copy(grips[0].position);
+    const across=new T.Vector3(1,0,0);
+    const inverse=orientation.clone().invert();
+    if(grips.length===2) {
+        target.lerp(grips[1].position,.5);
+        across.subVectors(grips[1].position,grips[0].position).applyQuaternion(inverse);
+        if(across.length()<.08) return null;
+    }
+    target.sub(eye).applyQuaternion(inverse);
+    if(target.z>=-.05) return null;
+    // Inspecting a larger guide must not change the recorded direction.
+    const zoom=gateHeight(settings.aspect)/gateDistance*settings.mm/settings.filmHeight;
+    // Keep the centre within reach even if controllers rest at waist level.
+    const z=target.set(
+        -T.MathUtils.clamp(target.x/-target.z,-.5,.5)/zoom,
+        -T.MathUtils.clamp(target.y/-target.z,-.38,.38)/zoom,1
+    ).normalize();
+    const y=new T.Vector3().crossVectors(z,across.setZ(0));
+    if(y.lengthSq()<1e-6) return null;
+    y.normalize();
+    const x=across.crossVectors(y,z);
+    orientation.multiply(new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z)));
+    return {position:eye,orientation};
+}
+
+// Project the camera's four film edges through the same room zoom as the
+// scene. Preserve perspective and roll when aiming away from the centre.
+export function projectBoundary(T,frame,head,shot,gate,settings) {
+    const {filmHeight,mm,aspect,shift}=settings;
+    const distance=gateDistance, height=distance*filmHeight/mm, width=height*aspect;
+    const zoom=gate.scale.y/height;
+    const q=new T.Quaternion().copy(head.orientation);
+    const relative=q.clone().invert().multiply(shot.orientation);
+    frame.matrixAutoUpdate=false;
+    frame.matrix.makeRotationFromQuaternion(q).setPosition(head.position.x,head.position.y,head.position.z)
+        .multiply(new T.Matrix4().set(
+            zoom,0,shift[0]*gate.scale.x/distance,0,
+            0,zoom,shift[1]*gate.scale.y/distance,0,
+            0,0,1,0, 0,0,0,1))
+        .multiply(new T.Matrix4().makeRotationFromQuaternion(relative))
+        .multiply(new T.Matrix4().makeTranslation(width*shift[0],height*shift[1],-distance))
+        .scale(new T.Vector3(width,height,1));
+    frame.matrixWorldNeedsUpdate=true;
 }
 
 // The outline and controls never depend on an image, shader or grip pose.
-export function directorFrame(T,picture) {
+export function directorFrame(T) {
     const frame=new T.Object3D();
-    frame.add(picture);
     const rim=new T.MeshBasicMaterial({transparent:true,depthTest:false,depthWrite:false,toneMapped:false});
     const edge=()=>{
         const bar=new T.Mesh(new T.PlaneGeometry(1,1),rim);
@@ -87,9 +139,10 @@ export function directorFrame(T,picture) {
         return bar;
     };
     const sides=[edge(),edge()], ends=[edge(),edge()];
-    function updateRim(recording) {
+    function updateRim(visible,recording,gate) {
+        rim.visible=visible;
         rim.color.setHex(recording ? 0xff443b : 0xb9ffed);
-        const x=.003/frame.scale.x,y=.003/frame.scale.y;
+        const x=.0065/gate.scale.x,y=.0065/gate.scale.y;
         for(let i=0;i<2;i++) {
             sides[i].scale.set(x,1,1);
             sides[i].position.x=(i-.5)*(1+x);
@@ -100,87 +153,143 @@ export function directorFrame(T,picture) {
     return {frame,updateRim};
 }
 
-// The room stays in stereo. Only the film gate samples the camera texture.
-// Reconstruct distance from the local depth attachment in *scene* units
-// (clip planes and focus are all scaled equally by the placement transform).
-export function directorMaterial(T,picture,depth) {
+// A full-field optical pass for each XR eye. The only image being processed
+// is the placed geometry. Empty pixels must stay clear for the system room.
+function roomMaterial(T,target) {
     return new T.ShaderMaterial({
-        transparent:true,depthTest:false,depthWrite:false,toneMapped:false,
+        depthTest:false,depthWrite:false,toneMapped:false,blending:T.NoBlending,
         uniforms:{
-            picture:{value:picture},depthMap:{value:depth},gain:{value:1},
-            nearFar:{value:new T.Vector2()},focusDistance:{value:1},blur:{value:0},
-            aspect:{value:1}
+            picture:{value:target.texture},depthMap:{value:target.depthTexture},
+            gain:{value:1},nearFar:{value:new T.Vector2()},focusDistance:{value:1},
+            blur:{value:new T.Vector2()}
         },
-        defines:depth ? {LOCAL_DEPTH:1} : {},
         vertexShader:`
-            varying vec2 gate;
+            varying vec2 uvEye;
             void main(){
-                gate=uv;
-                gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+                uvEye=uv;
+                gl_Position=vec4(position.xy,0.,1.);
             }`,
         fragmentShader:`
-            varying vec2 gate;
+            varying vec2 uvEye;
             uniform sampler2D picture,depthMap;
-            uniform float gain,focusDistance,blur,aspect;
-            uniform vec2 nearFar;
-            #ifdef LOCAL_DEPTH
+            uniform float gain,focusDistance;
+            uniform vec2 nearFar,blur;
             float distanceAt(vec2 uv) {
                 float d=texture2D(depthMap,uv).r;
                 return nearFar.x/mix(1.,nearFar.x/nearFar.y,d);
             }
-            #endif
             void main(){
-                vec3 rgb=texture2D(picture,gate).rgb;
-                #ifdef LOCAL_DEPTH
-                if(blur>0.) {
-                    float z=distanceAt(gate);
-                    float radius=min(.035,blur*abs(1.-focusDistance/z));
-                    if(radius>.0005) {
+                vec4 pixel=texture2D(picture,uvEye);
+                if(pixel.a==0.) discard;
+                if(blur.y>0.) {
+                    float z=distanceAt(uvEye);
+                    vec2 radius=min(vec2(.025),blur*abs(1.-focusDistance/z));
+                    if(radius.y>.0004) {
                         vec2 dir=vec2(1.,0.);
                         float weight=1.;
-                        for(int i=0;i<12;i++){
+                        for(int i=0;i<10;i++){
                             dir=mat2(-.73737,.67549,-.67549,-.73737)*dir;
-                            vec2 p=gate+dir*vec2(1./aspect,1.)*radius*sqrt((float(i)+.5)/12.);
-                            // Keep sharp foreground silhouettes out of blurred backgrounds.
+                            vec2 p=uvEye+dir*radius*sqrt((float(i)+.5)/10.);
                             float w=smoothstep(.92,1.,distanceAt(p)/z);
-                            rgb+=texture2D(picture,p).rgb*w;
+                            pixel+=texture2D(picture,p)*w;
                             weight+=w;
                         }
-                        rgb/=weight;
+                        pixel/=weight;
                     }
                 }
-                #endif
-                gl_FragColor=vec4(rgb*gain,1.);
+                gl_FragColor=vec4(pixel.rgb*gain/max(pixel.a,.0001),pixel.a);
                 #include <colorspace_fragment>
+                gl_FragColor.rgb*=gl_FragColor.a;
             }`
     });
 }
 
-export function updateFrame(material,settings,aspect) {
-    const {mm,focus,aperture,clip,filmHeight,ev=0}=settings;
-    const u=material.uniforms;
-    u.gain.value=2**ev;
-    u.aspect.value=aspect;
-    u.blur.value=0;
-    if(!u.depthMap.value || !(focus>0 && aperture>0)) return;
-    u.nearFar.value.fromArray(clip);
-    u.focusDistance.value=focus;
-    // Thin-lens circle of confusion radius as a fraction of picture height.
-    u.blur.value=mm*mm/(2*filmHeight*aperture*Math.max(1,focus*1000-mm));
+// The virtual lens spans the gate, with overscan on every side. Retain each
+// eye's asymmetric optical centre and IPD. Do not edit the runtime XR cameras:
+// the frame, text and pointer still need their native projection.
+export function roomProjection(lens,view,settings,gate,scale) {
+    const {mm,filmHeight,clip,shift}=settings;
+    const zoom=gate.scale.y/gateDistance*mm/filmHeight;
+    const p=lens.projectionMatrix.fromArray(view.projectionMatrix).elements;
+    const near=clip[0]*scale, far=clip[1]*scale;
+    lens.near=near;
+    lens.far=far;
+    p[8]+=p[0]*shift[0]*gate.scale.x/gateDistance;
+    p[9]+=p[5]*shift[1]*gate.scale.y/gateDistance;
+    p[0]*=zoom;
+    p[5]*=zoom;
+    p[10]=-(far+near)/(far-near);
+    p[14]=-2*far*near/(far-near);
+    lens.projectionMatrixInverse.copy(lens.projectionMatrix).invert();
+}
+
+export function roomLens(T,overlay) {
+    const lens=new T.PerspectiveCamera();
+    const eyes=[];
+    function makeEye(index) {
+        const target=new T.WebGLRenderTarget(1,1);
+        target.depthTexture=new T.DepthTexture(1,1);
+        const quad=new T.Mesh(new T.PlaneGeometry(2,2),roomMaterial(T,target));
+        quad.layers.set(index+1);
+        quad.frustumCulled=false;
+        quad.renderOrder=-1;
+        overlay.add(quad);
+        return {target,quad};
+    }
+    return {
+        draw(renderer,scene,head,settings,gate,scale) {
+            const previous=renderer.getRenderTarget(), xr=renderer.xr.enabled;
+            const cameras=renderer.xr.getCamera().cameras;
+            const views=head.views;
+            const zoom=gate.scale.y/gateDistance*settings.mm/settings.filmHeight;
+            try {
+                renderer.xr.enabled=false;
+                for(const {quad} of eyes) quad.visible=false;
+                for(let i=0;i<views.length;i++) {
+                    const {target,quad}=eyes[i] ??= makeEye(i);
+                    quad.visible=true;
+                    const viewport=cameras[i].viewport;
+                    const factor=Math.min(1,1280/Math.max(viewport.z,viewport.w));
+                    target.setSize(Math.round(viewport.z*factor),Math.round(viewport.w*factor));
+                    const view=views[i];
+                    lens.matrix.fromArray(view.transform.matrix).decompose(lens.position,lens.quaternion,lens.scale);
+                    // Preserve physical stereo separation on the display when zooming.
+                    lens.position.sub(head.transform.position).divideScalar(zoom).add(head.transform.position);
+                    roomProjection(lens,view,settings,gate,scale);
+                    const {mm,filmHeight,focus,aperture,clip,ev=0}=settings;
+                    const u=quad.material.uniforms;
+                    u.gain.value=2**ev;
+                    u.nearFar.value.fromArray(clip);
+                    u.focusDistance.value=focus || 1;
+                    // Convert the thin-lens circle of confusion from a fraction
+                    // of the gate to a fraction of this eye's full field.
+                    const k=focus>0 && aperture>0 ?
+                        mm*mm/(2*filmHeight*aperture*Math.max(1,focus*1000-mm)) : 0;
+                    const p=view.projectionMatrix;
+                    u.blur.value.set(p[0],p[5]).multiplyScalar(k*gate.scale.y/(2*gateDistance));
+                    renderer.setRenderTarget(target);
+                    renderer.render(scene,lens);
+                }
+            } finally {
+                renderer.setRenderTarget(previous);
+                renderer.xr.enabled=xr;
+            }
+        },
+        dispose(){ for(const {target} of eyes) target.dispose(); }
+    };
 }
 
 // The scene has already been transformed into tracking space, including
 // locomotion. Use the raw grip pose here, without adding the offset twice.
-export function localViewfinder(T,director=false) {
+export function localViewfinder(T) {
     const target=new T.WebGLRenderTarget(640,360);
-    if(director) target.depthTexture=new T.DepthTexture(640,360);
     const lens=new T.PerspectiveCamera();
     return {
-        texture:target.texture,depth:target.depthTexture,
+        texture:target.texture,
         dispose:()=>target.dispose(),
         draw(renderer,scene,monitor,beam,pose,settings) {
             const {aspect,filmHeight,mm,shift,scale,clip}=settings;
-            const w=settings.expanded ? Math.min(1024,768*aspect) : Math.min(640,480*aspect);
+            const w=Math.min(640,480*aspect);
             target.setSize(Math.max(1,Math.round(w)),Math.max(1,Math.round(w/aspect)));
             lens.position.copy(pose.position);
             lens.quaternion.copy(pose.orientation);
@@ -296,7 +405,7 @@ export function createLensHud(T,monitor,send,director=false) {
             ctx.fillStyle="#091014e8";
             ctx.beginPath();ctx.roundRect(45,80,870,48,13);ctx.fill();
             ctx.fillStyle="#c6d6de";ctx.font="500 30px system-ui";
-            ctx.fillText("Right stick   ← →  Select     ↑ ↓  Adjust       Grip   Enlarge",480,114,836);
+            ctx.fillText("Right stick    ← →  Select lens setting      ↑ ↓  Adjust",480,114,836);
             texture.needsUpdate=true;
             return;
         }

@@ -46,15 +46,17 @@ During a take the recording controls the clock. Timeline commands become availab
 
 ## Quest 3 Passthrough
 
-In Quest Browser, choose **Two hands** and **Quest preview** to aim with both controllers. **Head**, **Left grip**, **Right grip** and **Desktop feed** also work. After the transfer, choose **Passthrough · Camera** to start filming or **Passthrough · Place** to position the scene first. Allow immersive AR if asked. Passthrough requires WebXR immersive AR support on a secure origin. Start in a clear area with the headset boundary enabled.
+In Quest Browser, choose **Two hands** to aim with both controllers. The headset renders the virtual scene locally in both Passthrough modes. The monitor source selector applies only to VR. After the transfer, choose **Passthrough · Camera** to start filming or **Passthrough · Place** to position the scene first. Allow immersive AR if asked. Passthrough requires WebXR immersive AR support on a secure origin. Start in a clear area with the headset boundary enabled.
 
 If the old Timeline still appears in a corner without **Camera**, [update the installed desktop app](../../install.md#update-spaces-desktop), restart the ComfyUI server that serves Spaces, close the old Quest Browser tab and pair again.
+
+The lens affects the entire virtual scene, including the area outside the outline. The real room stays visible through gaps in the model. Switching to **Camera** adds the recording boundary and locks placement. It keeps the same stereo view.
 
 ### Place the scene
 
 - The model appears about 1.3 metres ahead, scaled to 80 cm along its longest axis. Walk around it or play the animation from Spaces.
 - Hold one trigger or pinch and move your hand to reposition the model. Release to leave it in place.
-- Hold both triggers or pinch with both hands. Spread or close your hands to resize the model and turn the pair to rotate it. Controller users can also turn with the left stick and scale with the right stick.
+- Hold both triggers or pinch with both hands. Spread or close your hands to resize the model and turn the pair to rotate it. Turn with the left stick. Hold a trigger while moving the right stick up or down to resize the model.
 - Squeeze a controller grip to bring the model back in front of you. Exit the immersive session to switch back to **Enter VR**.
 
 Placement lasts for this session. It does not edit the scene or snap objects to real surfaces.
@@ -64,24 +66,24 @@ Placement lasts for this session. It does not edit the scene or snap objects to 
 ![Passthrough toolbar with Timeline and Camera](../images/quest-camera.png)
 
 1. If the toolbar says **Place**, you are already in Camera mode. Otherwise point at **Camera** beside **Timeline** and pinch or pull a trigger. If the timeline is expanded, select **Hide** first. The model stays fixed while you film.
-2. Hold both hands level and about 32 cm apart. The frame and lens controls stay centred in your headset. In **Two hands** mode, move the controllers to compose the shot. Turning your head only moves the display. If a grip drops out, bring the indicated controller back into view. Use the left trigger or left pinch to level the camera and clear the stick offset.
+2. Hold the Touch controllers about 32 cm apart. Move the pair together to aim the outline. Raise one controller to roll it. The shot starts at your eye position and points through the midpoint between the controllers. Walk to change perspective. **Head** centres the frame on your gaze. **Left grip** or **Right grip** uses one controller to aim. The left trigger clears the movement offset.
 3. Point away from the toolbar and use the right trigger or right pinch to start a take. Repeat to stop and save. Squeeze the left grip to save a still camera pose. The left stick moves the virtual camera and the right stick controls the [lens](#quest-3).
 4. Select **Place** to adjust the scene again. While recording, stop and save first.
 
 #### Check the shot
 
-Hold the **right grip** to enlarge the frame. Release to return it to your hands. This changes the size of the preview without zooming the lens. The virtual scene around the frame dims slightly while the real room stays visible. A red border indicates recording.
+Hold the **right grip** in Camera to magnify the virtual scene and the guide together for inspection. Release to return to the original view. The recorded focal length stays the same. A red border indicates recording.
 
-Flick the **right stick** left or right to select a value below the frame, then push up or down to adjust it. With hand tracking, set the same values in **Virtual Camera → Lens** on the computer.
+In either mode, release the triggers and flick the **right stick** left or right to select a lens setting. Push up or down to adjust it. With hand tracking, set the same values in **Virtual Camera → Lens** on the computer.
 
 | Setting | Effect |
 | --- | --- |
 | Focal length | Changes the field of view using the camera’s film back and resolution. |
-| Focus distance | Sets the sharp plane in scene units. Resizing the model in the room preserves focus. |
+| Focus distance | Sets the sharp plane in scene units, even with a miniature model. |
 | F-stop | Choose a low number such as 1.8 for shallow focus. Zero disables blur. |
 | EV | Brightens or darkens the preview only. |
 
-**Quest preview** estimates depth of field from the scene depth. Transparent objects and fine edges can look different in a final render. **Desktop feed** streams the desktop picture without this depth effect. The take records motion and field of view over time. Focus distance, f-stop and preview EV are saved as single values when you stop.
+Passthrough estimates depth of field from the virtual scene depth. Transparent objects and fine edges can look different in a final render. The take records motion and field of view over time. Focus distance, f-stop and preview EV are saved as single values when you stop.
 
 Spaces converts the camera position and orientation back into scene coordinates, including when you turn the model or scale it down to tabletop size. Model scale sets the camera’s travel distance in Passthrough. **Units per metre** applies in VR. The Quest keeps the room view local. The saved take contains the virtual camera animation, with no passthrough video.
 
