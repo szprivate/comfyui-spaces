@@ -1,3 +1,4 @@
+import {libraryDivider,savedDialog} from "./imageViewer_automationSidebar.js";
 import {wireGestures,swapInputs} from "./imageViewer_automationEdges.js";
 import {socketDrag,wireBetween,connectionChoices,editWires} from "./imageViewer_automationConnect.js";
 import {graphHistory} from "./imageViewer_automationHistory.js";
@@ -81,7 +82,7 @@ export const AutomationMixin = {
             hidden: rec => rec.ui?.hidden(),
             isDirty: rec => !!(rec.busy || rec.dirty),
             dirtyText: rec => rec.busy ? "Stop after the current job and close this automation?" : "Close without saving the latest changes?",
-            dispose: rec => { rec.ui?.cancelDrag(); rec.stop = true; rec.closed = true; },
+            dispose: rec => { rec.ui?.dispose(); rec.stop = true; rec.closed = true; },
         };
     },
 };
@@ -105,10 +106,10 @@ function editor(v, rec) {
     stage.setAttribute("aria-keyshortcuts","Tab Delete Backspace F");
     const focusCanvas = () => stage.focus({preventScroll:true});
     stage.append(world);
-    main.append(library,stage,runs,inspector);
+    main.append(library,libraryDivider({main,el,library,user:api.user || "default"}),stage,runs,inspector);
     root.append(bar,main,status);
     rec.el.append(root);
-    let g = rec.graph, current, picked, mode = "Build", saved = [], groups = [], team = [];
+    let g = rec.graph, current, picked, mode = "Build", groups = [], team = [];
     const selected = new Set();
     const view = {x:28,y:42,s:1,manual:false};
     // Move the existing controls so fields, review actions and unsaved edits
@@ -125,6 +126,7 @@ function editor(v, rec) {
         if (dock) v.paramsTitle.textContent = panelTitle;
     }
     function hidden() {
+        resize.disconnect();
         cancelDrag();
         if (v._auParams !== seatInspector) return;
         v._auParams = null;
@@ -190,6 +192,7 @@ function editor(v, rec) {
         }
         // Keep shared track and camera arrays shared through the IndexedDB save.
         const rev = ++revision, snapshot = structuredClone(g);
+        snapshot.savedAt = Date.now();
         rec.dirty = true;
         writes = writes.catch(() => {}).then(async () => {
             await store("put",snapshot);
@@ -222,6 +225,11 @@ function editor(v, rec) {
         Object.assign(view,frameNodes(stage,g.nodes.map(loops.bounds),b => [b.w,b.h]));
         transform();
     }
+    // A fitted graph follows the space left by the library and Inspector.
+    // Preserve the artist's framing once they pan or zoom.
+    const resize=new ResizeObserver(()=>{
+        if (!view.manual && mode==="Build" && !rec.closed) fit();
+    });
     function moveView() {
         view.manual = true;
         transform();
@@ -370,6 +378,15 @@ function editor(v, rec) {
         compile({nodes:[node],wires:[]});
         return node;
     };
+    async function openSaved() {
+        await writes.catch(()=>{});
+        const graphs=await store("getAll");
+        if (rec.closed || rec.key!==v.activeTab) return;
+        savedDialog({root,el,button,graphs,add:editable()?add:null,open:graph=>{
+            delete graph.savedAt;
+            v.automationOpen(graph);
+        }});
+    }
     function exportFile() {
         const a = el("a");
         a.href = URL.createObjectURL(new Blob([JSON.stringify({...g,runId:undefined,runs:{}},null,2)],{type:"application/json"}));
@@ -392,20 +409,28 @@ function editor(v, rec) {
         store:(method,arg) => store(method,arg,"approved")});
     let nodeChoices = [];
     function drawLibrary() {
+        const top=library.scrollTop;
+        const expanded=new Set(Array.from(library.querySelectorAll(".au-section[open]"),d=>d.firstChild.textContent));
         library.replaceChildren();
         nodeChoices = [];
-        let group;
-        const section = name => { group = name; library.append(div("heading",name)); };
+        let group,category;
+        const section = name => {
+            group=name;
+            category=el("details","section");
+            category.append(el("summary",null,name));
+            category.open=expanded.has(name);
+            library.append(category);
+        };
         const item = (name,fn) => {
             const b = button(name,fn,"item");
             b.disabled = rec.busy;
             b.title = name;
-            library.append(b);
+            category.append(b);
         };
-        function entry(name,get,parent = library,draggable = true,preview=get) {
+        function entry(name,get,parent = category,draggable = true,preview=get) {
             // Only node factories belong in the picker. Keep management actions,
             // whole automations and the separately loaded template catalogue out.
-            if (parent === library) nodeChoices.push({name,group,get,preview});
+            if (parent === category) nodeChoices.push({name,group,get,preview});
             const b = button(name, async () => add(await get()),"item");
             b.title = name;
             b.disabled = rec.busy;
@@ -421,13 +446,13 @@ function editor(v, rec) {
             const list = (await H.selected(v)).filter(Boolean);
             if (!list.length) throw Error("Select media in History or Edit first.");
             return mediaSource(list);
-        },library,true,()=>mediaSource([]));
+        },category,true,()=>mediaSource([]));
         section("Workflows & Apps");
         entry("ComfyUI Workflow",()=>make("workflow"));
-        entry("Current canvas",() => H.workflow(),library,true,null);
-        entry("Import JSON…",browseNode,library,false,null);
+        entry("Current canvas",() => H.workflow(),category,true,null);
+        entry("Import JSON…",browseNode,category,false,null);
         item("Manage workflows…",workflows.manage);
-        workflows.draw(library,entry);
+        workflows.draw(category,entry);
         section("Subgraphs");
         for (const [label,get] of [["Matchmove plates",cameraGroup],["Build 3D scene",environmentGroup],
             ["Continuity review",()=>reviewGroup()],["Grade and review",()=>reviewGroup(true)],
@@ -444,7 +469,7 @@ function editor(v, rec) {
             team=(await H.teamLibrary("team")).items;
             drawLibrary(); say(team.length+" shared subgraphs · inspect trusted copies before running");
         });
-        for (const a of team) entry("Team · "+a.name+" · v"+a.version,async()=>groupCopy((await H.teamLibrary("fetch",a.id)).node),library,true,null);
+        for (const a of team) entry("Team · "+a.name+" · v"+a.version,async()=>groupCopy((await H.teamLibrary("fetch",a.id)).node),category,true,null);
         section("Open documents");
         for (const d of H.openDocuments(v)) entry(d.name,d.get);
         item("Refresh library",refresh);
@@ -456,18 +481,13 @@ function editor(v, rec) {
         for (const kind of ["if","merge","for","each"]) entry(builtins[kind][0],() => make(kind));
         section("Process & review");
         for (const kind of ["agent","concept","qa","sequence","approval","edit"]) entry(builtins[kind][0],() => make(kind));
-        for (const category of new Set(Object.values(registry).map(s=>s.category))) {
-            section(category);
-            for (const spec of Object.values(registry).filter(s=>s.category===category)) entry(spec.name,()=>make(spec.id));
+        for (const name of new Set(Object.values(registry).map(s=>s.category))) {
+            section(name);
+            for (const spec of Object.values(registry).filter(s=>s.category===name)) entry(spec.name,()=>make(spec.id));
         }
         section("Agent presets");
         for (const [key,[name]] of Object.entries(presets)) entry(name,()=>make("structured",presetData(key),name));
-        if (saved.length) section("Saved automations");
-        for (const graph of saved) {
-            item(graph.name,() => v.automationOpen(copy(graph)));
-            for (const n of graph.nodes.filter(n => n.kind !== "workflow" && !Object.hasOwn(builtins,n.kind)))
-                entry("↳ " + n.name,() => ({...copy(n),id:uid()}));
-        }
+        library.scrollTop=top;
     }
     let dragSource, pointer;
     const editable = () => g && mode === "Build" && !rec.busy && !rec.closed;
@@ -1342,7 +1362,6 @@ function editor(v, rec) {
     }
     async function refresh() {
         if (!g) return;
-        saved = await store("getAll");
         groups = await store("getAll",undefined,"subgraphs");
         await workflows.refresh();
         if (mode === "Build" && !rec.closed) {
@@ -1365,10 +1384,12 @@ function editor(v, rec) {
         hidden,
         shown: safe(async () => {
             v._auParams = seatInspector;
+            resize.observe(stage);
             seatInspector();
             if (mode === "Build") focusCanvas();
             await refresh();
         }),
-        cancelDrag,historyStep,canStep,refresh:safe(refresh),fit,importFile:safe(async () => add(await browseNode())),exportFile:safe(exportFile),
+        dispose() { resize.disconnect(); cancelDrag(); },
+        historyStep,canStep,openSaved:safe(openSaved),refresh:safe(refresh),fit,importFile:safe(async () => add(await browseNode())),exportFile:safe(exportFile),
     };
 }

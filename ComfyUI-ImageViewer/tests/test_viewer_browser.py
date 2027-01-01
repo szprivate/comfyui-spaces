@@ -84,19 +84,99 @@ class BrowserTests(unittest.TestCase):
     def automation_ui(self, pg):
         return pg.locator(".au-root:visible, .params-panel.au-mode:visible")
 
+    def expand_library(self, root, *sections):
+        lib = root.locator(".au-lib")
+        for name in sections:
+            lib.get_by_text(name, exact=True).click()
+        return lib
+
+    def open_automations(self, pg):
+        pg.locator('.space-menubar:visible [data-menu="file"]').click()
+        pg.get_by_text("Open automation…", exact=True).click()
+        dialog = pg.get_by_role("dialog", name="Open automation")
+        dialog.wait_for()
+        return dialog
+
+    def test_automation_sidebar(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(4000)
+        pg.evaluate("()=>__panel.newSpaceTab('automation')")
+        root = self.automation_ui(pg)
+        canvas = root.locator(".au-stage")
+        lib = root.locator(".au-lib")
+        self.assertGreater(lib.locator(".au-section").count(), 10)
+        self.assertEqual(lib.locator("details[open]").count(), 0)
+        self.assertFalse(lib.get_by_text("Media", exact=True).is_visible())
+        self.expand_library(root, "Sources", "Logic")
+        lib.get_by_text("Media", exact=True).click()
+        self.assertEqual(lib.locator(".au-section[open]").count(), 2)
+        lib.get_by_text("Logic", exact=True).click()
+        self.assertEqual(lib.locator(".au-section[open]").count(), 1)
+        initial = lib.bounding_box()["width"]
+        before = canvas.bounding_box()["width"]
+        grip = root.get_by_role("separator", name="Resize node library")
+        grip.hover()
+        pg.mouse.down()
+        pg.mouse.move(grip.bounding_box()["x"]+64, grip.bounding_box()["y"]+70, steps=5)
+        pg.mouse.up()
+        width = lib.bounding_box()["width"]
+        self.assertGreater(width, initial+45)
+        self.assertAlmostEqual(canvas.bounding_box()["width"], before-(width-initial), delta=1)
+        root.get_by_role("button", name="Minimize node library").click()
+        self.assertFalse(lib.is_visible())
+        self.assertGreater(canvas.bounding_box()["width"], before+100)
+        root.get_by_role("button", name="Show node library").click()
+        self.assertAlmostEqual(lib.bounding_box()["width"], width, delta=1)
+        self.assertTrue(lib.get_by_text("Media", exact=True).is_visible())
+        pg.evaluate("()=>__panel.newSpaceTab('automation')")
+        self.assertAlmostEqual(lib.bounding_box()["width"], width, delta=1)
+        self.assertEqual(lib.locator("details[open]").count(), 0)
+        self.assertEqual(self.errors, [])
+
+    def test_automation_open_dialog(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(4500)
+        pg.evaluate("()=>__panel.newSpaceTab('automation')")
+        root = self.automation_ui(pg)
+        dialog = self.open_automations(pg)
+        dialog.get_by_text("No automations saved", exact=False).wait_for()
+        pg.keyboard.press("Escape")
+        dialog.wait_for(state="detached")
+        title = root.get_by_label("Automation name")
+        title.fill("Plate review")
+        title.blur()
+        self.expand_library(root, "Sources").get_by_text("Media", exact=True).click()
+        root.get_by_text("Save", exact=True).click()
+        root.get_by_text("Saved in this browser", exact=True).wait_for()
+        pg.evaluate("()=>__panel.newSpaceTab('automation')")
+        lib = root.locator(".au-lib")
+        self.assertNotIn("Saved automations", lib.text_content())
+        self.assertNotIn("Plate review", lib.text_content())
+        dialog = self.open_automations(pg)
+        search = dialog.get_by_role("searchbox")
+        search.fill("missing")
+        dialog.get_by_text("No matching automations").wait_for()
+        search.fill("PLATE")
+        search.press("Enter")
+        dialog.wait_for(state="detached")
+        root.locator(".au-node[data-kind=files]").wait_for()
+        self.assertEqual(title.input_value(), "Plate review")
+        self.assertEqual(pg.evaluate("__panel.vtTabsOf('automation').length"), 2)
+        self.assertEqual(self.errors, [])
+
     def test_automation_dock_inspector(self):
         pg = self.page("tabs")
         pg.set_default_timeout(4000)
         pg.evaluate("()=>{__panel.setPanelDocked('params',true); __panel.newSpaceTab('automation')}")
         main = pg.locator(".au-root:visible")
         panel = pg.locator("#params-panel.au-mode:visible")
-        main.locator(".au-lib").get_by_text("For",exact=True).click()
+        self.expand_library(main, "Logic").get_by_text("For",exact=True).click()
         panel.get_by_label("Count",exact=True).fill("6")
         panel.get_by_label("Count",exact=True).blur()
         self.assertIn("6 iterations",main.locator(".au-loops text").text_content())
         self.assertEqual(main.locator(".au-inspector").count(),0)
         pg.evaluate("()=>__panel.newSpaceTab('automation')")
-        main.locator(".au-lib").get_by_text("String",exact=True).click()
+        self.expand_library(main, "Values").get_by_text("String",exact=True).click()
         self.assertEqual(panel.get_by_label("Node name").input_value(),"String")
         pg.evaluate("()=>__panel.switchTab(__panel.vtTabsOf('automation')[0].key)")
         self.assertEqual(panel.get_by_label("Count",exact=True).input_value(),"6")
@@ -123,6 +203,17 @@ class BrowserTests(unittest.TestCase):
             const node=__panel.vtTabsOf("automation")[0].graph.nodes[0];
             return node.data.layers.length === original.layers.length &&
                 node.data.layers[0] !== original.layers[0];
+        }"""))
+        root.locator(".au-bar").get_by_text("Save", exact=True).click()
+        root.get_by_text("Saved in this browser", exact=True).wait_for()
+        pg.evaluate("()=>__panel.newSpaceTab('automation')")
+        dialog = self.open_automations(pg)
+        dialog.get_by_text("Reuse a document", exact=True).click()
+        dialog.locator(".au-reuse button").click()
+        root.locator(".au-node[data-kind=motion]").wait_for()
+        self.assertTrue(pg.evaluate("""() => {
+            const [a,b]=__panel.vtTabsOf("automation");
+            return a.graph.nodes[0].id !== b.graph.nodes[0].id;
         }"""))
         self.assertEqual(self.errors, [])
 
@@ -162,7 +253,7 @@ class BrowserTests(unittest.TestCase):
         self.assertIn("a.png", source.locator(".au-media-thumb").get_attribute("src"))
         for axis, pos in (("x", 85), ("y", 98)):
             self.assertAlmostEqual(source.bounding_box()[axis] - canvas.bounding_box()[axis], pos, delta=1)
-        root.locator(".au-lib").get_by_text("For Each", exact=True).click()
+        self.expand_library(root, "Logic").get_by_text("For Each", exact=True).click()
         source.locator(".au-out button").click()
         canvas.locator("[data-kind=each] .au-in button").click()
         pg.evaluate("""() => {
@@ -356,7 +447,7 @@ class BrowserTests(unittest.TestCase):
         canvas.click(position={"x": 10, "y": 10})
         self.assertEqual(root.locator(".au-node.selected").count(), 0)
         drag(x, y)
-        root.locator(".au-lib").get_by_text("Variations", exact=True).click()
+        self.expand_library(root, "Sources").get_by_text("Variations", exact=True).click()
         self.assertEqual(view()[2], original[2], "Adding from the library preserves manual zoom")
         self.assertEqual(self.errors, [])
 
@@ -366,7 +457,7 @@ class BrowserTests(unittest.TestCase):
         pg.on("dialog", lambda d: d.accept())
         pg.evaluate("()=>__panel.newSpaceTab('automation')")
         root = self.automation_ui(pg)
-        lib = root.locator(".au-lib")
+        lib = self.expand_library(root, "Values", "Math & comparison", "Strings")
         for label in ("Int", "String", "Compare", "Combo", "Boolean Logic", "Join Strings"):
             lib.get_by_text(label,exact=True).wait_for()
         lib.get_by_text("Float",exact=True).click()
@@ -393,7 +484,7 @@ class BrowserTests(unittest.TestCase):
         pg.evaluate("()=>__panel.newSpaceTab('automation')")
         root = self.automation_ui(pg)
         canvas = root.locator(".au-stage")
-        lib = root.locator(".au-lib")
+        lib = self.expand_library(root, "Logic")
         for label in ("If / Else", "For Each", "Merge", "For"):
             lib.get_by_text(label, exact=True).wait_for()
         lib.get_by_text("For", exact=True).click()
@@ -448,6 +539,7 @@ class BrowserTests(unittest.TestCase):
         pg.evaluate("()=>__panel.newSpaceTab('automation')")
         root = self.automation_ui(pg)
         canvas = root.locator(".au-stage")
+        self.expand_library(root, "Logic", "Process & review")
         for label in ("For Each", "Shot QA", "Sequence QA"):
             root.locator(".au-lib").get_by_text(label, exact=True).click()
         loop = canvas.locator("[data-kind=each]")
@@ -561,7 +653,7 @@ class BrowserTests(unittest.TestCase):
         }""")
         root = self.automation_ui(pg)
         lib = root.locator(".au-lib")
-        lib.get_by_text("Previous automation", exact=True).wait_for()
+        self.assertNotIn("Previous automation", lib.text_content())
         self.assertNotIn("draft", lib.inner_text().lower())
         self.assertNotIn("look.json", lib.inner_text())
         pg.keyboard.press("Tab")
@@ -570,6 +662,7 @@ class BrowserTests(unittest.TestCase):
         self.assertNotIn("look.json", menu.inner_text())
         pg.keyboard.press("Escape")
         self.assertEqual(pg.evaluate("requests"), [])
+        self.expand_library(root, "Workflows & Apps")
         lib.get_by_text("Manage workflows…", exact=True).click()
         root.get_by_placeholder("Find a workflow").fill("look")
         row = root.locator(".au-choice", has_text="team/look.json")
@@ -582,7 +675,9 @@ class BrowserTests(unittest.TestCase):
         pg.reload()
         pg.wait_for_function("window.__ready")
         pg.evaluate("()=>__panel.newSpaceTab('automation')")
+        self.expand_library(root, "Workflows & Apps")
         approved.wait_for()
+        root.locator(".au-stage").focus()
         pg.keyboard.press("Tab")
         menu.get_by_text("team/look.json", exact=True).click()
         root.locator(".au-node").wait_for()
@@ -621,6 +716,7 @@ class BrowserTests(unittest.TestCase):
         catalog = root.locator(".au-templates")
         self.assertFalse(catalog.evaluate("e => e.open"))
         self.assertEqual(requests, [])
+        self.expand_library(root, "Workflows & Apps")
         catalog.get_by_text("Official ComfyUI templates", exact=True).click()
         catalog.get_by_text("Video (2)", exact=True).wait_for()
         self.assertNotIn("Extension", catalog.inner_text())
@@ -630,7 +726,7 @@ class BrowserTests(unittest.TestCase):
         catalog.get_by_text("Make video", exact=True).click()
         root.locator(".au-node[data-kind=workflow]").wait_for()
         self.assertEqual(requests, ["index.json", "motion.json"])
-        self.assertNotIn("Make video", root.locator(".au-lib > .au-item").all_inner_texts())
+        self.assertNotIn("Make video", root.locator(".au-section > .au-item").all_inner_texts())
         self.assertEqual(self.errors, [])
 
     def test_automation_wire_drag_and_undo(self):
@@ -639,7 +735,7 @@ class BrowserTests(unittest.TestCase):
         pg.evaluate("()=>__panel.newSpaceTab('automation')")
         root = self.automation_ui(pg)
         canvas = root.locator(".au-stage")
-        lib = root.locator(".au-lib")
+        lib = self.expand_library(root, "Sources", "Process & review")
         lib.get_by_text("Media", exact=True).click()
         lib.get_by_text("Shot QA", exact=True).click()
         source = canvas.locator("[data-kind=files] .au-out button")
@@ -693,7 +789,7 @@ class BrowserTests(unittest.TestCase):
         pg.evaluate("()=>__panel.newSpaceTab('automation')")
         root = self.automation_ui(pg)
         canvas = root.locator(".au-stage")
-        lib = root.locator(".au-lib")
+        lib = self.expand_library(root, "Values", "Strings")
         for name in ("String","Join Strings","Join Strings"):
             lib.get_by_text(name,exact=True).click()
         src = canvas.locator("[data-kind=string] .au-out button")
@@ -722,7 +818,7 @@ class BrowserTests(unittest.TestCase):
         pg.evaluate("()=>__panel.newSpaceTab('automation')")
         root=self.automation_ui(pg)
         canvas=root.locator(".au-stage")
-        lib=root.locator(".au-lib")
+        lib = self.expand_library(root, "Sources", "Process & review", "Pipeline")
         for name in ("Media","Shot QA","Artist approval","Checkpoint"):
             lib.get_by_text(name,exact=True).click()
         media=canvas.locator("[data-kind=files]")
@@ -819,7 +915,7 @@ class BrowserTests(unittest.TestCase):
         }""")
         root = self.automation_ui(pg)
         canvas = root.locator(".au-stage")
-        lib = root.locator(".au-lib")
+        lib = self.expand_library(root, "Sources", "Logic")
         lib.get_by_text("Media",exact=True).click()
         root.locator("textarea").fill("/a.png\n/b.png")
         root.locator("textarea").blur()
@@ -872,6 +968,7 @@ class BrowserTests(unittest.TestCase):
             __panel.newSpaceTab('automation');
         }""")
         root = self.automation_ui(pg)
+        self.expand_library(root, "Sources", "Workflows & Apps")
         root.get_by_text("Variations", exact=True).click()
         root.locator("textarea").fill("one\ntwo")
         root.locator("textarea").blur()
@@ -938,7 +1035,7 @@ class BrowserTests(unittest.TestCase):
         }""")
         root = self.automation_ui(pg)
         canvas = root.locator(".au-stage")
-        lib = root.locator(".au-lib")
+        lib = self.expand_library(root, "Subgraphs")
         root.locator(".au-empty").get_by_text("Matchmove plates",exact=True).click()
         canvas.locator("[data-kind=group] .au-head").dblclick()
         self.assertEqual(canvas.locator(".au-node").count(),10)
@@ -1208,7 +1305,7 @@ class BrowserTests(unittest.TestCase):
         pg.reload()
         pg.wait_for_function("window.__ready")
         pg.evaluate("()=>__panel.newSpaceTab('automation')")
-        root.locator(".au-item",has_text="Review a sequence").first.click()
+        self.open_automations(pg).get_by_text("Review a sequence", exact=True).click()
         root.get_by_text("Run", exact=True).click()
         self.assertEqual(root.locator(".au-state",has_text="Approved").count(), 2)
         self.assertEqual(self.errors, [])

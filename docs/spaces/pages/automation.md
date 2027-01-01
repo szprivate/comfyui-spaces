@@ -105,7 +105,9 @@ Drop onto an existing media source to replace its contents. Its position and con
 
 Automation stores file paths. It copies browser-only History media into ComfyUI input and saves temporary ComfyUI previews in the output folder so they survive a restart.
 
-In **Build**, double-click empty canvas or press **Tab** with the canvas focused to add a node at the pointer. Type to filter the menu. Click a result or use **↑** and **↓** followed by **Enter**. **Esc** dismisses the menu. You can also use **+ Add node** in the toolbar or drag a node from the library.
+In **Build**, the node library on the left starts with all sections collapsed. Click a heading to expand or close it. Drag the right edge to resize the library. Click the small arrow on that edge to hide it or bring it back at the same width.
+
+Double-click empty canvas or press **Tab** with the canvas focused to add a node at the pointer. Type to filter the menu. Click a result or use **↑** and **↓** followed by **Enter**. **Esc** dismisses the menu. You can also use **+ Add node** in the toolbar or drag a node from the library. The node search includes collapsed sections.
 
 Select a node to edit its parameters in **Window → Inspector**. A connected input shows the name of the node supplying its value. Closing the dock keeps the controls beside the graph. In **Run**, select a result to inspect it.
 
@@ -228,6 +230,6 @@ To retry a typed task, give it an item output and a Boolean pass output. Connect
 
 ## Save and share
 
-Graphs, checkpoints and decisions autosave in this browser for the current ComfyUI user. Reopen them under **Saved automations**. Click an indented document to reuse that single node in another graph.
+Graphs, checkpoints and decisions autosave in this browser for the current ComfyUI user. Choose **File → Open automation…** to search saved graphs by name. Click a result or press **Enter** to open the first match. In Build mode, expand **Reuse a document** under a saved graph to add a copy of one of its document nodes to the current graph.
 
 **Export** saves a `.automation.json` with snapshots, prompts, settings and paths. Media, model files, run history and approvals stay local. Check for private information before sharing. Import only trusted graphs, verify file paths and inspect the planned work before confirming. Workflows and agent calls can incur charges.

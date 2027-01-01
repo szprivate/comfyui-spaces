@@ -387,6 +387,7 @@ export const BarGroupsMixin = {
     _spaceFile(kind, anchor) {
         if (kind === "automation") return [
             { label: "New automation", run: () => this.automationOpen() },
+            { label: "Open automation…", run: () => this._vtState().tabs[this.activeTab].ui.openSaved() },
             { label: "Import…", run: () => this._vtState().tabs[this.activeTab].ui.importFile() },
             { label: "Export automation…", run: () => this._vtState().tabs[this.activeTab].ui.exportFile() },
             { label: "Close tab", run: () => this.closeTab(this.activeTab) },
