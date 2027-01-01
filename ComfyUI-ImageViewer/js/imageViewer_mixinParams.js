@@ -97,7 +97,7 @@ export const ParamsMixin = {
     },
 
     updateParamsHeader() {
-        if (this._paramsToolMode) return;        // the header names the tool
+        if (this._paramsToolMode || this._auParams) return;        // the header names the tool
         const node = app.graph.getNodeById(this.currentParamNodeId);
         if (!node) return;
         const title = node.title || node.type;
@@ -146,7 +146,7 @@ export const ParamsMixin = {
 
             if (!this.isPanelDocked || !this.isPanelDocked("params")) return;
             // A drawing tool has the panel (ToolsMixin._toolShowDock).
-            if (this.paramsLocked || this._paramsToolMode || this._cpParamsMode || this._cbParamsMode) return;
+            if (this._auParams || this.paramsLocked || this._paramsToolMode || this._cpParamsMode || this._cbParamsMode) return;
 
             const selected = (app && app.canvas) ? app.canvas.selected_nodes : null;
             // If there's no canvas selection available (standalone viewer page),
@@ -226,6 +226,7 @@ export const ParamsMixin = {
     // ── Panel rebuild ────────────────────────────────────────────────────────
 
     updateParamsPanel(fullRebuild = false) {
+        if (this._auParams) return;
         const node = app.graph.getNodeById(this.currentParamNodeId);
         if (!node) return;
 

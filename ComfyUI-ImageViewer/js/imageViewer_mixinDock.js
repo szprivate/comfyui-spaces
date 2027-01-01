@@ -528,6 +528,8 @@ export const DockMixin = {
         this._notifyPanelsShown();
         this.syncWorkspaceRails?.();
 
+        this._auParams?.();
+
         // Compare geometry and the frame outline are measured against the
         // viewport, which has just changed width.
         if (this._afterViewportMoved) this._afterViewportMoved();
@@ -1000,7 +1002,8 @@ export const DockMixin = {
             this._historyPanelSig = null;
             if (this.renderHistoryPanel) this.renderHistoryPanel();
         } else if (id === "params") {
-            if (this.isEditTab?.()) this._editInspRender();
+            if (this._auParams) this._auParams();
+            else if (this.isEditTab?.()) this._editInspRender();
             else if (this._cpParamsMode) { if (this.compPanelShown) this.compPanelShown(); this._cpParamsTitle?.(); }
             else if (this._cbParamsMode) { if (this._previzRenderChannels) this._previzRenderChannels(); }
             else if (this.updateParamsPanel) this.updateParamsPanel(true);

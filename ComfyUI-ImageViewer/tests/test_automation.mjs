@@ -407,3 +407,26 @@ test("Local string and Boolean operations, combo selection and invalid values",a
     assert.equal(await execute(g,{}),"Needs attention");
     assert.equal(g.runs[div.id][0].state,"error");
 });
+
+test("3D layout preflights the MCP provider and resumes without regenerating the concept",async()=>{
+    const g=blank(), concept=make("concept"), scene=make("buildScene");
+    concept.values.brief=scene.values.brief="A cliffside village";
+    g.nodes=[concept,scene];
+    link(g,concept,scene);
+    const calls=[];
+    const host={
+        run:async()=>{calls.push("concept");return {result:"/out/concept.png"};},
+        enqueue:async job=>{calls.push(job.provider);assert.deepEqual(job.files,["/out/concept.png"]);},
+        collect:async()=>{throw Error("offline");},
+        saveScene:async()=>{calls.push("unexpected save");}
+    };
+    scene.provider="codex-cli";
+    await assert.rejects(execute(g,host),/connected MCP/);
+    assert.deepEqual(calls,[]);
+    scene.provider="claude";
+    await assert.rejects(execute(g,host),/offline/);
+    host.collect=async()=>({state:"unavailable",summary:"Image unreadable"});
+    assert.equal(await execute(g,host),"Needs attention");
+    assert.equal(g.runs[scene.id][0].note,"Image unreadable");
+    assert.deepEqual(calls,["concept","claude"]);
+});

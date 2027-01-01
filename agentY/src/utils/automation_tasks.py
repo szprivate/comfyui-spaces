@@ -1,6 +1,6 @@
 """Local handoff for Automation. Only the graph runner advances the graph.
 A request is keyed by a persisted attempt, split into ordered review windows.
-MCP sees labelled, resized frames and returns findings, never approval actions.
+MCP receives labelled frames and returns findings or a scene layout. Only the viewer saves scenes.
 """
 from __future__ import annotations
 
@@ -31,11 +31,81 @@ def _text(value, label, limit=2000):
     return value.strip()
 
 
+# Only declarative geometry crosses the handoff. No paths, scripts, external
+# assets or mutations to an open 3D tab are part of the scene contract.
+_SCENE_EXAMPLE = {"scene": {
+    "camera": {"position": [0, 2, 8], "target": [0, 1, 0], "fov": 45},
+    "objects": [{"shape": "box", "name": "Facade", "position": [0, 2, -3],
+                 "scale": [8, 4, 1], "rotation": [0, 0, 0], "color": "#c1a08a"}],
+    "lights": [{"type": "point", "name": "Key", "position": [3, 5, 2],
+                "color": "#ffeacf", "intensity": 120}],
+}}
+_SCENE_GUIDE = (
+    "Build an editable 3D blockout matching the attached concept and brief. Reconstruct the camera, "
+    "foreground, midground, background, scale, silhouettes, palette and lighting. Use metres, Y up, "
+    "XYZ rotations in degrees, centred unit primitives, horizontal XZ planes and vertical camera FOV. "
+    "Return only scene data in the example format. Use 1–256 named objects (box, sphere, plane, "
+    "cylinder, cone or torus) and 1–16 lights (point, spot, directional or area). Rotation is optional. "
+    "Lights point down (-Y) before rotation. Use positive scale and a camera FOV of 1–175 degrees. "
+    "No tools other than the Automation handoff. Spaces creates a new scene from your result."
+)
+
+
+def _scene_result(value):
+    def fields(obj, *keys):
+        if not isinstance(obj, dict) or set(obj).difference(keys):
+            raise ValueError(f"Expected an object with fields {', '.join(keys)}")
+
+    def number(x, low=-100000, high=100000):
+        if type(x) not in (int, float) or not low <= x <= high:
+            raise ValueError(f"Expected a number from {low} to {high}")
+        return x
+
+    def vector(v, low=-100000):
+        if not isinstance(v, list) or len(v) != 3:
+            raise ValueError("Provide three XYZ coordinates")
+        return [number(x, low) for x in v]
+
+    fields(value, "camera", "objects", "lights")
+    cam = value.get("camera")
+    fields(cam, "position", "target", "fov")
+    camera = {"position": vector(cam.get("position")), "target": vector(cam.get("target")),
+              "fov": number(cam.get("fov"), 1, 175)}
+    if camera["position"] == camera["target"]:
+        raise ValueError("Camera position and target must differ")
+    scene = {"camera": camera, "objects": [], "lights": []}
+    for key, limit in (("objects", 256), ("lights", 16)):
+        rows = value.get(key)
+        if not isinstance(rows, list) or not 1 <= len(rows) <= limit:
+            raise ValueError(f"Provide 1–{limit} {key}")
+        light = key == "lights"
+        kind = "type" if light else "shape"
+        choices = ("point", "spot", "directional", "area") if light else (
+            "box", "sphere", "plane", "cylinder", "cone", "torus")
+        for row in rows:
+            fields(row, "name", "color", "position", "rotation", kind, "intensity" if light else "scale")
+            if row.get(kind) not in choices or not re.fullmatch("#[0-9a-fA-F]{6}", str(row.get("color"))):
+                raise ValueError(f"Provide a supported {kind} and a #RRGGBB color")
+            item = {"name": _text(row.get("name"), "item name", 120), kind: row[kind],
+                    "color": row["color"], "position": vector(row.get("position")),
+                    "rotation": vector(row.get("rotation", [0, 0, 0]))}
+            if light:
+                item["intensity"] = number(row.get("intensity"), 0)
+            else:
+                item["scale"] = vector(row.get("scale"), 0.0001)
+            scene[key].append(item)
+    return {"scene": scene}
+
+
 def _validate(task, result):
     if not isinstance(result, dict):
         raise ValueError("Expected a result object")
     if result.get("state") == "unavailable":
         return {"state": "unavailable", "summary": _text(result.get("summary"), "reason"), "checks": []}
+    if task["kind"] == "buildScene":
+        layout = _scene_result(result.get("scene"))
+        layout["scene"]["camera"]["resolution"] = task["resolution"]
+        return layout
     if task["kind"] == "agent":
         return {"reply": _text(result.get("reply"), "a reply", 64000)}
     state = result.get("state")
@@ -99,6 +169,19 @@ def _media(path):
 
 def _windows(data):
     kind = data["kind"]
+    if kind == "buildScene":
+        files = data.get("files")
+        if not isinstance(files, list) or len(files) != 1 or not isinstance(files[0], str) or not qa.is_image(files[0]):
+            raise ValueError("A scene needs one concept image")
+        stamp = _media(files[0])
+        from PIL import Image
+        with Image.open(files[0]) as image:
+            resolution = image.size
+            if image.getexif().get(274) in (5, 6, 7, 8):
+                resolution = resolution[::-1]
+        yield {"kind": kind, "brief": data["brief"], "first": data["shot"], "last": data["shot"],
+               "refs": [stamp], "files": [], "resolution": resolution}
+        return
     if kind == "agent":
         reference = data.get("reference")
         yield {"kind": kind, "brief": data["brief"], "first": data["shot"], "last": data["shot"],
@@ -137,8 +220,10 @@ def enqueue(owner, body, allow_cli=False):
             raise ValueError("Automatic Codex is off. Enable AGENTY_AUTOMATION_CODEX=1 on the local host or use connected MCP.")
     elif provider not in CLIENTS:
         raise ValueError("Unknown reviewer")
-    if body.get("kind") not in ("qa", "sequence", "agent"):
-        raise ValueError("Only Agent tasks and QA can be delegated")
+    if body.get("kind") == "buildScene" and provider not in CLIENTS:
+        raise ValueError("Scene building requires a connected MCP client")
+    if body.get("kind") not in ("qa", "sequence", "agent", "buildScene"):
+        raise ValueError("Unknown Automation task")
     if type(body.get("shot")) is not int or body["shot"] < 1:
         raise ValueError("Invalid shot number")
     data = {k: body.get(k) for k in ("kind","shot","reference","files")}
@@ -249,6 +334,9 @@ def get_task(owner, ident, automatic=False):
         db.execute("UPDATE tasks SET receipt=COALESCE(receipt,?) WHERE owner=? AND id=?",
                    (secrets.token_hex(12),owner,ident))
         receipt = _load(db,owner,ident,automatic)["receipt"]
+    if task["kind"] == "buildScene":
+        return {**_header(row), "receipt": receipt, "brief": task["brief"], "images": images,
+                "resolution": task["resolution"], "instructions": _SCENE_GUIDE, "result_example": _SCENE_EXAMPLE}
     return {**_header(row), "receipt":receipt, "brief":task["brief"], "images":images,
             "measured":task.get("measured", []),
             "result_example": ({"reply":"Your answer"} if task["kind"]=="agent" else {
@@ -296,7 +384,7 @@ def status(owner, key):
         for stamp in task["files"] + task["refs"]:
             if _media(stamp[0]) != stamp:
                 raise ValueError("Media changed before collection. Reset this stage.")
-    if _header(rows[0])["kind"] == "agent":
+    if _header(rows[0])["kind"] in ("agent", "buildScene"):
         return {"result":json.loads(rows[0]["result"])}
     windows = []
     for row in rows:

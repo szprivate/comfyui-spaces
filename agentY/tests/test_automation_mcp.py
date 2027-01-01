@@ -51,7 +51,13 @@ class AutomationHandoff(unittest.TestCase):
                              environ_overrides={"REMOTE_ADDR":"192.0.2.1"}).status_code,403)
             resp = client.post(endpoint,json=task,headers=headers)
             self.assertEqual(resp.status_code,200,resp.data)
+            layout = task | {"kind":"buildScene","run":"environment","role":"3D artist",
+                             "stage":"Build 3D scene","id":"attempt-scene","files":paths[:1]}
+            self.assertEqual(client.post(endpoint,json=layout,headers=headers).status_code,200)
             asyncio.run(self.client_review(url,token))
+            scene = client.post(endpoint,headers=headers,json={"action":"status","id":layout["id"]}).get_json()
+            self.assertEqual(scene["result"]["scene"]["camera"]["resolution"],[64,32])
+            self.assertEqual(scene["result"]["scene"]["objects"][0]["name"],"Station")
             report = client.post(endpoint,headers=headers,json={"action":"status","id":task["id"]}).get_json()
             self.assertEqual(report["result"]["state"],"failed")
             self.assertEqual(report["result"]["windows"][0]["checks"][0]["shot"],2)
@@ -76,4 +82,16 @@ class AutomationHandoff(unittest.TestCase):
                 {"criterion":"light","shot":2,"note":"shadow changed","result":"fail"}]}
             reply = await client.call_tool("automation_submit_result",{"task_id":task["task_id"],
                                            "receipt":packet["receipt"],"result":verdict})
+            self.assertTrue(json.loads(reply.content[0].text)["submitted"])
+
+            tasks = await client.call_tool("automation_pending_tasks",{"run":"environment","provider":"codex"})
+            task, = json.loads(tasks.content[0].text)["tasks"]
+            read = await client.call_tool("automation_get_task",{"task_id":task["task_id"]})
+            self.assertEqual([x.type for x in read.content],["text","text","image"])
+            packet = json.loads(read.content[0].text)
+            self.assertEqual(packet["kind"],"buildScene")
+            result = packet["result_example"]
+            result["scene"]["objects"][0]["name"] = "Station"
+            reply = await client.call_tool("automation_submit_result",{"task_id":task["task_id"],
+                                           "receipt":packet["receipt"],"result":result})
             self.assertTrue(json.loads(reply.content[0].text)["submitted"])

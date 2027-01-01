@@ -12,6 +12,18 @@ Turn a workflow or a Spaces document into a single node. Feed it a list of shots
 
 Use **Review a sequence** to check existing media without rendering a grade. Start the [Agent](../../agent/using-agentY.md) and enable QA for automated review. Choose a vision model for the built-in judge or use a connected client. Rendering and manual approval can also run alone.
 
+## Turn an environment brief into a 3D scene
+
+![The Environment to 3D template sends the original brief and the generated concept image to a second agent selected in the Inspector.](../images/environment-automation.png)
+
+1. Choose **Environment to 3D** on an empty canvas. Select **Environment brief** and type the shot description in the **Inspector**. Include camera height, foreground objects, distances and light direction.
+2. **Generate concept** asks the Spaces Agent for one still. Optionally connect **Media** to its **Reference** input. If you have an approved concept, remove **Generate concept** and connect the approved still directly to **Build 3D scene**.
+3. Select **Build 3D scene**. The default is **Codex via MCP**. Choose a vision-capable model in [Codex](#use-gpt-in-codex-for-one-stage) or another connected MCP client. The client receives the image and the original brief.
+4. Choose **Run all**. When the request appears, copy the prompt from **Run** and paste it into that client. Leave Automation open. Spaces checks the returned layout and saves a new document.
+5. Click the completed scene result and choose **3D scene ↗** in the Inspector. Look through **Concept camera** and increase the reference opacity to check the match against the original image.
+
+The result is an editable blockout with a camera, lights and coloured primitives. Use it for framing, scale and staging. Detailed modelling and texturing are separate steps. The camera uses the concept image’s resolution. The reference links to that file, so keep it available.
+
 ## When does a model run?
 
 The graph runner schedules jobs and enforces your review decisions. The **LLM** label identifies stages where the runner asks the Agent for help. **Agent task** starts a turn for each input row. **Shot QA** asks for a verdict on each result. **Sequence QA** reviews the ordered batch in groups. Completed stages reuse their saved results on resume.
@@ -53,6 +65,8 @@ Drop onto an existing media source to replace its contents. Its position and con
 Automation stores file paths. It copies browser-only History media into ComfyUI input and saves temporary ComfyUI previews in the output folder so they survive a restart.
 
 In **Build**, double-click empty canvas or press **Tab** with the canvas focused to add a node at the pointer. Type to filter the menu. Click a result or use **↑** and **↓** followed by **Enter**. **Esc** dismisses the menu. You can also use **+ Add node** in the toolbar or drag a node from the library.
+
+Select a node to edit its parameters in **Window → Inspector**. A connected input shows the name of the node supplying its value. Closing the dock keeps the controls beside the graph. In **Run**, select a result to inspect it.
 
 Click an output socket, then a matching input. Click a wired input to disconnect it. Drag a node by its header.
 

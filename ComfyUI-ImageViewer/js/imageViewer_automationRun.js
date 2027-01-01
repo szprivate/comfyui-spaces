@@ -11,12 +11,15 @@ export const roles = {
     director:"Creative Director", continuity:"Continuity Supervisor", technical:"Technical QA",
     production:"Production Assistant", compositing:"Compositing Supervisor",
 };
-export const modelStages = new Set(["agent","qa","sequence"]);
+export const modelStages = new Set(["agent","qa","sequence","concept","buildScene"]);
 export function resolveProvider(n, mappings = {}) {
     const choice = n.provider || "spaces";
     if (choice !== "spaces" && !modelStages.has(n.kind)) throw Error("Only Agent tasks and QA accept providers");
     const provider = Object.hasOwn(roles,choice) ? mappings[choice] : choice;
     if (!Object.hasOwn(providers,provider)) throw Error("Assign "+(roles[choice] || choice)+" in Roles before running");
+    if (n.kind === "concept" && provider !== "spaces") throw Error("Generate concept needs the Spaces Agent");
+    if (n.kind === "buildScene" && !["codex","claude","mcp"].includes(provider))
+        throw Error("Build 3D scene requires a connected MCP client");
     return provider;
 }
 
@@ -28,7 +31,9 @@ export function externalJobs(g) {
 export function clientPrompt(job) {
     return "Using Spaces MCP, list automation_pending_tasks for run "+job.run+" and provider "+job.external+
         ". For each matching task, use automation_get_task, inspect the brief and attached images yourself, "+
-        "then call automation_submit_result with its receipt and your findings. Check again for the next stage. "+
+        "then call automation_submit_result with its receipt. For buildScene, reconstruct the environment as editable "+
+        "geometry with a matching camera and lights using the supplied scene schema. For other tasks return "+
+        "the requested reply or findings. Check again for the next stage. "+
         "If evidence is insufficient, report unavailable. Do not call agenty_turn, change files or approve shots.";
 }
 
@@ -268,6 +273,9 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
                         row.review = r;
                         out = {result:values.file, report:report(r)};
                     }
+                } else if (n.kind === "buildScene") {
+                    if (!delegated?.scene) throw Error(delegated?.summary || "No scene returned by the MCP client");
+                    out = {result:await host.saveScene(delegated.scene,row.attempt,values.file)};
                 } else if (n.kind === "agent" && delegated) {
                     if (!delegated.reply) throw Error(delegated.summary || "Agent task unavailable");
                     out = {result:delegated.reply};

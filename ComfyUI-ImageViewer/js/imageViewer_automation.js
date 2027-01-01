@@ -70,6 +70,7 @@ export const AutomationMixin = {
         return {
             build: rec => { rec.ui = editor(this,rec); },
             shown: rec => rec.ui.shown(),
+            hidden: rec => rec.ui?.hidden(),
             isDirty: rec => !!(rec.busy || rec.dirty),
             dirtyText: rec => rec.busy ? "Stop after the current job and close this automation?" : "Close without saving the latest changes?",
             dispose: rec => { rec.stop = true; rec.closed = true; },
@@ -102,6 +103,32 @@ function editor(v, rec) {
     let g = rec.graph, current, picked, mode = "Build", saved = [];
     const selected = new Set();
     const view = {x:28,y:42,s:1,manual:false};
+    // Move the existing controls so fields, review actions and unsaved edits
+    // have one owner. A closed Inspector leaves the inline editor available.
+    let panelTitle = "Automation";
+    function seatInspector() {
+        const panel = v.paramsPanel;
+        if (!panel) return;
+        const dock = v.isPanelFront("params") && !panel.classList.contains("dock-collapsed");
+        const parent = dock ? panel : main;
+        if (inspector.parentNode !== parent) parent.append(inspector);
+        main.classList.toggle("au-docked",dock);
+        panel.classList.toggle("au-mode",dock);
+        if (dock) v.paramsTitle.textContent = panelTitle;
+    }
+    function hidden() {
+        if (v._auParams !== seatInspector) return;
+        v._auParams = null;
+        main.append(inspector);
+        main.classList.remove("au-docked");
+        v.paramsPanel?.classList.remove("au-mode");
+        if (v.paramsTitle) v.paramsTitle.textContent = "No Node Selected";
+        v.updateParamsPanel?.(true);
+    }
+    function inspectorTitle(name) {
+        panelTitle = name || "Automation";
+        if (v._auParams === seatInspector && v.paramsTitle) v.paramsTitle.textContent = panelTitle;
+    }
     let writes = Promise.resolve(), revision = 0;
     const roleKey = "Spaces.Automation.roles." + (api.user || "default");
     const roleMap = () => JSON.parse(localStorage.getItem(roleKey) || "{}");
@@ -199,6 +226,21 @@ function editor(v, rec) {
     }
     function wire(from, to, input, output = "result") {
         connect(g,{from:from.id,out:output,to:to.id,in:input});
+    }
+    function environmentTemplate() {
+        const brief = make("text",{},"Environment brief"), concept = make("concept"), scene = make("buildScene");
+        g.name = "Environment to 3D";
+        v.vtRelabel(rec.key,g.name);
+        brief.x = 0; brief.y = 220;
+        concept.x = 300; concept.y = 0;
+        scene.x = 600; scene.y = 120;
+        g.nodes.push(brief,concept,scene);
+        wire(brief,concept,"brief");
+        wire(concept,scene,"file");
+        wire(brief,scene,"brief");
+        current = brief;
+        changed(); fit(); focusCanvas();
+        say("Enter the environment brief in the Inspector · Choose the 3D agent in Build 3D scene");
     }
     function template(grade) {
         const shots = mediaSource([],"Plates"), ref = mediaSource([],"Look frame"), qa = make("sequence"), human = make("approval");
@@ -302,7 +344,7 @@ function editor(v, rec) {
         section("Logic");
         for (const kind of ["if","merge","for","each"]) entry(builtins[kind][0],() => make(kind));
         section("Process & review");
-        for (const kind of ["agent","qa","sequence","approval","edit"]) entry(builtins[kind][0],() => make(kind));
+        for (const kind of ["agent","concept","buildScene","qa","sequence","approval","edit"]) entry(builtins[kind][0],() => make(kind));
         if (saved.length) section("Saved automations");
         for (const graph of saved) {
             item(graph.name,() => v.automationOpen(copy(graph)));
@@ -516,7 +558,8 @@ function editor(v, rec) {
         if (!g.nodes.length) {
             const empty = div("empty");
             empty.append(el("h2",null,"Build an automation"),div("muted","Drag media from History, press Tab or double-click to add a node."),
-                button("Review a sequence",() => template(false)),button("Match a look",() => template(true)));
+                button("Review a sequence",() => template(false)),button("Match a look",() => template(true)),
+                button("Environment to 3D",environmentTemplate));
             stage.append(empty);
         }
         for (const n of g.nodes) {
@@ -588,6 +631,7 @@ function editor(v, rec) {
         return wrap;
     }
     function configureRoles() {
+        inspectorTitle("Automation roles");
         const mapping = roleMap();
         inspector.replaceChildren(div("heading","Automation roles"),
             div("muted","Saved for this user in this browser. Exports keep the role name. Existing jobs keep their assignment."));
@@ -600,6 +644,7 @@ function editor(v, rec) {
         inspector.append(button("Done",inspect,"go"));
     }
     function inspect() {
+        inspectorTitle(selected.size > 1 ? selected.size+" nodes" : current?.name);
         inspector.replaceChildren();
         const n = current;
         if (!n) {
@@ -615,6 +660,7 @@ function editor(v, rec) {
         const { inputs,outputs } = describe(n.kind,n.data);
         inspector.append(div("heading",stageLabel(n)),field("Node name",n.name,value => {
             n.name = value || n.kind;
+            inspectorTitle(n.name);
             cards.get(n.id).firstChild.textContent = n.name;
             loops.captions();
             return persist();
@@ -672,22 +718,34 @@ function editor(v, rec) {
             n.data.operator = value; changed(n);
         }),setting("target","Compare with",""),div("muted","Tests the item unless a separate test value is supplied."));
         if (n.kind === "merge") inspector.append(div("muted","Combine two branches in original order. One must be active per item."));
-        if (modelStages.has(n.kind)) {
+        if (n.kind === "concept") inspector.append(div("muted",
+            "The Spaces Agent generates one still from your brief and optional reference. Connect Image to a media input."));
+        else if (modelStages.has(n.kind)) {
             const roleOptions = Object.fromEntries(Object.entries(roles).map(([id,name]) => [id,"Role · "+name]));
-            inspector.append(choice(n.kind === "agent" ? "Agent" : "Reviewer",
-                {...providers,...roleOptions},n.provider || "spaces",value => {
+            const building = n.kind === "buildScene";
+            const options = {...providers,...roleOptions};
+            if (building) {
+                delete options.spaces;
+                delete options["codex-cli"];
+                inspector.append(div("muted","Build an editable layout with shapes, lights and a camera from the concept image and brief."));
+            }
+            inspector.append(choice(n.kind === "agent" || building ? "Agent" : "Reviewer",
+                options,n.provider || "spaces",value => {
                     n.provider = value;
                     changed(n);
                 }));
             const role = Object.hasOwn(roles,n.provider);
             const provider = role ? roleMap()[n.provider] : n.provider || "spaces";
             if (role) inspector.append(div("muted",providers[provider] || "Assign this role before running."));
-            if (provider === "spaces") inspector.append(div("muted",n.kind === "agent" ?
+            if (building && ["spaces","codex-cli"].includes(provider)) inspector.append(div("muted",
+                "Assign a connected MCP client to this role before running."));
+            else if (provider === "spaces") inspector.append(div("muted",n.kind === "agent" ?
                 "Uses the Agent’s configured orchestrator." : "Uses the Agent’s QA judge."));
             else if (provider === "codex-cli") inspector.append(div("muted",
                 "Automatic · needs local ChatGPT sign-in and AGENTY_AUTOMATION_CODEX=1 on the Agent host."));
-            else if (provider) inspector.append(div("muted",
-                "Choose the model in your MCP client. Copy the prompt from Run when the request is ready. No API fallback."));
+            else if (provider) inspector.append(div("muted",building ?
+                "Choose a vision model in your MCP client. Copy the prompt from Run when the image is ready." :
+                "Copy the prompt from Run when the request is ready. Choose the model in your MCP client. No API fallback."));
             inspector.append(button("Configure roles…",configureRoles));
         }
         if (!builtins[n.kind]) {
@@ -843,7 +901,7 @@ function editor(v, rec) {
         const mediaPorts = new Map();
         for (const {n} of plan) {
             head.append(el("th",null,n.name));
-            mediaPorts.set(n.id,ports(n).outputs.find(o => o.type === "media")?.id);
+            mediaPorts.set(n.id,ports(n).outputs.find(o => o.type === "media" || o.type === "scene")?.id);
         }
         table.append(head);
         for (let i=0; i<Math.max(...plan.map(p => p.count)); i++) {
@@ -875,6 +933,7 @@ function editor(v, rec) {
         runs.scrollTop = pos;
     }
     function detail(n,i) {
+        inspectorTitle(n.name);
         const r = g.runs[n.id]?.[i];
         inspector.replaceChildren(div("heading",n.name+" · "+(i+1)));
         if (!r) return;
@@ -1007,6 +1066,7 @@ function editor(v, rec) {
         if (mode === "Build") { drawLibrary(); graph(); inspect(); }
         else {
             runList();
+            inspectorTitle("Automation review");
             inspector.replaceChildren(div("heading","Review"),div("muted","Select a stage result to view its files, check findings or approve."));
         }
     }
@@ -1016,7 +1076,7 @@ function editor(v, rec) {
         await workflows.refresh();
         if (mode === "Build" && !rec.closed) {
             drawLibrary(); links();
-            if (current && !inspector.contains(doc.activeElement) && !inspector.querySelector(".au-manage")) inspect();
+            if (current && !inspector.matches(":focus-within") && !inspector.querySelector(".au-manage")) inspect();
         }
     }
     safe(async () => {
@@ -1030,7 +1090,10 @@ function editor(v, rec) {
         await refresh();
     })();
     return {
+        hidden,
         shown: safe(async () => {
+            v._auParams = seatInspector;
+            seatInspector();
             if (mode === "Build") focusCanvas();
             await refresh();
         }),

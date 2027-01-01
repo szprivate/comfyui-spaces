@@ -8,6 +8,7 @@
 //   restore(key)        -> the record's fields for a tab that came back with the page (the key says what it was)
 //   build(rec, key)     -> fill rec.el once, the first time the tab is shown
 //   shown(rec, key)     -> the tab came to the front (each time)
+//   hidden(rec)        -> the tab left the front, release shared panels
 //   isDirty(rec)        -> unsaved changes? closing asks once
 //   dirtyText(rec)      -> what to say about them
 //   dispose(rec)        -> the tab is gone
@@ -91,6 +92,10 @@ export const ViewTabsMixin = {
         const h = this._vtHandler(kind);
         let rec = st.tabs[key];
         if (!rec) rec = st.tabs[key] = { kind, key, el: null, built: false, ...(h && h.restore ? h.restore(key) : {}) };
+        if (st.front !== rec) {
+            if (st.front) this._vtHandler(st.front.kind)?.hidden?.(st.front);
+            st.front = rec;
+        }
         this._vtOn = true;
         this.viewport.classList.add("view-mode");
         const host = this._vtHostEl();
@@ -115,6 +120,8 @@ export const ViewTabsMixin = {
     vtLeave() {
         if (!this._vtOn) return;
         const st = this._vtState();
+        if (st.front) this._vtHandler(st.front.kind)?.hidden?.(st.front);
+        st.front = null;
         this._vtOn = false;
         this.viewport.classList.remove("view-mode");
         if (st.host) st.host.style.display = "none";

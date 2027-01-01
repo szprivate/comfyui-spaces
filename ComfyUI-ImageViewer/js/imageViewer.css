@@ -3644,23 +3644,23 @@ audio.src-media { width: 90%; }
 .ws-display > .src-viewctl .src-mode { width:32px; }
 
 /* Automation document tab */
-.au-root {
+:is(.au-root,.params-panel > .au-inspector) {
     --au-accent: #65d8d1; height:100%; display:flex; flex-direction:column; color:#e4e6eb;
     background:#212326; font:13px/1.45 system-ui,sans-serif; text-align:left; container-type:inline-size;
 }
-.au-root * { box-sizing:border-box }
+:is(.au-root,.params-panel > .au-inspector) * { box-sizing:border-box }
 .au-bar,.au-actions { display:flex; align-items:center; flex-wrap:wrap; gap:5px; padding:8px; }
 .au-bar { border-bottom:1px solid #393d42; }
 .au-spacer { flex:1; }
-.au-root button,.au-root input,.au-root textarea {
+:is(.au-root,.params-panel > .au-inspector) button,:is(.au-root,.params-panel > .au-inspector) input,:is(.au-root,.params-panel > .au-inspector) textarea {
     font:inherit; border:1px solid #41454c; border-radius:5px; padding:5px 9px;
     color:inherit; background:#303338; cursor:pointer; max-width:100%;
 }
-.au-root button:hover,.au-root button[aria-pressed=true] { border-color:var(--au-accent); color:var(--au-accent); }
-.au-root button:disabled,.au-root input:disabled { opacity:.5; cursor:default; }
-.au-root input,.au-root textarea { cursor:text; background:#191b1e; min-width:0; }
-.au-root input.au-title { width:175px; font-weight:600; }
-.au-root button.au-go { background:var(--au-accent); color:#132528; font-weight:600; }
+:is(.au-root,.params-panel > .au-inspector) button:hover,:is(.au-root,.params-panel > .au-inspector) button[aria-pressed=true] { border-color:var(--au-accent); color:var(--au-accent); }
+:is(.au-root,.params-panel > .au-inspector) button:disabled,:is(.au-root,.params-panel > .au-inspector) input:disabled { opacity:.5; cursor:default; }
+:is(.au-root,.params-panel > .au-inspector) input,:is(.au-root,.params-panel > .au-inspector) textarea { cursor:text; background:#191b1e; min-width:0; }
+:is(.au-root,.params-panel > .au-inspector) input.au-title { width:175px; font-weight:600; }
+:is(.au-root,.params-panel > .au-inspector) button.au-go { background:var(--au-accent); color:#132528; font-weight:600; }
 .au-main { display:grid; min-height:0; flex:1; grid-template-columns:172px minmax(0,1fr) 240px; grid-template-rows:minmax(0,1fr); }
 .au-main[data-mode=Run] { grid-template-columns:minmax(0,1fr) 260px; }
 .au-main[data-mode=Run] :is(.au-lib,.au-stage),.au-main[data-mode=Build] .au-runs { display:none; }
@@ -3776,3 +3776,15 @@ audio.src-media { width: 90%; }
 .au-root .au-socket[data-type=COMBO] { --socket:#bf9be1; }
 .au-root button.au-socket[data-type] { border-color:var(--socket,#85cdd0); }
 .au-root button.au-socket[data-type].wired:not(:hover,.picked) { background:var(--socket,#85cdd0); }
+
+
+/* Automation uses the same Inspector dock as Comp. */
+.params-panel.au-mode > :is(.params-content,.imageviewer-tool-panel,.ws-filter),
+.params-panel.au-mode :is(#params-lock-btn,#params-curves-btn) { display:none !important; }
+.params-panel.au-mode #params-title { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.params-panel.au-mode > .au-inspector { flex:1; min-height:0; display:block; height:auto; border:0; }
+.au-main.au-docked { grid-template-columns:172px minmax(0,1fr); }
+.au-main.au-docked[data-mode=Run] { grid-template-columns:minmax(0,1fr); }
+@container (max-width:760px) {
+    .au-main.au-docked[data-mode=Build] { grid-template-columns:minmax(0,1fr); }
+}

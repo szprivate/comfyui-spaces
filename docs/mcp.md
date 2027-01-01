@@ -14,7 +14,9 @@ For connected [Automation reviews](spaces/pages/automation.md#use-gpt-in-codex-f
 | --- | --- |
 | `automation_pending_tasks` | List pending work filtered by run and provider. |
 | `automation_get_task` | Retrieve the brief, a receipt and ordered images for one task. |
-| `automation_submit_result` | Return the receipt with a text reply, structured QA findings or an unavailable verdict. |
+| `automation_submit_result` | Return the receipt with a text reply, structured QA findings, a 3D layout or an unavailable verdict. |
+
+For [Build 3D scene](spaces/pages/automation.md#turn-an-environment-brief-into-a-3d-scene), follow the example returned by `automation_get_task`. Submit camera, object and light data. Spaces saves a new scene and attaches the original concept as a camera reference. The client does not need to modify the open 3D tab.
 
 Use the model in the client to inspect the returned images. Calling `agenty_turn` delegates to the Spaces Agent's own model. Only the artist can approve a shot in Automation.
 

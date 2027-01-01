@@ -31,6 +31,27 @@ class QueueTest(unittest.TestCase):
         self.passed = {"state":"passed","summary":"OK","checks":[
             {"shot":0,"criterion":"Light","result":"pass","note":"Sun to left"}]}
 
+    def test_scene_requires_a_receipt_and_typed_layout(self):
+        job = self.job | {"kind":"buildScene", "files":self.job["files"][:1], "reference":""}
+        for invalid in [job | {"files":[]}, job | {"files":self.job["files"]}, job | {"provider":"codex-cli"}]:
+            with self.assertRaises(ValueError):
+                q.enqueue("me",invalid)
+        q.enqueue("me",job)
+        ident = q.pending("me")["tasks"][0]["task_id"]
+        packet = q.get_task("me",ident)
+        self.assertEqual(len(packet["images"]),1)
+        self.assertNotIn(job["files"][0],json.dumps(packet))
+        scene = packet["result_example"]["scene"]
+        box = scene["objects"][0]
+        for changes in ({"shape":"model"},{"scale":[1,0,2]}, {"position":[0,float("nan"),1]},
+                        {"path":"/tmp/asset.glb"},{"rotation":"90"}):
+            with self.assertRaises(ValueError):
+                q.submit("me",ident,packet["receipt"],{"scene":scene | {"objects":[box | changes]}})
+        q.submit("me",ident,packet["receipt"],{"scene":scene})
+        self.assertEqual(q.status("me",job["id"])["result"]["scene"]["objects"],[box])
+        with self.assertRaises(ValueError):
+            q.submit("me",ident,packet["receipt"],{"scene":scene})
+
     def test_external_windows_and_scope(self):
         j = self.job
         for _ in range(2):

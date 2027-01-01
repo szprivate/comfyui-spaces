@@ -1,5 +1,7 @@
 // Production adapters. Use the same host, auth and document formats as each editor.
 import { api } from "../../scripts/api.js";
+import { makeScene, makePrimitiveItem, makeCameraItem, lookRotation, newId } from "./imageViewer_scene3d.js";
+import { makeLightItem } from "./imageViewer_worldData.js";
 import { app } from "../../scripts/app.js";
 import { queueWithAuth } from "./imageViewer_comfyAuth.js";
 import { asPrompt } from "./imageViewer_compAiWorkflow.js";
@@ -229,7 +231,41 @@ async function render(kind, data, job, checkpoint, name) {
     throw Error("Render status unknown. Check before retrying.");
 }
 
+// Use the same item constructors as the 3D editor. The MCP client supplies
+// layout data only. It never targets an open scene or chooses the save path.
+function environmentScene({camera,objects,lights},concept) {
+    const scene = makeScene();
+    const cam = makeCameraItem("Concept camera", {position:camera.position, fov:camera.fov,
+        resolution:camera.resolution, rotation:lookRotation(camera.position,camera.target),
+        reference:{src:{path:concept},opacity:0,wipe:1}});
+    scene.items.push(cam);
+    scene.activeCamera = cam.id;
+    for (const {shape,name,position,rotation,scale,color} of objects) {
+        const item = makePrimitiveItem(shape,name);
+        delete item.offset; // MCP specifies the centre, not the editor's ground pivot.
+        scene.items.push(Object.assign(item,{position,rotation,scale,color}));
+    }
+    for (const {type,name,position,rotation,color,intensity} of lights) {
+        const light = makeLightItem(newId("light"),type);
+        Object.assign(light.light,{color,intensity});
+        scene.items.push(Object.assign(light,{name,position,rotation}));
+    }
+    return scene;
+}
+
+async function conceptImage(turn,reference) {
+    // A reply can name the final pick among several outputs, but cannot
+    // nominate an arbitrary file on the artist's machine.
+    const images = (turn.files || []).filter(f => f.kind === "image" && f.path && f.path !== reference);
+    const picks = images.length === 1 ? images : images.filter(f => f.path === turn.reply?.trim());
+    if (picks.length !== 1) throw Error("Expected one generated image. Check the Agent turn and choose a final output.");
+    const {path} = await file("resolve",picks[0].path);
+    if (!path) throw Error("The generated image could not be located");
+    return path;
+}
+
 export const host = {
+    saveScene: (layout,attempt,concept) => documentPath("scene",environmentScene(layout,concept),"environment_"+attempt.slice(0,12)),
     enqueue: data => agent("tasks", {action:"enqueue", ...data}),
     cancel: ids => agent("tasks", {action:"cancel", ids}),
     async collect(id, stop) {
@@ -244,16 +280,20 @@ export const host = {
     async run(n, values, row, checkpoint, i) {
         const job = row.job || {};
         const name = "auto_" + row.attempt.slice(0,8) + "_" + (i+1);
-        if (n.kind === "agent") {
+        if (n.kind === "agent" || n.kind === "concept") {
+            if (!values.brief?.trim()) throw Error("Enter a brief before starting the Agent");
             if (!job.turn_id) {
-                const r = await agent("start", {message:values.brief, canvas:"none", title:n.name,
+                const message = n.kind === "concept" ?
+                    "Generate one environment concept image for this brief. Deliver a saved image output and "+
+                    "reply with only its absolute path. Do not build the 3D scene.\n"+values.brief : values.brief;
+                const r = await agent("start", {message, canvas:"none", title:n.name,
                     attachments:values.reference ? [values.reference] : []});
                 job.turn_id = r.turn_id;
                 await checkpoint(job);
             }
             for (;;) {
                 const r = await agent("status",job);
-                if (r.status === "done") return {result:r.reply};
+                if (r.status === "done") return {result:n.kind === "concept" ? await conceptImage(r,values.reference) : r.reply};
                 if (r.status === "error") throw Error(r.error || "Agent task failed");
                 if (r.status === "waiting") row.note = "Respond in Agent · " + (r.waiting?.prompt || "");
                 await wait(750);

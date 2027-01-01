@@ -40,6 +40,8 @@ export const builtins = {
     image: ["Reference", [source], [result]],
     text: ["Text / brief", [input("text", "Text", "text")], [out("result", "Text", "text")]],
     variants: ["Variations", [input("lines", "Values · one per line", "text")], [out("result", "Value", "text")]],
+    concept: ["Generate concept", [brief, reference], [out("result","Image")]],
+    buildScene: ["Build 3D scene", [input("file","Concept image","media"),brief], [out("result","3D scene","scene")]],
     agent: ["Agent task", [brief, reference], [out("result", "Reply", "text")]],
     qa: ["Shot QA", [source, brief, reference], [out("result", "Reviewed"), report]],
     sequence: ["Sequence QA", [source, brief, reference], [out("result", "Reviewed"), report]],
@@ -141,7 +143,7 @@ export function make(kind, data = {}, name) {
     if (kind === "workflow" && !data.types)
         data = {...data,types:workflowTypes(data.graph,data.ui,globalThis.LiteGraph?.registered_node_types)};
     const spec = describe(kind, data);
-    return { id: uid(), kind, name: name || spec.name, data: copy(data), values: {}, locked: [], modes: {},
+    return { id: uid(), kind, ...(kind === "buildScene" ? {provider:"codex"} : {}), name: name || spec.name, data: copy(data), values: {}, locked: [], modes: {},
         exposed: spec.inputs.filter(p => p.show).map(p => p.id), outputs: spec.outputs.map(p => p.id),
         x: 40, y: 40 };
 }

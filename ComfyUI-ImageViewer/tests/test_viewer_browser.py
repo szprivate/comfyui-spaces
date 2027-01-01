@@ -81,6 +81,33 @@ class BrowserTests(unittest.TestCase):
         pg.evaluate("()=>{const all=document.querySelectorAll('comfyui-image-viewer-panel'); if(all[1]) all[1].style.display='none'}")
         return pg
 
+    def automation_ui(self, pg):
+        return pg.locator(".au-root:visible, .params-panel.au-mode:visible")
+
+    def test_automation_dock_inspector(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(4000)
+        pg.evaluate("()=>{__panel.setPanelDocked('params',true); __panel.newSpaceTab('automation')}")
+        main = pg.locator(".au-root:visible")
+        panel = pg.locator("#params-panel.au-mode:visible")
+        main.locator(".au-lib").get_by_text("For",exact=True).click()
+        panel.get_by_label("Count",exact=True).fill("6")
+        panel.get_by_label("Count",exact=True).blur()
+        self.assertIn("6 iterations",main.locator(".au-loops text").text_content())
+        self.assertEqual(main.locator(".au-inspector").count(),0)
+        pg.evaluate("()=>__panel.newSpaceTab('automation')")
+        main.locator(".au-lib").get_by_text("String",exact=True).click()
+        self.assertEqual(panel.get_by_label("Node name").input_value(),"String")
+        pg.evaluate("()=>__panel.switchTab(__panel.vtTabsOf('automation')[0].key)")
+        self.assertEqual(panel.get_by_label("Count",exact=True).input_value(),"6")
+        pg.evaluate("()=>__panel.setPanelDocked('params',false)")
+        self.assertEqual(main.get_by_label("Count",exact=True).input_value(),"6")
+        pg.evaluate("()=>__panel.setPanelDocked('params',true)")
+        self.assertEqual(panel.get_by_label("Count",exact=True).input_value(),"6")
+        pg.evaluate("()=>__panel.newSpaceTab('viewer')")
+        self.assertEqual(panel.count(),0)
+        self.assertEqual(self.errors,[])
+
     def test_automation_from_open_motion_document(self):
         pg = self.motion_page()
         pg.set_default_timeout(4000)
@@ -89,7 +116,7 @@ class BrowserTests(unittest.TestCase):
             window.original = p._mgActive().editor.getScene();
             p.automationFromDocument();
         }""")
-        root = pg.locator(".au-root:visible").first
+        root = self.automation_ui(pg)
         root.locator(".au-node[data-kind=motion]").wait_for()
         self.assertEqual(root.locator(".au-out").count(), 2)
         self.assertTrue(pg.evaluate("""() => {
@@ -115,7 +142,7 @@ class BrowserTests(unittest.TestCase):
             p.newSpaceTab('automation');
             p.renderHistoryPanel();
         }""")
-        root = pg.locator(".au-root:visible").first
+        root = self.automation_ui(pg)
         canvas = root.locator(".au-stage")
         thumbs = pg.locator(".history-thumb:visible")
         thumbs.first.click()
@@ -169,7 +196,7 @@ class BrowserTests(unittest.TestCase):
             };
             __panel.newSpaceTab('automation');
         }""")
-        root = pg.locator(".au-root:visible").first
+        root = self.automation_ui(pg)
         canvas = root.locator(".au-stage")
 
         def drop(target, items):
@@ -197,7 +224,7 @@ class BrowserTests(unittest.TestCase):
         pg = self.page("tabs")
         pg.set_default_timeout(4500)
         pg.evaluate("()=>__panel.newSpaceTab('automation')")
-        root = pg.locator(".au-root:visible").first
+        root = self.automation_ui(pg)
         canvas = root.locator(".au-stage")
         search = canvas.get_by_role("combobox", name="Search nodes")
         options = canvas.get_by_role("option")
@@ -249,7 +276,7 @@ class BrowserTests(unittest.TestCase):
         pg = self.page("tabs")
         pg.set_default_timeout(4500)
         pg.evaluate("()=>__panel.newSpaceTab('automation')")
-        root = pg.locator(".au-root:visible").first
+        root = self.automation_ui(pg)
         canvas = root.locator(".au-stage")
         root.get_by_text("+ Add node", exact=True).click()
         pg.keyboard.press("Enter")
@@ -276,7 +303,7 @@ class BrowserTests(unittest.TestCase):
         pg = self.page("tabs")
         pg.set_default_timeout(4500)
         pg.evaluate("()=>__panel.newSpaceTab('automation')")
-        root = pg.locator(".au-root:visible").first
+        root = self.automation_ui(pg)
         canvas = root.locator(".au-stage")
         root.get_by_text("Review a sequence", exact=True).click()
 
@@ -338,7 +365,7 @@ class BrowserTests(unittest.TestCase):
         pg.set_default_timeout(5000)
         pg.on("dialog", lambda d: d.accept())
         pg.evaluate("()=>__panel.newSpaceTab('automation')")
-        root = pg.locator(".au-root:visible").first
+        root = self.automation_ui(pg)
         lib = root.locator(".au-lib")
         for label in ("Int", "String", "Compare", "Combo", "Boolean Logic", "Join Strings"):
             lib.get_by_text(label,exact=True).wait_for()
@@ -364,7 +391,7 @@ class BrowserTests(unittest.TestCase):
         pg.set_default_timeout(5000)
         pg.on("dialog", lambda d: d.accept())
         pg.evaluate("()=>__panel.newSpaceTab('automation')")
-        root = pg.locator(".au-root:visible").first
+        root = self.automation_ui(pg)
         canvas = root.locator(".au-stage")
         lib = root.locator(".au-lib")
         for label in ("If / Else", "For Each", "Merge", "For"):
@@ -419,7 +446,7 @@ class BrowserTests(unittest.TestCase):
         pg = self.page("tabs")
         pg.set_default_timeout(5000)
         pg.evaluate("()=>__panel.newSpaceTab('automation')")
-        root = pg.locator(".au-root:visible").first
+        root = self.automation_ui(pg)
         canvas = root.locator(".au-stage")
         for label in ("For Each", "Shot QA", "Sequence QA"):
             root.locator(".au-lib").get_by_text(label, exact=True).click()
@@ -464,7 +491,7 @@ class BrowserTests(unittest.TestCase):
         pg = self.page("tabs")
         pg.set_default_timeout(4500)
         pg.evaluate("()=>__panel.newSpaceTab('automation')")
-        root = pg.locator(".au-root:visible").first
+        root = self.automation_ui(pg)
         root.get_by_text("Review a sequence", exact=True).click()
         nodes = root.locator(".au-node")
         self.assertEqual(nodes.count(), 4)
@@ -532,7 +559,7 @@ class BrowserTests(unittest.TestCase):
             };
             __panel.newSpaceTab("automation");
         }""")
-        root = pg.locator(".au-root:visible").first
+        root = self.automation_ui(pg)
         lib = root.locator(".au-lib")
         lib.get_by_text("Previous automation", exact=True).wait_for()
         self.assertNotIn("draft", lib.inner_text().lower())
@@ -590,7 +617,7 @@ class BrowserTests(unittest.TestCase):
 
         pg.route("**/templates/**", template)
         pg.evaluate("()=>__panel.newSpaceTab('automation')")
-        root = pg.locator(".au-root:visible").first
+        root = self.automation_ui(pg)
         catalog = root.locator(".au-templates")
         self.assertFalse(catalog.evaluate("e => e.open"))
         self.assertEqual(requests, [])
@@ -630,7 +657,7 @@ class BrowserTests(unittest.TestCase):
             };
             __panel.newSpaceTab('automation');
         }""")
-        root = pg.locator(".au-root:visible").first
+        root = self.automation_ui(pg)
         root.get_by_text("Variations", exact=True).click()
         root.locator("textarea").fill("one\ntwo")
         root.locator("textarea").blur()
@@ -666,7 +693,7 @@ class BrowserTests(unittest.TestCase):
             };
             __panel.newSpaceTab('automation');
         }""")
-        root = pg.locator(".au-root:visible").first
+        root = self.automation_ui(pg)
         root.get_by_text("Match a look", exact=True).click()
         self.assertEqual(root.locator(".au-world path").count(), 6)
         root.locator("textarea").fill("/seq/a.png\n/seq/b.png")
@@ -676,6 +703,89 @@ class BrowserTests(unittest.TestCase):
         root.get_by_text("Test complete", exact=False).wait_for()
         self.assertEqual(pg.evaluate("plates"), [["/seq/a.png", "/seq/look.png"]])
         self.assertEqual(self.errors, [])
+
+    def test_automation_environment_scene(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(6000)
+        pg.on("dialog",lambda d:d.accept())
+        pg.evaluate("""() => {
+            window.turns = [];
+            window.tasks = [];
+            window.saved = [];
+            window.agentYViewerBridge = {automation: async (action,body) => {
+                if (action === "start") { turns.push(body); return {turn_id:"one"}; }
+                if (action === "status") return {status:"done",reply:"/out/station.png",
+                    files:[{kind:"image",path:"/out/test.png"},{kind:"image",path:"/out/station.png"}]};
+                if (action !== "tasks") throw Error("Unexpected call");
+                if (body.action === "enqueue") { tasks.push(body); return {id:body.id}; }
+                if (!window.readyScene) return {pending:1};
+                return {result:{scene:{camera:{position:[0,2,8],target:[0,1,0],fov:48,resolution:[1920,800]},
+                    objects:[{name:"Platform",shape:"box",position:[0,1,0],rotation:[0,0,0],scale:[6,2,5],color:"#aaaaaa"}],
+                    lights:[{type:"point",name:"Lamp",intensity:90,position:[1,3,1],rotation:[0,0,0],color:"#ff9911"}]}}};
+            }};
+            const fetchApi = window.__fetchApi;
+            window.__fetchApi = async (url, opts) => {
+                if (url === "/imageviewer/automation") return Response.json({path:JSON.parse(opts.body).source});
+                if (url === "/imageviewer/scene") {
+                    saved.push(JSON.parse(opts.body));
+                    return Response.json({path:"/out/station.scene.json"});
+                }
+                return fetchApi(url,opts);
+            };
+            __panel.newSpaceTab("automation");
+        }""")
+        root = self.automation_ui(pg)
+        root.get_by_text("Environment to 3D",exact=True).click()
+        root.locator("textarea").fill("Desert station at sunset")
+        root.locator("[data-kind=buildScene] .au-head").click()
+        self.assertEqual(root.get_by_role("combobox",name="Agent",exact=True).input_value(),"codex")
+        root.get_by_text("Run all",exact=True).click()
+        root.get_by_text("Copy Codex prompt",exact=True).wait_for()
+        self.assertIn("Desert station",pg.evaluate("turns[0].message"))
+        self.assertEqual(pg.evaluate("tasks[0].files"),["/out/station.png"])
+        self.assertEqual(pg.evaluate("tasks[0].brief"),"Desert station at sunset")
+        self.assertEqual(pg.evaluate("tasks[0].kind"),"buildScene")
+        self.assertEqual(pg.evaluate("saved.length"),0)
+        pg.evaluate("window.readyScene=true")
+        root.get_by_text("Complete",exact=True).wait_for()
+        self.assertEqual(pg.evaluate("[turns.length,tasks.length,saved.length]"),[1,1,1])
+        self.assertTrue(pg.evaluate("""async () => {
+            const {parseScene}=await import("/extensions/viewer/imageViewer_scene3d.js");
+            const scene=parseScene(saved[0].scene);
+            return saved[0].rule && !saved[0].current &&
+                scene.items.some(i=>i.kind==="camera" && i.id===scene.activeCamera && i.fov===48 &&
+                    i.resolution[1]===800 && i.reference.src.path==="/out/station.png") &&
+                scene.items.some(i=>i.kind==="primitive" && i.name==="Platform" && i.scale[0]===6) &&
+                scene.items.some(i=>i.kind==="light" && i.light.intensity===90);
+        }"""))
+        root.locator(".au-state").last.click()
+        root.get_by_text("3D scene ↗",exact=True).wait_for()
+        self.assertEqual(self.errors,[])
+
+    def test_automation_concept_rejects_unverified_outputs(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(5000)
+        pg.on("dialog",lambda d:d.accept())
+        pg.evaluate("""() => {
+            window.requests=[];
+            window.agentYViewerBridge={automation:async (action,body)=>{
+                if (action==="start") return {turn_id:"one"};
+                if (action==="status") return {status:"done",reply:"/other/file.png",
+                    files:[{kind:"image",path:"/out/a.png"},{kind:"image",path:"/out/b.png"}]};
+                requests.push(action);
+                throw Error("Unexpected request");
+            }};
+            __panel.newSpaceTab("automation");
+        }""")
+        root = self.automation_ui(pg)
+        root.get_by_text("Environment to 3D",exact=True).click()
+        root.locator("textarea").fill("Desert station at sunset")
+        root.get_by_text("Run all",exact=True).click()
+        root.get_by_text("Needs attention",exact=True).wait_for()
+        root.get_by_text("error",exact=True).click()
+        root.get_by_text("Expected one generated image",exact=False).wait_for()
+        self.assertEqual(pg.evaluate("requests"),[])
+        self.assertEqual(self.errors,[])
 
     def test_automation_external_review(self):
         pg = self.page("tabs")
@@ -693,7 +803,7 @@ class BrowserTests(unittest.TestCase):
             }};
             __panel.newSpaceTab("automation");
         }""")
-        root = pg.locator(".au-root:visible").first
+        root = self.automation_ui(pg)
         root.get_by_text("Review a sequence", exact=True).click()
         root.locator("textarea").fill("/seq/a.png\n/seq/b.png")
         root.locator(".au-head", has_text="Look frame").click()
@@ -725,7 +835,7 @@ class BrowserTests(unittest.TestCase):
         pg.set_default_timeout(4000)
         pg.on("dialog", lambda d: d.accept())
         pg.evaluate("()=>__panel.newSpaceTab('automation')")
-        root = pg.locator(".au-root:visible").first
+        root = self.automation_ui(pg)
         root.get_by_text("Review a sequence", exact=True).click()
         self.assertEqual(root.locator(".au-node").count(), 4)
         self.assertEqual(root.locator(".au-world path").count(), 4)
