@@ -393,6 +393,24 @@ class DockSplitTests(unittest.TestCase):
         }""")
         self.assertFalse(body.get_by_text("Record take", exact=True).is_visible())
         pg.wait_for_function("messages.some(m=>m.type==='timeline' && m.frame===6)",timeout=5000)
+        state = pg.evaluate("""() => {
+            const p=__panel;
+            p.playbackRange={start:2,end:9};
+            const run=(command,frame)=>{
+                input({action:'transport',command,frame});
+                return [p.currentFrame,p.isPlaying];
+            };
+            const states=[run('toggle'),run('toggle'),run('start'),run('prev'),run('next'),
+                run('seek',99),run('toggle'),run('seek',5),run('seek',null),run('end')];
+            const clock=messages.filter(m=>m.type==='timeline').at(-1);
+            input({action:'preview',mode:'local'});
+            states.push(run('prev'));
+            p.playbackRange=null;
+            return {states,clock};
+        }""")
+        self.assertEqual(state["states"], [[6,True],[6,False],[2,False],[2,False],[3,False],
+            [9,False],[2,True],[5,False],[5,False],[9,False],[8,False]])
+        self.assertEqual(state["clock"], {"type":"timeline","frame":9,"start":2,"end":9,"playing":False,"rate":0})
         body.locator("summary",has_text="Quest scene").click()
         body.get_by_text("Update scene",exact=True).click()
         pg.wait_for_function("messages.some(m=>m.type==='endScene')", timeout=10000)

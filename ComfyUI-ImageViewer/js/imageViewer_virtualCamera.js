@@ -430,14 +430,55 @@ export function initVirtualCamera(panel) {
             } catch(err) {stop(err.message);}
         };
     }
+    function playbackRange(s) {
+        const bounds=panel.getTimelineBounds(s.scene.length);
+        const clamp=f=>Math.max(0,Math.min(s.scene.length-1,Math.round(f)));
+        const start=clamp(panel.playbackRange?.start??bounds.min);
+        return {start,end:Math.max(start,clamp(panel.playbackRange?.end??bounds.max))};
+    }
     function timeline(s,force=false) {
-        if(!s.sceneSent || share.value!=="animated") return;
+        if(!s.sceneSent) return;
         const frame=panel.currentFrame||0;
         const rate=s.samples ? s.scene.fps : panel.isPlaying ?
             (panel.fps||s.scene.fps)*speedFactor(panel.playbackSpeed())*(panel.direction||1) : 0;
         if(!force && frame===s.lastFrame && rate===s.lastRate) return;
         s.lastFrame=frame;s.lastRate=rate;
-        send({type:"timeline",frame,rate});
+        send({type:"timeline",frame,rate,playing:!!panel.isPlaying,...playbackRange(s)});
+    }
+
+    // Only the active 3D tab owns the clock. Recording drives it directly
+    // from tracking timestamps and must never be interrupted by a seek.
+    function transport(s,d) {
+        if(!s.sceneSent || s.busy || s.samples || !panel.isPrevizTab()) return;
+        const {start,end}=playbackRange(s);
+        const current=panel.currentFrame||0;
+        if(d.command==="toggle") {
+            if(panel.isPlaying) panel.stop();
+            else {
+                if(current<start || current>=end) {
+                    panel.direction=1;
+                    panel.setFrame(start);
+                }
+                panel.play();
+            }
+        } else {
+            let frame;
+            switch(d.command) {
+                case "start": frame=start;break;
+                case "end": frame=end;break;
+                case "prev": frame=current-1;break;
+                case "next": frame=current+1;break;
+                case "seek":
+                    if(!Number.isSafeInteger(d.frame)) return;
+                    frame=d.frame;break;
+                default: return;
+            }
+            if(panel.isPlaying) panel.stop();
+            panel.direction=1;
+            panel.setFrame(Math.max(start,Math.min(end,frame)));
+        }
+        panel.playBtn.classList.toggle("playing",panel.isPlaying);
+        timeline(s,true);
     }
 
     async function upload(s) {
@@ -467,11 +508,8 @@ export function initVirtualCamera(panel) {
             }
             progress("Preparing scene",0);
             await new Promise(resolve=>setTimeout(resolve,0));check();
-            const end=Math.max(0,s.scene.length-1);
-            const clamp=f=>Math.max(0,Math.min(end,Math.round(f)));
-            const bounds=panel.getTimelineBounds(s.scene.length);
-            const start=clamp(panel.playbackRange?.start??bounds.min);
-            const range={start,end:Math.max(start,clamp(panel.playbackRange?.end??bounds.max)),fps:s.scene.fps};
+            const range={...playbackRange(s),fps:s.scene.fps};
+            const {start}=range;
             const moveId=o=>{
                 while(o && !o.userData.imageViewerItemId) o=o.parent;
                 const item=s.view._entries.get(o?.userData.imageViewerItemId)?.item;
@@ -572,6 +610,7 @@ export function initVirtualCamera(panel) {
             v.requestRender();
             return;
         }
+        if (d.action==="transport") return transport(s,d);
         if (s.ar) return;
         if (d.action==="decoded") {s.inFlight=null;return;}
         if (d.action==="recenter") return recenter();
@@ -651,10 +690,7 @@ export function initVirtualCamera(panel) {
         s.loop=null;
         s.pass=1;
         if (panel.loopMode==="loop") {
-            const bounds=panel.getTimelineBounds(s.scene.length);
-            const clamp=f=>Math.max(0,Math.min(s.scene.length-1,Math.round(f)));
-            const start=clamp(panel.playbackRange?.start ?? bounds.min);
-            const end=Math.max(start,clamp(panel.playbackRange?.end ?? bounds.max));
+            const {start,end}=playbackRange(s);
             s.loop={start,end};
             if (s.first<start || s.first>end) {
                 s.first=start;

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def controller_asset(route):
     name = urlsplit(route.request.url).path[1:] or "index.html"
-    if name not in ("index.html", "controller.js", "monitor.js", "scene.js", "three.module.js", "three.core.js"):
+    if name not in ("index.html", "controller.js", "monitor.js", "timeline.js", "scene.js", "three.module.js", "three.core.js"):
         return route.abort()
     folder = "vendor/three" if name.startswith("three") else "vcam"
     route.fulfill(path=ROOT / folder / name)
@@ -199,13 +199,22 @@ class ControllerHUD(unittest.TestCase):
                 step(140,frame);
                 const moved=new Uint8Array(4);
                 gl.readPixels(171,160,1,1,gl.RGBA,gl.UNSIGNED_BYTE,moved);
+                // Hold A for two renders. Only the rising edge toggles playback.
+                receive({type:"timeline",frame:1,start:0,end:10,playing:false,rate:0});
+                const pad={mapping:"xr-standard",buttons:[],axes:[]};
+                session.inputSources[1].gamepad=pad;
+                pad.buttons[4]={pressed:true};
+                step(150,frame);step(155,frame);
+                pad.buttons[4].pressed=false;
                 const error=gl.getError();
                 session.end();
                 return {poses:sent.filter(m=>m.source==="Quest hands").map(m=>m.p),
                     pixel:Array.from(pixel),moved:Array.from(moved),error,exit:sent.some(m=>m.mode==="browser")};
             }""")
             self.assertEqual(errors, [])
-            self.assertEqual(result["poses"], [[0, 0, -.5]] * 3)
+            self.assertEqual(result["poses"], [[0, 0, -.5]] * 4)
+            self.assertEqual(page.evaluate("sent.filter(m=>m.action==='transport')"),
+                             [{"action":"transport","command":"toggle"}])
             self.assertTrue(result["exit"])
             self.assertEqual(result["error"], 0)
             self.assertLess(result["moved"][0], 60)
@@ -232,4 +241,34 @@ class ControllerHUD(unittest.TestCase):
             self.assertGreater(room["model"],80)
             self.assertEqual(room["error"],0)
             self.assertEqual(room["sent"],[])
+            # Pinch to open the tab, play, then drag from frame 5 to frame 10.
+            page.click("#ar")
+            page.wait_for_function("sent.at(-1)?.mode==='ar'")
+            actions=page.evaluate("""async () => {
+                const T=await import("/three.module.js");
+                const input=session.inputSources[1];
+                input.targetRaySpace="ray";
+                const head=xrFrame.getViewerPose().transform;
+                const aim=new T.Vector3();
+                const frame={...xrFrame,getPose:id=>id!=="ray"?xrFrame.getPose(id):{transform:{
+                    position:head.position,orientation:new T.Quaternion().setFromUnitVectors(
+                        new T.Vector3(0,0,-1),aim.clone().normalize())}}};
+                const select=type=>session.dispatchEvent(Object.assign(new Event(type),{inputSource:input}));
+                const click=()=>{select("selectstart");select("selectend")};
+                const before=sent.length;
+                receive({type:"timeline",frame:0,start:0,end:10,playing:false,rate:0});
+                aim.set(-.34,-.425,-.87);step(210,frame);click();
+                aim.set(0,-.36,-.87);step(230,frame);click();
+                aim.set(0,-.305,-.87);step(245,frame);select("selectstart");
+                aim.x=.31;step(260,frame);select("selectend");
+                receive({type:"settings",recording:true});
+                input.gamepad.buttons[4].pressed=true;
+                step(280,frame);
+                session.end();
+                return sent.slice(before).filter(m=>m.action!=="preview" && m.action!=="rebase");
+            }""")
+            self.assertEqual(errors, [])
+            self.assertEqual(actions,[{"action":"transport","command":"toggle"},
+                                      {"action":"transport","command":"seek","frame":5},
+                                      {"action":"transport","command":"seek","frame":10}])
             browser.close()

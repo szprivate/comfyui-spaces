@@ -24,6 +24,26 @@ Animated transfers support up to one million triangles including instances, 1,02
 
 For heavy scenes, **Snapshot** shares a static preview of up to 65,000 triangles, with optional 256 px base colour thumbnails. **Monitor only** skips the 3D transfer and uses the desktop picture. Passthrough needs a local model.
 
+## Control the timeline from Quest
+
+In **Enter VR** or **Passthrough**, point either hand or controller at **Timeline** in the lower left. A mint dot shows where you are pointing. Pinch or pull the trigger to open the controls.
+
+![Expanded Quest timeline with the playback range, scrub bar and frame controls](../images/quest-timeline.png)
+
+- **Play / Pause** controls the Spaces playhead. The three numbers show the range start, current frame and range end.
+- Hold a pinch or trigger and drag along the bar to scrub. Scrubbing pauses playback. Use **−1** and **+1** for precision or **Start** and **End** to jump.
+- Select **Hide** to return the pinch and trigger gestures to camera control or room placement. Playback can continue with the bar closed.
+
+With Quest Touch controllers, use these shortcuts even when the bar is closed.
+
+| Button | Action |
+| --- | --- |
+| A | Play or pause |
+| B | Pause at the start of the playback range |
+| X / Y | Pause and step back / forward one frame |
+
+During a take the recording controls the clock. Timeline commands become available again when you stop recording. Use **Animated scene** to see motion in the headset. If you expand the playback range beyond the transferred frames, choose **Update scene** in Spaces.
+
 ## Quest 3 Passthrough
 
 Choose **Passthrough** in Quest Browser after the transfer. Allow immersive AR if asked. This button requires WebXR immersive AR support on a secure origin. Start in a clear area with the headset boundary enabled.

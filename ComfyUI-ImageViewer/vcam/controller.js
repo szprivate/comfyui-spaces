@@ -1,3 +1,4 @@
+import {timelineHud} from "./timeline.js";
 import {sceneReceiver,buildScene,roomPlacement} from "./scene.js";
 import {placeMonitor,createLensHud,handCamera,localViewfinder,scoutTexture,scoutObject} from "./monitor.js";
 import * as T from "./three.module.js";
@@ -303,6 +304,8 @@ async function enterVR(ar) {
     const monitor=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:local?.texture || texture,toneMapped:false}));
     scene.add(monitor);
     const lensHud=createLensHud(T,monitor,send);
+    const transport=timelineHud(T,send);
+    scene.add(transport.mesh);
     const ray=new T.Raycaster(), beam=new T.Line(new T.BufferGeometry().setFromPoints([
         new T.Vector3(),new T.Vector3(0,0,-1)]),new T.LineBasicMaterial({color:0x73f8cc}));
     scene.add(beam);
@@ -321,16 +324,23 @@ async function enterVR(ar) {
     const offset=new T.Vector3();
     const actions=new AbortController();
     const on=(type,handler)=>xr.addEventListener(type,handler,{signal:actions.signal});
+    const moving=new Set();
+    on("selectstart",({inputSource:input})=>{
+        if(!moving.size && transport.press(input)) return;
+        if(ar) {
+            moving.add(input);
+            placement.select(input,true);
+        } else if(input.handedness==="left") {rig.reset();send({action:"recenter"});}
+        else send({action:"record"});
+    });
+    on("selectend",({inputSource:input})=>{
+        transport.release(input);
+        if(moving.delete(input)) placement.select(input,false);
+    });
     if(ar) {
         monitor.visible=hint.visible=beam.visible=false;
-        on("selectstart",e=>placement.select(e.inputSource,true));
-        on("selectend",e=>placement.select(e.inputSource,false));
-        on("squeezestart",placement.reset);
+        on("squeezestart",()=>{moving.clear();placement.reset();});
     } else {
-        on("selectstart",e=>{
-            if(e.inputSource.handedness==="left") {rig.reset();send({action:"recenter"});}
-            else send({action:"record"});
-        });
         on("squeezestart",e=>{
             if(e.inputSource.handedness==="left") {send({action:"still"});return;}
             if (!settings.edit || settings.recording || e.inputSource.handedness!=="right") return;
@@ -345,6 +355,7 @@ async function enterVR(ar) {
         updateWorld=null;playback?.dispose();
         scene.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});lensHud.dispose();texture.dispose();renderer.dispose();
         textures.forEach(map=>map.dispose());
+        transport.dispose();
         hint.material.map.dispose();
         local?.dispose();
         xr=null;send({action:"preview",mode:"browser"});send({action:"rebase"});
@@ -357,6 +368,11 @@ async function enterVR(ar) {
         const head=frame.getViewerPose(space);
         if (!head) return;
         const inputs=Array.from(xr.inputSources);
+        for(const input of moving) if(!inputs.includes(input)) {
+            moving.delete(input);
+            placement.select(input,false);
+        }
+        transport.update(head.transform,inputs,frame,space,clock,settings.recording || !!moving.size || !!held);
         // The entire motion lives here. Advance between clock messages and
         // settle on the desktop frame during scrubs, holds and dropped links.
         const dtClock=Math.max(0,Math.min(150,performance.now()-clock.time));
@@ -437,7 +453,12 @@ async function enterVR(ar) {
             placeMonitor(T,monitor,head.transform,left,rightGrip,aspect,paired ? tracked : null);
         lensHud.update(right?.gamepad?.axes,t,settings);
         monitor.material.color.setHex(settings.recording?0xffbbbb:0xffffff);
-        if (monitor.visible && local) local.draw(renderer,scene,monitor,beam,tracked,settings);
+        if (monitor.visible && local) {
+            const visible=transport.mesh.visible;
+            transport.mesh.visible=false;
+            try {local.draw(renderer,scene,monitor,beam,tracked,settings);}
+            finally {transport.mesh.visible=visible;}
+        }
         renderer.render(scene,camera);
     });
 }
