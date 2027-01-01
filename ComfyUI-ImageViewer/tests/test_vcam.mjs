@@ -272,21 +272,20 @@ test("passthrough camera starts at its placed pose, follows a parent and retains
     assert.ok(Math.abs(track.sample(pose(100),1,0,[],16).position[2]-3)<1e-6);
 });
 
-test("director frame faces the eye without rotating the shot and retains the gate on inspection",()=>{
+test("director frame follows the headset and retains the camera aspect during inspection",()=>{
     const frame=new T.Object3D();
-    const head={position:new T.Vector3(.2,.2,0),orientation:new T.Quaternion()};
-    const camera={position:new T.Vector3(0,0,-.55),orientation:new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),.7)};
-    const before=camera.orientation.clone();
+    const head={position:new T.Vector3(.2,1.7,-.3),
+        orientation:new T.Quaternion().setFromEuler(new T.Euler(.2,.8,.1))};
+    const offset=()=>frame.position.clone().sub(head.position).applyQuaternion(head.orientation.clone().invert());
     for(const aspect of [9/16,2.39]) {
-        assert.ok(placeFrame(T,frame,head,camera,aspect,false));
-        assert.ok(frame.position.equals(camera.position));
-        const forward=frame.getWorldDirection(new T.Vector3());
-        assert.ok(forward.dot(head.position.clone().sub(camera.position).normalize())>.9999);
+        placeFrame(frame,head,aspect,false);
+        assert.ok(offset().distanceTo(new T.Vector3(0,-.065,-1.15))<1e-6);
+        assert.ok(frame.quaternion.equals(head.orientation));
+        assert.ok(Math.abs(frame.scale.x/frame.scale.y-aspect)<1e-6);
         const width=frame.scale.x;
-        assert.ok(placeFrame(T,frame,head,camera,aspect,true));
+        placeFrame(frame,head,aspect,true);
+        assert.ok(offset().distanceTo(new T.Vector3(0,0,-1.15))<1e-6);
         assert.ok(frame.scale.x>width);
         assert.ok(Math.abs(frame.scale.x/frame.scale.y-aspect)<1e-6);
-        assert.ok(camera.orientation.equals(before));
-        assert.ok(camera.position.equals(new T.Vector3(0,0,-.55)));
     }
 });

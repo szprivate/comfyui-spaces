@@ -65,22 +65,39 @@ export function placeMonitor(T, monitor, head, left, right, aspect, rig=null) {
     return true;
 }
 
-// The gate faces the operator. Its size, viewing angle and inspection mode
-// never change the lens or the tracked pose that gets recorded.
-export function placeFrame(T,frame,head,tracked,aspect,expanded) {
-    const wide=expanded ? 1.48 : .36, tall=expanded ? .91 : .46;
+// Keep the gate and controls in view even with both controllers at waist
+// height. The tracked transform belongs only to the taking camera.
+export function placeFrame(frame,head,aspect,expanded) {
+    const wide=expanded ? 1.48 : .76, tall=expanded ? .91 : .48;
     const width=Math.min(wide,tall*aspect);
     frame.scale.set(width,width/aspect,1);
-    if(expanded) {
-        frame.quaternion.copy(head.orientation);
-        frame.position.set(0,0,-1.15).applyQuaternion(frame.quaternion).add(head.position);
-    } else {
-        frame.position.copy(tracked.position);
-        if(frame.position.distanceTo(head.position)<.14) return false;
-        frame.up.set(0,1,0).applyQuaternion(head.orientation);
-        frame.lookAt(head.position);
+    frame.quaternion.copy(head.orientation);
+    frame.position.set(0,expanded?0:-.065,-1.15).applyQuaternion(frame.quaternion).add(head.position);
+}
+
+// The outline and controls never depend on an image, shader or grip pose.
+export function directorFrame(T,picture) {
+    const frame=new T.Object3D();
+    frame.add(picture);
+    const rim=new T.MeshBasicMaterial({transparent:true,depthTest:false,depthWrite:false,toneMapped:false});
+    const edge=()=>{
+        const bar=new T.Mesh(new T.PlaneGeometry(1,1),rim);
+        bar.renderOrder=9901;
+        frame.add(bar);
+        return bar;
+    };
+    const sides=[edge(),edge()], ends=[edge(),edge()];
+    function updateRim(recording) {
+        rim.color.setHex(recording ? 0xff443b : 0xb9ffed);
+        const x=.003/frame.scale.x,y=.003/frame.scale.y;
+        for(let i=0;i<2;i++) {
+            sides[i].scale.set(x,1,1);
+            sides[i].position.x=(i-.5)*(1+x);
+            ends[i].scale.set(1+2*x,y,1);
+            ends[i].position.y=(i-.5)*(1+y);
+        }
     }
-    return true;
+    return {frame,updateRim};
 }
 
 // The room stays in stereo. Only the film gate samples the camera texture.
@@ -92,22 +109,20 @@ export function directorMaterial(T,picture,depth) {
         uniforms:{
             picture:{value:picture},depthMap:{value:depth},gain:{value:1},
             nearFar:{value:new T.Vector2()},focusDistance:{value:1},blur:{value:0},
-            aspect:{value:1},recording:{value:false}
+            aspect:{value:1}
         },
         defines:depth ? {LOCAL_DEPTH:1} : {},
         vertexShader:`
             varying vec2 gate;
             void main(){
-                // Extend the quad slightly so the border never crops the shot.
-                gate=(uv-.5)*1.018+.5;
-                gl_Position=projectionMatrix*modelViewMatrix*vec4(position.xy*1.018,0.,1.);
+                gate=uv;
+                gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
             }`,
         fragmentShader:`
             varying vec2 gate;
             uniform sampler2D picture,depthMap;
             uniform float gain,focusDistance,blur,aspect;
             uniform vec2 nearFar;
-            uniform bool recording;
             #ifdef LOCAL_DEPTH
             float distanceAt(vec2 uv) {
                 float d=texture2D(depthMap,uv).r;
@@ -115,9 +130,6 @@ export function directorMaterial(T,picture,depth) {
             }
             #endif
             void main(){
-                vec2 edge=min(gate,1.-gate)/max(fwidth(gate),vec2(.00001));
-                float line=min(edge.x,edge.y);
-                if(line < -2.) discard;
                 vec3 rgb=texture2D(picture,gate).rgb;
                 #ifdef LOCAL_DEPTH
                 if(blur>0.) {
@@ -138,8 +150,7 @@ export function directorMaterial(T,picture,depth) {
                     }
                 }
                 #endif
-                vec3 rim=recording ? vec3(1.,.04,.02) : vec3(.64,1.,.89);
-                gl_FragColor=vec4(mix(rim,rgb*gain,smoothstep(-.8,0.,line)),1.);
+                gl_FragColor=vec4(rgb*gain,1.);
                 #include <colorspace_fragment>
             }`
     });
@@ -150,7 +161,6 @@ export function updateFrame(material,settings,aspect) {
     const u=material.uniforms;
     u.gain.value=2**ev;
     u.aspect.value=aspect;
-    u.recording.value=!!settings.recording;
     u.blur.value=0;
     if(!u.depthMap.value || !(focus>0 && aperture>0)) return;
     u.nearFar.value.fromArray(clip);
@@ -241,7 +251,7 @@ export function lensStick(fields=lensFields) {
 
 export function createLensHud(T,monitor,send,director=false) {
     const canvas=document.createElement("canvas");
-    canvas.width=960;canvas.height=director?76:180;
+    canvas.width=960;canvas.height=director?128:180;
     const ctx=canvas.getContext("2d"), texture=new T.CanvasTexture(canvas);
     texture.colorSpace=T.SRGBColorSpace;
     const strip=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({
@@ -251,7 +261,7 @@ export function createLensHud(T,monitor,send,director=false) {
     const stick=lensStick(director ? frameFields : lensFields);
     if(director) {
         strip.material.depthTest=false;
-        strip.renderOrder=9901;
+        strip.renderOrder=9902;
     }
     let last;
     function update(axes,time,settings) {
@@ -262,7 +272,7 @@ export function createLensHud(T,monitor,send,director=false) {
             Object.assign(settings,change);
         }
         // Cancel the parent's nonuniform scale to keep text readable in portrait.
-        const width=Math.min(director ? .94 : .44,Math.max(.29,monitor.scale.x));
+        const width=Math.min(director ? .94 : .44,Math.max(director ? .70 : .29,monitor.scale.x));
         strip.scale.set(width/monitor.scale.x,width*canvas.height/canvas.width/monitor.scale.y,1);
         strip.position.y=-.5-strip.scale.y*.56;
         const {mm,focus,aperture,ev=0}=settings;
@@ -276,13 +286,17 @@ export function createLensHud(T,monitor,send,director=false) {
             ctx.fillStyle="#091014e8";
             ctx.beginPath();ctx.roundRect(0,0,960,76,15);ctx.fill();
             ctx.font="600 39px system-ui";
-            values[1]="Foc "+focus;
+            values[1]="Focus "+focus;
             values[2]=aperture ? "ƒ/"+aperture : "DOF off";
             values.push((ev>0?"+":"")+ev+" EV");
             values.forEach((value,i)=>{
                 ctx.fillStyle=i===stick.selected ? "#83f0d7" : "#eef4fa";
                 ctx.fillText(value,120+i*240,52,224);
             });
+            ctx.fillStyle="#091014e8";
+            ctx.beginPath();ctx.roundRect(45,80,870,48,13);ctx.fill();
+            ctx.fillStyle="#c6d6de";ctx.font="500 30px system-ui";
+            ctx.fillText("Right stick   ← →  Select     ↑ ↓  Adjust       Grip   Enlarge",480,114,836);
             texture.needsUpdate=true;
             return;
         }

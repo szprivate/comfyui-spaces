@@ -1,6 +1,6 @@
 import {timelineHud} from "./timeline.js";
 import {sceneReceiver,buildScene,roomPlacement,sceneCameraPose} from "./scene.js";
-import {directorMaterial,updateFrame,placeFrame,placeMonitor,createLensHud,handCamera,localViewfinder,scoutTexture,scoutObject} from "./monitor.js";
+import {directorFrame,directorMaterial,updateFrame,placeFrame,placeMonitor,createLensHud,handCamera,localViewfinder,scoutTexture,scoutObject} from "./monitor.js";
 import * as T from "./three.module.js";
 const $=id=>document.getElementById(id);
 const status=text=>$("status").textContent=text;
@@ -95,7 +95,7 @@ function connect(token) {
         if(msg.type==="beginScene" || msg.type==="scenePart" || msg.type==="endScene") {
             try {
                 if(msg.type==="beginScene") {
-                    $("vr").disabled=$("ar").disabled=true;
+                    $("vr").disabled=$("ar").disabled=$("arCamera").disabled=true;
                     status("Receiving animated scene…");
                 }
                 const next=receiveScene(msg);
@@ -105,7 +105,7 @@ function connect(token) {
                     $("feed").disabled=!next.meshes.length;
                     if($("feed").disabled) $("feed").value="desktop";
                     $("vr").disabled=false;
-                    $("ar").disabled=!next.meshes.length;
+                    $("ar").disabled=$("arCamera").disabled=!next.meshes.length;
                     const n=next.meshes.length;
                     status(n ? "Scene ready · "+n+(n===1?" mesh":" meshes")+" · "+(next.header.end-next.header.start+1)+" frames" :
                         "Monitor only · no supported meshes");
@@ -122,7 +122,7 @@ function connect(token) {
             $("feed").disabled=!proxy.length || !settings.filmHeight;
             if ($("feed").disabled) $("feed").value="desktop";
             $("vr").disabled=false;
-            $("ar").disabled=!proxy.length;
+            $("ar").disabled=$("arCamera").disabled=!proxy.length;
             status(proxy.length ? "Scene ready · select Enter VR" :
                 msg.shared ? "Monitor only · no supported meshes" : "Monitor only · mesh sharing off");
         }
@@ -255,19 +255,19 @@ async function detectVR() {
     };
     const [vr,ar]=await Promise.all([supported("immersive-vr"),supported("immersive-ar")]);
     $("vrControls").hidden=!vr && !ar;
-    $("ar").hidden=$("arHelp").hidden=!ar;
+    $("ar").hidden=$("arCamera").hidden=$("arHelp").hidden=!ar;
     $("vr").hidden=!vr;
     return vr || ar;
 }
 $("vr").disabled=true;
 const vrSupported=detectVR();
-for(const id of ["vr","ar"]) $(id).onclick=async()=>{
+for(const id of ["vr","ar","arCamera"]) $(id).onclick=async()=>{
     if(!settings.type || xr) return;
-    if(id==="ar" && settings.recording) return status("Stop recording before entering Passthrough.");
-    try {await enterVR(id==="ar");} catch(e) {status(e.message);xr?.end();}
+    if(id!=="vr" && settings.recording) return status("Stop recording before entering Passthrough.");
+    try {await enterVR(id!=="vr",id==="arCamera");} catch(e) {status(e.message);xr?.end();}
 };
 
-async function enterVR(ar) {
+async function enterVR(ar,startCamera) {
     xr=await navigator.xr.requestSession(ar?"immersive-ar":"immersive-vr",{optionalFeatures:["local-floor","hand-tracking"]});
     const renderer=new T.WebGLRenderer({antialias:true,alpha:ar});
     if(ar) renderer.setClearColor(0,0);
@@ -319,25 +319,39 @@ async function enterVR(ar) {
         renderer.toneMapping=T.LinearToneMapping;
         monitor.renderOrder=9900;
     }
-    scene.add(monitor);
-    const lensHud=createLensHud(T,monitor,send,ar);
+    const director=ar ? directorFrame(T,monitor) : null;
+    const display=director?.frame || monitor;
+    scene.add(display);
+    const lensHud=createLensHud(T,display,send,ar);
     const transport=timelineHud(T,send,ar ? switchMode : null);
     scene.add(transport.mesh);
     const ray=new T.Raycaster(), beam=new T.Line(new T.BufferGeometry().setFromPoints([
         new T.Vector3(),new T.Vector3(0,0,-1)]),new T.LineBasicMaterial({color:0x73f8cc}));
     scene.add(beam);
     let lastFrame=0, lastSent=0, seenImage;
-    // Before the first two-hand pose there is no transform for the world.
-    // Explain how to acquire it instead of leaving the operator in darkness.
+    // Keep tracking feedback visible even when there is no picture yet.
     const tip=document.createElement("canvas");
     tip.width=768;tip.height=96;
     const ctx=tip.getContext("2d");
-    ctx.fillStyle="#101a25";ctx.fillRect(0,0,768,96);
-    ctx.font="500 32px system-ui";ctx.fillStyle="#ffffff";ctx.textAlign="center";
-    ctx.fillText("Hold both hands apart in front of you",384,58);
-    const hint=new T.Mesh(new T.PlaneGeometry(.62,.0775),
-        new T.MeshBasicMaterial({map:new T.CanvasTexture(tip),depthTest:false}));
+    const hint=new T.Mesh(new T.PlaneGeometry(.68,.085),
+        new T.MeshBasicMaterial({map:new T.CanvasTexture(tip),transparent:true,
+            depthTest:false,depthWrite:false,toneMapped:false}));
+    hint.renderOrder=9903;
     scene.add(hint);
+    let lastHint;
+    function showHint(head,message) {
+        hint.visible=!!message;
+        if(!message) return;
+        if(message!==lastHint) {
+            lastHint=message;
+            ctx.fillStyle="#101a25";ctx.fillRect(0,0,768,96);
+            ctx.font="500 34px system-ui";ctx.fillStyle="#ffffff";ctx.textAlign="center";
+            ctx.fillText(message,384,59,736);
+            hint.material.map.needsUpdate=true;
+        }
+        hint.quaternion.copy(head.orientation);
+        hint.position.set(0,ar?-.065:-.12,ar?-1.15:-.9).applyQuaternion(hint.quaternion).add(head.position);
+    }
     const offset=new T.Vector3();
     const actions=new AbortController();
     const on=(type,handler)=>xr.addEventListener(type,handler,{signal:actions.signal});
@@ -358,7 +372,7 @@ async function enterVR(ar) {
         if(settings.recording || moving.size) return;
         placing=!placing;
         resetCamera();
-        monitor.visible=hint.visible=false;
+        monitor.visible=display.visible=hint.visible=false;
         seenImage=null;
         preview();
     }
@@ -368,17 +382,17 @@ async function enterVR(ar) {
             moving.add(input);
             placement.select(input,true);
         } else if(input.handedness==="left") {rig.reset();send({action:"recenter"});}
-        else send({action:"record"});
+        else if(!ar || monitor.visible || settings.recording) send({action:"record"});
     });
     on("selectend",({inputSource:input})=>{
         transport.release(input);
         if(moving.delete(input)) placement.select(input,false);
     });
     if(ar) {
-        monitor.visible=hint.visible=beam.visible=false;
+        monitor.visible=display.visible=hint.visible=beam.visible=false;
         on("squeezestart",({inputSource})=>{
             if(placing) {moving.clear();placement.reset();}
-            else if(inputSource.handedness==="left") send({action:"still"});
+            else if(inputSource.handedness==="left" && monitor.visible) send({action:"still"});
             else if(inputSource.handedness==="right") inspecting=inputSource;
         });
         on("squeezeend",({inputSource})=>{
@@ -404,6 +418,8 @@ async function enterVR(ar) {
         local?.dispose();
         xr=null;send({action:"preview",mode:"browser"});send({action:"rebase"});
     },{once:true});
+    // Apply this after the initial scene refit, which starts in placement mode.
+    if(startCamera) placing=false;
     await renderer.xr.setSession(xr);
     preview();
     origin=null;if(!ar) send({action:"rebase"});
@@ -440,23 +456,25 @@ async function enterVR(ar) {
             }
         }
         const poseOf=hand=>{
-            const input=inputs.find(i=>i.handedness===hand);
-            const grip=input?.gripSpace && frame.getPose(input.gripSpace,space);
-            const wrist=!grip && input?.hand?.get("wrist");
-            return grip || (wrist && frame.getJointPose(wrist,space));
+            // Touch and hand tracking can briefly expose two sources per side.
+            for(const input of inputs) {
+                if(input.handedness!==hand) continue;
+                const grip=input.gripSpace && frame.getPose(input.gripSpace,space);
+                if(grip) return grip;
+                const wrist=input.hand?.get("wrist");
+                const joint=wrist && frame.getJointPose(wrist,space);
+                if(joint) return joint;
+            }
         };
         const left=poseOf("left")?.transform, rightGrip=poseOf("right")?.transform;
         const paired=source==="hands";
         const tracked=paired ? rig.sample(left,rightGrip) :
             source==="head" ? head.transform : source==="left" ? left : rightGrip;
-        const sticks=inputs.find(i=>i.handedness==="left")?.gamepad?.axes;
+        const axesFor=hand=>inputs.find(i=>i.handedness===hand && i.gamepad?.axes?.length>=4)?.gamepad.axes;
+        const sticks=axesFor("left");
         if(sticks?.length>=4) offset.add(new T.Vector3(sticks[2],0,sticks[3])
             .applyQuaternion(new T.Quaternion().copy(head.transform.orientation)).multiplyScalar(dt*2));
-        hint.visible=paired && !tracked;
-        if(hint.visible) {
-            hint.quaternion.copy(head.transform.orientation);
-            hint.position.set(0,-.12,-.9).applyQuaternion(hint.quaternion).add(head.transform.position);
-        }
+        if(!ar) showHint(head.transform,paired && !tracked && "Hold both hands apart in front of you");
         const cameraPose=tracked && {
             position:new T.Vector3().copy(tracked.position).add(offset),
             orientation:new T.Quaternion().copy(tracked.orientation)
@@ -516,11 +534,23 @@ async function enterVR(ar) {
             texture.needsUpdate=true;
             monitor.userData.aspect=img.naturalWidth/img.naturalHeight;
         }
-        const aspect=local ? settings.aspect : monitor.userData.aspect;
-        monitor.visible=!!tracked && (local ? world.visible : !!seenImage) &&
-            (ar ? placeFrame(T,monitor,head.transform,tracked,aspect,expanded || source==="head")
-                : placeMonitor(T,monitor,head.transform,left,rightGrip,aspect,paired ? tracked : null));
-        lensHud.update(right?.gamepad?.axes,t,settings);
+        const aspect=(!local && monitor.userData.aspect) || settings.aspect || 16/9;
+        monitor.visible=!!tracked && (local ? world.visible : !!seenImage);
+        if(ar) {
+            display.visible=true;
+            placeFrame(display,head.transform,aspect,expanded);
+            director.updateRim(settings.recording);
+            let reason="";
+            if(!tracked) {
+                if((paired || source==="left") && !left) reason="Left grip missing · bring it into view";
+                else if(!rightGrip) reason="Right grip missing · bring it into view";
+                else reason="Hold both grips level and apart";
+            } else if(!monitor.visible) reason=local ? "Waiting for the placed scene" : "Waiting for desktop video";
+            showHint(head.transform,reason);
+        } else if(monitor.visible) {
+            monitor.visible=placeMonitor(T,monitor,head.transform,left,rightGrip,aspect,paired ? tracked : null);
+        }
+        lensHud.update(axesFor("right"),t,settings);
         if(ar) {
             if(monitor.visible) updateFrame(material,settings,aspect);
             renderer.toneMappingExposure=monitor.visible ? .62 : 1;
@@ -542,7 +572,7 @@ async function enterVR(ar) {
                         orientation:world.quaternion.clone().multiply(new T.Quaternion().fromArray(q))
                     };
                 }
-                local.draw(renderer,scene,monitor,beam,lensPose,
+                local.draw(renderer,scene,display,beam,lensPose,
                     ar ? {...settings,expanded,scale:1/world.scale.x} : settings);
             } finally {
                 scene.background=background;

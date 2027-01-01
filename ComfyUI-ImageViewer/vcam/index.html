@@ -24,8 +24,8 @@ button,select{min-height:42px;min-width:42px;padding:0 12px;white-space:nowrap;t
 select{font-size:16px}
 #vrControls{position:absolute;display:flex;gap:6px;justify-content:center;flex-wrap:wrap;width:100%;top:56px;left:50%;transform:translateX(-50%)}
 #arHelp,#timelineHelp{flex-basis:100%;text-align:center;text-shadow:0 1px 3px #000;background:var(--glass);padding:5px}
-#vr,#ar{background:#83f0d7;color:#11161a}
-#vr:disabled,#ar:disabled{opacity:.55}
+#vr,#ar,#arCamera{background:#83f0d7;color:#11161a}
+#vr:disabled,#ar:disabled,#arCamera:disabled{opacity:.55}
 button:active,button[aria-pressed=true]{color:var(--mint);border-color:var(--mint);background:#123d39eb}
 #status{padding:7px 12px;font-size:12px;font-weight:500;max-width:45%;text-align:center}
 #full{font-size:21px;padding:0 8px}
@@ -72,9 +72,10 @@ section{gap:4px}footer{bottom:48px}
 <button id="rec">● Rec</button><button id="still">Save pose</button></section>
 <div id="vrControls"><select aria-label="Track camera with" id="source"><option value="hands">Two hands</option><option value="head">Head</option><option value="left">Left grip</option><option value="right">Right grip</option></select>
 <select aria-label="Monitor picture" id="feed"><option value="local">Quest preview</option><option value="desktop">Desktop feed</option></select>
-<button id="vr">Enter VR</button><button id="ar" hidden disabled>Passthrough</button>
+<button id="vr">Enter VR</button><button id="ar" hidden disabled>Passthrough · Place</button>
+<button id="arCamera" hidden disabled>Passthrough · Camera</button>
 <small id="timelineHelp">Point at Timeline and pinch or pull a trigger. A plays or pauses, B returns to start, X and Y step frames.</small>
-<small id="arHelp" hidden>Passthrough · Pinch to place the scene. Select Camera to film. Hold the right grip to enlarge the frame. Use Quest preview for depth of field.</small></div>
+<small id="arHelp" hidden>Choose Place to position the scene or Camera to film immediately. Hold the right grip to enlarge the frame. Use Quest preview for depth of field.</small></div>
 <footer id="sliders" hidden><label><span id="mmLabel">mm</span><input id="mm" type="range" min="5" max="250"></label>
 <label><span id="focusLabel">Focus</span><input id="focus" type="range" min=".1" max="30" step=".1"></label>
 <label><span id="apertureLabel">F-stop</span><input id="aperture" type="range" min="0" max="22" step=".1"></label></footer>

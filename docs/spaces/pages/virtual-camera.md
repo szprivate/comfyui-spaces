@@ -8,7 +8,7 @@ Use a phone or Quest as a camera in Image Viewer’s 3D space. Each take is an i
 
 Open **Window → Virtual Camera** in 3D. Choose a perspective camera under **Start from**, or use the current view. **Camera rig** creates a moving platform. **Lens** controls the shot and **Tracking** controls smoothing, scale, horizon and axis locks. While paired, the connection and recording controls stay at the top. Expand **Takes** to open a saved camera.
 
-For a Quest, set up **Quest scene** before pairing. Use **Quest USB** with a data cable or **Pair device · Wi-Fi** with trusted HTTPS. In Quest Browser, **Enter VR** puts you inside the scene to film it. **Passthrough** lets you place the model in your room and film it from there.
+For a Quest, set up **Quest scene** before pairing. Use **Quest USB** with a data cable or **Pair device · Wi-Fi** with trusted HTTPS. In Quest Browser, **Enter VR** puts you inside the scene to film it. **Passthrough · Place** lets you position the model in your room. **Passthrough · Camera** opens the director’s frame directly.
 
 ## Send an animated scene to Quest
 
@@ -46,7 +46,7 @@ During a take the recording controls the clock. Timeline commands become availab
 
 ## Quest 3 Passthrough
 
-In Quest Browser, choose **Two hands** and **Quest preview** for a handheld director’s frame. **Head**, **Left grip**, **Right grip** and **Desktop feed** also work. Choose **Passthrough** after the transfer. Allow immersive AR if asked. This button requires WebXR immersive AR support on a secure origin. Start in a clear area with the headset boundary enabled.
+In Quest Browser, choose **Two hands** and **Quest preview** to aim with both controllers. **Head**, **Left grip**, **Right grip** and **Desktop feed** also work. After the transfer, choose **Passthrough · Camera** to start filming or **Passthrough · Place** to position the scene first. Allow immersive AR if asked. Passthrough requires WebXR immersive AR support on a secure origin. Start in a clear area with the headset boundary enabled.
 
 If the old Timeline still appears in a corner without **Camera**, [update the installed desktop app](../../install.md#update-spaces-desktop), restart the ComfyUI server that serves Spaces, close the old Quest Browser tab and pair again.
 
@@ -63,8 +63,8 @@ Placement lasts for this session. It does not edit the scene or snap objects to 
 
 ![Passthrough toolbar with Timeline and Camera](../images/quest-camera.png)
 
-1. Point at **Camera** beside **Timeline** and pinch or pull a trigger. If the timeline is expanded, select **Hide** first. The model stays fixed while you film.
-2. Hold both hands level and about 32 cm apart. The director’s frame appears between them. Move your hands to compose the shot. Looking around the frame leaves the composition unchanged in **Two hands** mode. Use the left trigger or left pinch to level the camera and clear the stick offset.
+1. If the toolbar says **Place**, you are already in Camera mode. Otherwise point at **Camera** beside **Timeline** and pinch or pull a trigger. If the timeline is expanded, select **Hide** first. The model stays fixed while you film.
+2. Hold both hands level and about 32 cm apart. The frame and lens controls stay centred in your headset. In **Two hands** mode, move the controllers to compose the shot. Turning your head only moves the display. If a grip drops out, bring the indicated controller back into view. Use the left trigger or left pinch to level the camera and clear the stick offset.
 3. Point away from the toolbar and use the right trigger or right pinch to start a take. Repeat to stop and save. Squeeze the left grip to save a still camera pose. The left stick moves the virtual camera and the right stick controls the [lens](#quest-3).
 4. Select **Place** to adjust the scene again. While recording, stop and save first.
 
@@ -120,7 +120,7 @@ Running `python install.py install --devices` checks for an existing Android Deb
 1. Enable Developer Mode for your headset in the Meta Horizon app. Meta may require developer account verification.
 2. Connect the Quest with a USB data cable. Put on the headset and allow USB debugging for your own Mac when prompted, which can happen on the first **Quest USB** click. If prompted during pairing, click **Quest USB** again after approval. Leave only the Quest connected as an Android device. For diagnostics with the private Mac copy, run `~/.imageviewer/platform-tools/36.0.2-darwin/adb devices`.
 3. In a 3D scene, choose **Window → Virtual Camera**. Choose what to send under **Quest scene** and click **Quest USB**. The viewer forwards only the controller service and asks the headset to open it. If needed, open **http://localhost:9443** manually in Quest Browser.
-4. Enter the six digits on the Mac, press **Connect**, then wait for **Scene ready** and select **Enter VR** or **Passthrough**. Keep the cable connected and clear of your feet. Click **Disconnect** when finished.
+4. Enter the six digits on the Mac, press **Connect**, then wait for **Scene ready** and select **Enter VR**, **Passthrough · Place** or **Passthrough · Camera**. Keep the cable connected and clear of your feet. Click **Disconnect** when finished.
 
 On subsequent sessions start at step 3. For the following commands substitute the full path above if using the private copy. If port 9443 is occupied, check `adb -d reverse --list`. Image Viewer will not overwrite an existing mapping. If an interrupted session left its own mapping behind, remove it with `adb -d reverse --remove tcp:9443`.
 

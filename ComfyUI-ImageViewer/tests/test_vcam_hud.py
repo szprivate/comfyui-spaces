@@ -163,7 +163,7 @@ class ControllerHUD(unittest.TestCase):
                 const initial=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1], moved=initial.slice();
                 moved[12]=2;
                 const motion=new Uint8Array(new Float32Array([...initial,...moved]).buffer);
-                const packet={header:[{start:0,end:1}],lights:[],textures:[],
+                const packet={header:[{start:0,end:1,refit:true}],lights:[],textures:[],
                     nodes:[{initial,parent:-1,motion:btoa(String.fromCharCode(...motion))}],
                     geometries:[{attributes:{position:{data:btoa(String.fromCharCode(...bytes)),size:3}},
                         morph:{},groups:[],start:0,count:3}],
@@ -277,10 +277,10 @@ class ControllerHUD(unittest.TestCase):
                 gl.readPixels(171,160,1,1,gl.RGBA,gl.UNSIGNED_BYTE,screen);
                 window.cameraPixels=[blank[3],screen[3],gl.getError()];
                 select("squeezestart");step(285,frame);
-                gl.readPixels(240,160,1,1,gl.RGBA,gl.UNSIGNED_BYTE,screen);
+                gl.readPixels(285,160,1,1,gl.RGBA,gl.UNSIGNED_BYTE,screen);
                 window.expandedPixel=screen[3];
                 select("squeezeend");step(295,frame);
-                gl.readPixels(240,160,1,1,gl.RGBA,gl.UNSIGNED_BYTE,screen);
+                gl.readPixels(285,160,1,1,gl.RGBA,gl.UNSIGNED_BYTE,screen);
                 window.normalPixel=screen[3];
                 click();
                 receive({type:"settings",recording:true,aspect:2,mm:200,filmHeight:18,scale:1,clip:[.1,100],shift:[0,0]});
@@ -312,6 +312,42 @@ class ControllerHUD(unittest.TestCase):
                              [{"action":"transport","command":"toggle"},
                                       {"action":"transport","command":"seek","frame":5},
                                       {"action":"transport","command":"seek","frame":10}])
+            # Start directly in Camera with Touch controllers well below the
+            # field of view. Even losing a grip must leave lens controls visible.
+            page.click("#arCamera")
+            page.wait_for_function("sent.at(-1)?.mode==='ar-local'")
+            result = page.evaluate("""() => {
+                const head=xrFrame.getViewerPose().transform;
+                head.position.x=0;
+                let missing=true;
+                const low={...xrFrame,getPose:id=>missing && id==="left" ? null : {transform:{
+                    position:new DOMPointReadOnly(id==="left"?-.2:.2,-.8,-.25),
+                    orientation:new DOMPointReadOnly(0,0,0,1)}}};
+                const pixel=(x,y)=>{
+                    const p=new Uint8Array(4);
+                    gl.readPixels(x,y,1,1,gl.RGBA,gl.UNSIGNED_BYTE,p);
+                    return p[3];
+                };
+                receive({type:"timeline",frame:0,rate:0});
+                receive({type:"settings",aspect:2,mm:50,focus:2,ev:0,aperture:0,filmHeight:18,scale:1,clip:[.1,100],shift:[0,0]});
+                const start=sent.length;
+                step(340,low);
+                const waiting=[pixel(164,150),pixel(164,110),sent.length-start];
+                missing=false;
+                const pad=session.inputSources[1].gamepad;
+                pad.axes=[0,0,0,-1];
+                step(360,low);
+                const live=[pixel(164,160),pixel(164,110),gl.getError()];
+                const events=sent.slice(start);
+                session.end();
+                return {waiting,live,events};
+            }""")
+            self.assertEqual(errors, [])
+            self.assertEqual(result["waiting"], [255,255,0])
+            self.assertEqual(result["live"], [255,255,0])
+            self.assertTrue(any(m.get("mm")==51 for m in result["events"]))
+            pose=next(m for m in result["events"] if m.get("source")=="Passthrough hands")
+            self.assertAlmostEqual(pose["p"][1],(-.8+.35)*.3/.8,places=5)
             browser.close()
 
     def test_director_frame_depth_and_exposure(self):

@@ -16,7 +16,7 @@ export function timelineHud(T,send,switchMode) {
     const shortcuts=new Map(), hits=new Map();
     const buttons=["start","prev","toggle","next","end"];
     let open=false, clock, drag, pending, lastSeek, lastSent, previous, filming;
-    let anchored=false;
+    let anchored=false, hasRange=false;
     const forward=new T.Vector3(), bearing=new T.Vector3();
     const command=(command,frame)=>send({action:"transport",command,frame});
     const mint="#83f0d7";
@@ -52,7 +52,7 @@ export function timelineHud(T,send,switchMode) {
         if(hit.id==="mode") {
             switchMode();
             hits.clear();
-        } else if(hit.id==="open" || hit.id==="close") {
+        } else if(hasRange && (hit.id==="open" || hit.id==="close")) {
             open=!open;
             anchored=false;
             hits.clear();
@@ -92,12 +92,12 @@ export function timelineHud(T,send,switchMode) {
                 box(324,0,188,h,22,hot("mode")?"#267769":"#153c3bf5");
                 text(filming?"Place":"Camera",418,44,mint);
             }
-            text("Timeline",86,44,mint);
-            if(clock.playing) {
+            text(hasRange?"Timeline":"Waiting for timeline",hasRange?86:158,44,mint,hasRange?29:25);
+            if(hasRange && clock.playing) {
                 ctx.fillStyle=mint;
                 ctx.beginPath();ctx.moveTo(170,33);ctx.lineTo(188,44);ctx.lineTo(170,55);ctx.fill();
             }
-            text(f,clock.playing?246:233,44);
+            if(hasRange) text(f,clock.playing?246:233,44);
         } else {
             text("Timeline",90,37,mint);
             text(clock.start+"   /   "+f+"   /   "+clock.end,384,37);
@@ -124,8 +124,9 @@ export function timelineHud(T,send,switchMode) {
         filming=cameraActive;
         clock=state;
         hits.clear();
-        mesh.visible=!locked && Number.isInteger(clock.start) && Number.isInteger(clock.end);
-        if(!mesh.visible) { open=anchored=false;drag=pending=undefined; }
+        hasRange=Number.isInteger(clock.start) && Number.isInteger(clock.end);
+        mesh.visible=!locked && (hasRange || !!switchMode);
+        if(!mesh.visible || (!hasRange && open)) { open=anchored=false;drag=pending=undefined; }
         // xr-standard buttons 4/5 correspond to A/B on the right, X/Y on the left.
         for(const input of shortcuts.keys()) if(!inputs.includes(input)) shortcuts.delete(input);
         for(const input of inputs) {
@@ -134,7 +135,7 @@ export function timelineHud(T,send,switchMode) {
             const mask=(pad.buttons[4]?.pressed?1:0)|(pad.buttons[5]?.pressed?2:0);
             const down=mask & ~(shortcuts.get(input)||0);
             shortcuts.set(input,mask);
-            if(!mesh.visible || drag || !down) continue;
+            if(!mesh.visible || !hasRange || drag || !down) continue;
             const right=input.handedness==="right";
             command(down&1 ? (right?"toggle":"prev") : (right?"start":"next"));
         }
