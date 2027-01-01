@@ -2143,10 +2143,10 @@ export class Model3DView {
     }
 
     /** Place every item as it stands at `frame`, animation included. */
-    applyFrame(frame) {
+    applyFrame(frame, sampling=false) {
         if (!this.scene3d || !this.libs) return;
         this.sceneFrame = frame;
-        this._syncControlsCamera();
+        if (!sampling) this._syncControlsCamera();
         const { THREE } = this.libs;
         const activeId = this._mainThroughId();
         const fps = this.scene3d.fps || 24;
@@ -2156,7 +2156,7 @@ export class Model3DView {
         for (const item of this.scene3d.items || []) {
             const entry = this._entries.get(item.id);
             if (!entry) continue;
-            if (entry.editMesh && (item.blenderCache || entry.simVertices)) this._meshSimulation(entry, item, frame);
+            if (!sampling && entry.editMesh && (item.blenderCache || entry.simVertices)) this._meshSimulation(entry, item, frame);
             // Set-driven keys add to the channels, and a model's blendshapes go on (imageViewer_rig3dExtras.js).
             const base = evaluateIn(this.scene3d, item, frame);
             const at = this._rigDriven ? this._rigDriven(item, base, frame, entry) : base;
@@ -2202,6 +2202,7 @@ export class Model3DView {
                 if (at.fileClips || entry.seqDriven) this._seqDriveMixer(entry, at.fileClips || [], fps);
                 else entry.mixer.setTime(Math.max(0, frame / fps));
             }
+            if (sampling) continue; // Quest motion bake must not trigger media seeks or cache reads.
             // A film on an image plane is sought to the frame, never played.
             if (entry.video) this._videoPlaneSeek(entry, item, frame);
             // A plate's picture is the frame's, from the server.
@@ -2211,8 +2212,8 @@ export class Model3DView {
                 this._queueCacheReload(entry, item);
             }
         }
-        if (this._shadeSync) this._shadeSync();
-        this._syncTemplates(layers);
+        if (!sampling && this._shadeSync) this._shadeSync();
+        if (!sampling) this._syncTemplates(layers);
         // Constraints (imageViewer_constraints.js) move their items now that
         // everything they follow has its own channels in place.
         this._applyConstraints(frame);
@@ -2221,6 +2222,7 @@ export class Model3DView {
         this._rigApplyAll();
         this._poseCars();
         this._poseGroupedCameras();
+        if (sampling) return;
         // The gizmo is a controller, not an object; its handles live in the
         // helper, which has to be told the item moved under it.
         if (this.gizmoHelper && this.gizmo && this.gizmo.object) this.gizmoHelper.updateMatrixWorld();

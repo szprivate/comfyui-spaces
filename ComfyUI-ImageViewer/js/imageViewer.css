@@ -3321,24 +3321,49 @@ audio.src-media { width: 90%; }
 #context-editor button[type=submit] { background:#295c87; }
 .space-menubar { flex-wrap: wrap; min-height: 26px; flex: 0 0 auto; padding: 0 4px; background: #1d1d1d; border-bottom: 1px solid #333; }
 
-.vc-body { flex: 1; min-height: 0; overflow: auto; padding: 10px; font-size: 12px; }
-.vc-body h4 { font-size: 12px; margin: 15px 0 7px; padding-top: 8px; border-top: 1px solid color-mix(in srgb,currentColor 20%,transparent); }
-.vc-body small { display: block; opacity: .8; line-height: 1.45; }
-.vc-body > label, .vc-controls, .vc-takes { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 7px 0; }
-.vc-body label span, .vc-controls span { margin-right: auto; }
-.vc-body input[type=number], .vc-body textarea { background: transparent; color: inherit; border: 1px solid color-mix(in srgb,currentColor 30%,transparent); border-radius: 4px; padding: 4px; width: 76px; }
-.vc-body select { max-width: 62%; }
-.vc-body .previz-btn { height: auto; padding: 5px 8px; }
-.vc-body .recording { color: white; background: #ad2935; }
-.vc-status { font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
-.vc-pairing img { width: min(100%,235px); image-rendering: pixelated; display: block; margin: 8px auto; }
-.vc-pairing textarea { width: 94%; height: 48px; font-size: 11px; }
-.vc-pairing code { display: block; font-size: 26px; letter-spacing: .15em; overflow-wrap: anywhere; margin: 4px 0 8px; }
-.vc-body small[hidden] {display:none}
-
-.vc-body details { margin: 10px 0; }
-.vc-body summary { cursor: pointer; font-weight: 600; }
-.vc-body fieldset { border: 0; padding: 0 0 8px; min-width: 0; }
+.vc-body { flex:1; min-height:0; overflow:auto; padding:0 12px 14px; font-size:var(--ws-size,12px); color:var(--sp-text); }
+.vc-body [hidden] {display:none!important}
+.vc-bar { position:sticky; top:0; z-index:2; padding:10px 0; background:var(--sp-panel); }
+.vc-status { display:flex; align-items:center; gap:7px; font-weight:600; line-height:1.45; overflow-wrap:anywhere; }
+.vc-status::before { content:""; width:7px; height:7px; flex:none; border-radius:50%; background:var(--sp-muted); }
+.vc-bar.live .vc-status::before { background:#56c694; }
+.vc-bar:has(.recording) .vc-status::before { background:#ff606c; }
+.vc-body small,.vc-result { display:block; color:var(--sp-muted); line-height:1.45; }
+.vc-body .vc-result:not(:empty) { margin-top:8px; color:var(--sp-text); }
+.vc-controls,.vc-row { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin:7px 0; }
+.vc-controls span,.vc-row span { margin-right:auto; }
+.vc-body .vc-bar .vc-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin:8px 0 0; }
+.vc-start { padding:5px 0; }
+.vc-body input[type=number],.vc-body textarea,.vc-body select {
+    background:var(--sp-button); color:inherit; border:1px solid var(--sp-line); border-radius:5px;
+    padding:4px 6px; min-width:0; min-height:26px; box-sizing:border-box; font:inherit;
+}
+.vc-body input[type=number] { width:76px; }
+.vc-body input[type=checkbox],.vc-body progress { accent-color:var(--sp-accent); }
+.vc-body progress { width:100%; margin-top:8px; }
+.vc-body select { max-width:64%; text-overflow:ellipsis; }
+.vc-body .previz-btn { height:auto; min-width:0; padding:6px 8px; font:inherit; overflow-wrap:anywhere; white-space:normal; }
+.vc-body .previz-btn:disabled { opacity:.5; }
+.vc-body .vc-primary,.vc-body .vc-record:not(:disabled) {
+    background:color-mix(in srgb,var(--sp-accent) 16%,var(--sp-panel)); border-color:var(--sp-accent); font-weight:600;
+}
+.vc-body .vc-record::before { content:"●"; color:#ff606c; margin-right:6px; }
+.vc-body .vc-record.recording { color:white; background:#ad2935; border-color:#ad2935; }
+.vc-body .vc-record.recording::before { content:"■"; color:white; }
+.vc-body details { border-top:1px solid var(--sp-line); }
+.vc-body details[open] { padding-bottom:12px; }
+.vc-body summary { cursor:pointer; padding:11px 0; font-weight:600; }
+.vc-body summary::marker { color:var(--sp-muted); }
+.vc-body details[open] summary span { display:none; }
+.vc-body summary span { float:right; color:var(--sp-muted); font-weight:400; }
+.vc-body details > .previz-btn,.vc-body fieldset > .previz-btn { width:100%; margin-top:8px; }
+.vc-body fieldset { border:0; padding:0 0 8px; margin:0; min-width:0; }
+.vc-body .vc-takes { display:grid; gap:4px; }
+.vc-body .vc-takes button { text-align:left; }
+.vc-pairing { overflow-wrap:anywhere; }
+.vc-pairing img { width:min(100%,210px); image-rendering:pixelated; display:block; margin:8px auto; }
+.vc-pairing textarea { width:100%; height:48px; font-size:11px; }
+.vc-pairing code { display:block; font-size:24px; letter-spacing:.15em; margin:4px 0 8px; }
 
 /* Workspace chrome. All colours follow imageViewer_theme's live palette. */
 .panel-container {

@@ -1,3 +1,5 @@
+import {questScene, transferScene, selectedMeshes} from "./imageViewer_questScene.js";
+import {speedFactor} from "./imageViewer_playSpeed.js";
 import {buildRig,bakeCamera,levelPose,presets} from "./imageViewer_cameraRig.js";
 import { api } from "../../scripts/api.js";
 import * as S from "./imageViewer_scene3d.js";
@@ -51,12 +53,12 @@ export function initVirtualCamera(panel) {
     }
     const body=add(host,"div","","vc-body");
     const status=add(body,"div","Offline","vc-status");
-    const row=(label,kind="input")=>{
-        const r=add(body,"label"); add(r,"span",label);
+    const row=(parent,label,kind="input")=>{
+        const r=add(parent,"label","","vc-row"); add(r,"span",label);
         return add(r,kind);
     };
-    function number(label,min,max,value,step=1) {
-        const el=row(label);
+    function number(parent,label,min,max,value,step=1) {
+        const el=row(parent,label);
         Object.assign(el,{type:"number",min,max,step,value});
         el.onchange=()=>{ el.value=Math.max(min,Math.min(max,el.value==="" ? value : Number(el.value))); sync(); };
         return el;
@@ -66,49 +68,98 @@ export function initVirtualCamera(panel) {
         b.onclick=async()=>{try {await fn();} catch(e){status.textContent=e.message;}};
         return b;
     }
-    const camera=row("Start from","select");
-    const controls=add(body,"div","","vc-controls");
-    const pair=button(controls,"Pair device",connect);
+    function section(title,open=false) {
+        const box=add(body,"details");
+        box.open=open;
+        add(box,"summary",title);
+        return box;
+    }
+    const bar=add(body,"div","","vc-bar");
+    bar.append(status);
+    const controls=add(bar,"div","","vc-controls");
+    const pair=button(controls,"Pair device · Wi-Fi",()=>connect(false));
+    pair.title="Pair a phone or Quest over Wi-Fi";
     const quest=button(controls,"Quest USB",()=>connect(true));
+    quest.classList.add("vc-primary");
     const disconnect=button(controls,"Disconnect",()=>stop());
+    const actions=add(bar,"div","","vc-controls");
+    const record=button(actions,"Record take",toggle);
+    record.classList.add("vc-record");
+    const still=button(actions,"Save pose",()=>save(true));
+    const center=button(controls,"Recenter",recenter);
     const pairing=add(body,"div","","vc-pairing");
-    const help=add(body,"small","Pair on a trusted Wi-Fi network. The paired device receives your 3D viewport.");
-    const tracking=add(body,"h4","Tracking");
-    const scale=number("Units per metre",.1,100,1,.1);
-    const smooth=number("Smoothing (ms)",0,1500,60,10);
+    const help=add(body,"small","Pair a phone or Quest on trusted Wi-Fi, or connect a Quest with a USB data cable.");
+    const start=add(body,"div","","vc-start");
+    const camera=row(start,"Start from","select");
+    const transfer=section("Quest scene",true);
+    const summary=add(transfer.querySelector("summary"),"span");
+    const share=row(transfer,"Send","select");
+    for(const [id,title] of [["animated","Animated scene"],["snapshot","Snapshot"],["off","Monitor only"]])
+        add(share,"option",title).value=id;
+    const scope=row(transfer,"Include","select");
+    add(scope,"option","Visible scene").value="all";
+    add(scope,"option","Selected objects").value="selected";
+    const maps=row(transfer,"Texture maps","select");
+    const edit=row(transfer,"Allow object moves");
+    edit.type="checkbox";
+    const description=add(transfer,"small");
+    const progressBar=add(transfer,"progress");
+    progressBar.hidden=true;
+    const result=add(transfer,"div","","vc-result");
+    result.setAttribute("role","status");
+    const update=button(transfer,"Update scene",()=>upload(session));
+    update.hidden=true;
+    share.onchange=()=>{
+        const full=share.value==="animated", off=share.value==="off";
+        summary.textContent=share.selectedOptions[0].textContent;
+        const previous=maps.value;
+        maps.replaceChildren();
+        for(const size of full?[0,256,512,1024]:[0,256])
+            add(maps,"option",size?size+" px":"Off").value=size;
+        if([...maps.options].some(o=>o.value===previous)) maps.value=previous;
+        maps.parentElement.hidden=edit.parentElement.hidden=off;
+        scope.parentElement.hidden=!full;
+        if(off) edit.checked=false;
+        description.textContent=off?"Only the camera picture is sent. The VR space stays empty.":
+            full?"Send geometry, lights and motion for VR or Passthrough. Choose objects in the Outliner.":
+            "Quick static preview of up to 65,000 triangles. Optional base colour thumbnails.";
+    };
+    share.onchange();
+    const lensBox=section("Lens",true);
+    const focal=number(lensBox,"Focal length (mm)",5,500,35,.1);
+    const focus=number(lensBox,"Focus distance",.01,10000,5,.1);
+    const aperture=number(lensBox,"F-stop (0 = off)",0,64,0,.1);
+    add(lensBox,"small","Focus and aperture apply to USD cameras and Blender renders.");
+    const tracking=section("Tracking");
+    const scale=number(tracking,"Units per metre",.1,100,1,.1);
+    const smooth=number(tracking,"Smoothing (ms)",0,1500,60,10);
+    const translation=row(tracking,"Track translation"), rotation=row(tracking,"Track rotation");
+    for(const el of [translation,rotation]){
+        el.type="checkbox";el.checked=true;el.onchange=reset;
+    }
+    const horizon=row(tracking,"Horizon lock");horizon.type="checkbox";
     const locks=[];
     for (const label of ["Lock position","Lock rotation"]) {
-        const r=add(body,"div","","vc-controls");add(r,"span",label);
+        const r=add(tracking,"div","","vc-controls");add(r,"span",label);
         for (const axis of "XYZ") {
             const l=add(r,"label",axis), c=add(l,"input");c.type="checkbox";locks.push(c);
+            c.setAttribute("aria-label",label+" "+axis);
         }
     }
     scale.addEventListener("change",reset);
     for (const lock of locks) lock.onchange=reset;
-    const center=button(controls,"Recenter",recenter);
-    add(body,"h4","Lens");
-    const focal=number("Focal length (mm)",5,500,35,.1);
-    const focus=number("Focus distance",.01,10000,5,.1);
-    const aperture=number("F-stop (0 = off)",0,64,0,.1);
-    add(body,"small","Focus and aperture apply to saved USD cameras and Blender renders.");
-    add(body,"h4","Takes");
-    const actions=add(body,"div","","vc-controls");
-    const record=button(actions,"Record take",toggle);
-    const still=button(actions,"Save pose",()=>save(true));
-    body.insertBefore(actions,tracking);
-    const takes=add(body,"div","","vc-takes");
-    add(body,"h4","Quest 3");
-    const share=row("Share mesh preview");share.type="checkbox";share.checked=true;
-    const maps=row("Share colour thumbnails");maps.type="checkbox";
-    const edit=row("Allow object moves");edit.type="checkbox";
-    share.onchange=()=>{ maps.disabled=edit.disabled=!share.checked; if(!share.checked) edit.checked=false; };
-    add(body,"small","Quest preview uses a snapshot of up to 65,000 triangles. Optional thumbnails share small copies of base colour textures with the paired device. Choose Two hands and Quest preview before entering VR.");
+    const rig=section("Camera rig");
+    const takeBox=section("Takes");
+    const takes=add(takeBox,"div","","vc-takes");
+    const takeCount=add(takeBox.querySelector("summary"),"span");
+    const empty=add(takeBox,"small","Record a take or save a pose to add a camera here.");
+    function countTakes() {
+        takeCount.textContent=takes.childElementCount;
+        empty.hidden=!!takes.childElementCount;
+    }
     let session=null;
     const scene=()=>panel.previzScene();
     const source=()=>scene()?.items.find(i=>i.id===camera.value);
-    const rig=add(body,"details");
-    body.insertBefore(rig,controls);
-    add(rig,"summary","Camera rig");
     const fields=add(rig,"fieldset");
     function field(label,tag="input") {
         const r=add(fields,"label","","vc-controls");
@@ -197,13 +248,6 @@ export function initVirtualCamera(panel) {
         const view=panel._modelView();
         await install([bakeCamera(view.libs.THREE,scene(),source(),view)]);
     });
-    const horizon=row("Horizon lock");horizon.type="checkbox";
-    body.insertBefore(horizon.parentElement,locks[0].parentElement.parentElement);
-    const translation=row("Track translation"), rotation=row("Track rotation");
-    for(const el of [translation,rotation]){
-        el.type="checkbox";el.checked=true;el.onchange=reset;
-        body.insertBefore(el.parentElement,horizon.parentElement);
-    }
     function lens() {
         // A current view through a camera includes overscan in cam.fov.
         // Start from the authored lens just as for an explicit camera selection.
@@ -217,9 +261,17 @@ export function initVirtualCamera(panel) {
     function refresh() {
         fields.disabled=type.disabled=bake.disabled=!!session;
         camera.disabled=pair.disabled=quest.disabled=share.disabled=!!session;
-        maps.disabled=!!session || !share.checked;
-        disconnect.disabled=!session;
-        center.disabled=record.disabled=still.disabled=!session?.pose;
+        maps.disabled=!!session;
+        scope.disabled=!!session?.busy || !!session?.samples;
+        disconnect.hidden=!session;
+        pair.hidden=quest.hidden=!!session;
+        center.hidden=actions.hidden=!session?.paired || !!session?.ar;
+        bar.classList.toggle("live",!!session?.paired);
+        start.hidden=!!session?.paired;
+        update.hidden=!session?.sceneSent || share.value!=="animated";
+        update.disabled=!!session?.busy || !!session?.samples;
+        edit.disabled=!!session?.busy || !!session?.samples || !!session?.ar;
+        center.disabled=record.disabled=still.disabled=!session?.pose || !!session?.busy;
         still.disabled ||= !!session?.samples;
         record.textContent=session?.samples?"Stop & save":"Record take";
         record.classList.toggle("recording",!!session?.samples);
@@ -243,6 +295,7 @@ export function initVirtualCamera(panel) {
                 panel.previzChanged();
             });
         }
+        countTakes();
     }
     camera.onchange=lens;
     // Keep lens edits when the camera dropdown is revisited.
@@ -257,6 +310,7 @@ export function initVirtualCamera(panel) {
     }
     function sync() {
         if (!session?.paired) return;
+        timeline(session,true);
         const {base,view,entry,cam}=session;
         const [w,h]=S.cameraResolution(base);
         const aspect=entry ? w/h : viewfinderRect(view,null)?.aspect || cam.aspect;
@@ -284,6 +338,7 @@ export function initVirtualCamera(panel) {
         if (s.switched && scene()!==s.scene) s.scene.activeCamera=s.previous;
         session=null;
         clearInterval(s.timer);
+        s.finish?.(false);
         s.ws.close();
         s.view._vcamDraw=s.view._vcamStop=s.view._vcamLens=null;
         if (s.view.controls) s.view.controls.enabled=s.controls;
@@ -293,7 +348,7 @@ export function initVirtualCamera(panel) {
             s.view.requestRender();
         }
         status.textContent=message;
-        pairing.replaceChildren(); help.hidden=false; refresh();
+        pairing.replaceChildren(); help.hidden=false; result.textContent="";progressBar.hidden=true;transfer.open=true;share.onchange();refresh();
     }
     function connect(usb=false) {
         if (session) return;
@@ -305,6 +360,7 @@ export function initVirtualCamera(panel) {
         url.protocol=url.protocol==="https:"?"wss:":"ws:";
         const ws=new WebSocket(url);
         const s=session={view,scene:scene(),item,ws,ids:[],controls:view.controls?.enabled,previous:panel.previzLookingThrough()};
+        help.hidden=true;
         status.textContent="Connecting to local ComfyUI…";
         refresh();
         view._vcamStop=()=>stop();
@@ -352,7 +408,7 @@ export function initVirtualCamera(panel) {
                 } else if (msg.event==="error") stop(msg.message);
                 else if (msg.event==="paired") {
                     pairing.replaceChildren(); help.hidden=true;
-                    s.paired=true;
+                    s.paired=true;refresh();
                     if (s.item) {panel.previzLookThroughHere(s.item.id);s.switched=true;}
                     const cam=view.activeCameraObject();
                     if (!cam.isPerspectiveCamera)
@@ -374,14 +430,98 @@ export function initVirtualCamera(panel) {
             } catch(err) {stop(err.message);}
         };
     }
+    function timeline(s,force=false) {
+        if(!s.sceneSent || share.value!=="animated") return;
+        const frame=panel.currentFrame||0;
+        const rate=s.samples ? s.scene.fps : panel.isPlaying ?
+            (panel.fps||s.scene.fps)*speedFactor(panel.playbackSpeed())*(panel.direction||1) : 0;
+        if(!force && frame===s.lastFrame && rate===s.lastRate) return;
+        s.lastFrame=frame;s.lastRate=rate;
+        send({type:"timeline",frame,rate});
+    }
+
+    async function upload(s) {
+        if(!s?.sceneSent || s.busy || s.samples || session!==s) return;
+        s.busy=true;
+        const ids=[];
+        const check=()=>{
+            if(session!==s || s.ws.readyState!==1 || scene()!==s.scene) throw Error("Session closed.");
+        };
+        function progress(label,value) {
+            check();
+            progressBar.hidden=false;
+            progressBar.value=value;
+            result.textContent=label+" · "+Math.round(value*100)+"%";
+        }
+        try {
+            transfer.open=true;
+            refresh();
+            const shared=share.value!=="off";
+            if(share.value!=="animated") {
+                const thumbs=shared && +maps.value ? previewTextures(doc) : null;
+                const meshes=shared ? scout(s.view,ids,thumbs) : [];
+                send({type:"scene",shared,meshes,textures:thumbs?.textures});
+                s.ids=ids;
+                result.textContent=shared ? meshes.length+" mesh groups shared" : "Desktop feed only";
+                return;
+            }
+            progress("Preparing scene",0);
+            await new Promise(resolve=>setTimeout(resolve,0));check();
+            const end=Math.max(0,s.scene.length-1);
+            const clamp=f=>Math.max(0,Math.min(end,Math.round(f)));
+            const bounds=panel.getTimelineBounds(s.scene.length);
+            const start=clamp(panel.playbackRange?.start??bounds.min);
+            const range={start,end:Math.max(start,clamp(panel.playbackRange?.end??bounds.max)),fps:s.scene.fps};
+            const moveId=o=>{
+                while(o && !o.userData.imageViewerItemId) o=o.parent;
+                const item=s.view._entries.get(o?.userData.imageViewerItemId)?.item;
+                if(!movable(item)) return -1;
+                if(!ids.includes(item)) ids.push(item);
+                return ids.indexOf(item);
+            };
+            const selection=scope.value==="selected" ? new Set(panel.previzSelectedIds()) : null;
+            const packet=await questScene(s.view,doc,{range,textureSize:+maps.value,moveId,progress,selection});
+            const scopeKey=selection ? JSON.stringify([...selection].sort()) : "all";
+            packet.header.refit=scopeKey!==s.scopeKey;
+            progress("Sending scene",0);
+            const cache=await transferScene(packet,s.cache,msg=>{check();send(msg);},()=>s.ws.bufferedAmount,progress);
+            progress("Waiting for Quest",1);
+            await new Promise((resolve,reject)=>{
+                s.finish=ok=>ok ? resolve() : reject(Error("Quest did not confirm. Update the scene to retry."));
+                s.timeout=setTimeout(()=>s.finish(false),30000);
+            });
+            check();
+            s.ids=ids;
+            s.cache=cache;s.scopeKey=scopeKey;
+            const n=packet.meshes.length;
+            summary.textContent=n ? (range.end-start+1)+" frames" : "Monitor only";
+            if(n) transfer.open=false;
+            result.textContent=n ?
+                n+(n===1?" mesh":" meshes")+" · "+(range.end-start+1)+" frames · "+packet.textures.length+" maps" :
+                "No supported visible meshes. Using the desktop feed.";
+            timeline(s,true);
+        } catch(e) {
+            if(session===s) {
+                s.cache=null;transfer.open=true;
+                result.textContent=e.message;
+                send({type:"sceneError",message:e.message});
+            }
+        } finally {
+            clearTimeout(s.timeout);
+            s.finish=null;s.busy=false;
+            if(session===s) {progressBar.hidden=true;refresh();sync();}
+        }
+    }
+
     function preview(s) {
         const canvas=doc.createElement("canvas");
         let last=0,busy=false;
         s.view._vcamDraw=()=>{
             const now=performance.now(), src=s.view.canvas;
+            if(session===s) timeline(s);
             // Local XR renders directly from the current grip pose. For a streamed
             // monitor keep only one JPEG in flight until the headset decodes it.
-            if (session!==s || scene()!==s.scene || busy || s.localPreview ||
+            if (session!==s || scene()!==s.scene || busy || s.busy || s.localPreview ||
                 now-last<(s.desktopPreview ? 33 : 100) || s.ws.bufferedAmount>150000 ||
                 (s.inFlight!=null && now-s.inFlight<500) || !src.width || !src.height) return;
             const frame=s.sceneSent ? viewfinderRect(s.view,s.entry?.item) :
@@ -410,24 +550,35 @@ export function initVirtualCamera(panel) {
         if (d.action==="scene") {
             if (s.sceneSent) return;
             s.sceneSent=true;
-            const thumbs=share.checked && maps.checked ? previewTextures(doc) : null;
-            const meshes=share.checked ? scout(v,s.ids,thumbs) : [];
-            send({type:"scene",shared:share.checked,meshes,textures:thumbs?.textures});
+            void upload(s);
             return;
         }
+        if(d.action==="sceneReady" || d.action==="sceneFailed") {
+            s.finish?.(d.action==="sceneReady");
+            return;
+        }
+        if(s.busy && ["record","still","move"].includes(d.action)) return;
         if (d.action==="preview" && s.sceneSent) {
-            s.localPreview=d.mode==="local";
+            s.ar=d.mode==="ar";
+            if(s.ar) {
+                if(s.samples) save(false);
+                s.pose=null;
+                status.textContent="Quest · Passthrough";
+            } else if(d.mode==="browser") status.textContent="Paired · ready";
+            s.localPreview=s.ar || d.mode==="local";
+            refresh();
             s.desktopPreview=d.mode==="desktop";
             s.inFlight=null;
             v.requestRender();
             return;
         }
+        if (s.ar) return;
         if (d.action==="decoded") {s.inFlight=null;return;}
         if (d.action==="recenter") return recenter();
         if (d.action==="rebase") return reset();
         if (d.action==="record" && s.pose && now-(s.toggleTime??-Infinity)>350) {s.toggleTime=now; return toggle();}
         if (d.action==="still" && s.pose && !s.samples && now-(s.stillTime??-Infinity)>1000) {s.stillTime=now;return save(true);}
-        if (d.action==="move" && now-(s.moved??-Infinity)>150 && edit.checked && share.checked && !s.samples && Number.isInteger(d.id)) {
+        if (d.action==="move" && now-(s.moved??-Infinity)>150 && edit.checked && share.value!=="off" && !s.samples && Number.isInteger(d.id)) {
             const item=s.ids[d.id];
             if (movable(item) && s.scene.items.includes(item) &&
                 Array.isArray(d.delta) && d.delta.length===3 && d.delta.every(n=>Number.isFinite(n)&&Math.abs(n)<1000)) {
@@ -471,7 +622,7 @@ export function initVirtualCamera(panel) {
         }
         else {s.cam.fov=pose.fov;s.cam.updateProjectionMatrix();}
         s.cam.updateMatrixWorld();v.requestRender();
-        if (s.calibrate || (mount && s.sceneSent && share.checked)) {
+        if (s.calibrate || (mount && s.sceneSent && share.value!=="off")) {
             send({type:"origin",p:s.cam.position.toArray(),q:s.cam.quaternion.toArray(),raw:d.p,orientation:d.q});
             s.calibrate=false;
             if (s.centerRequested) {
@@ -493,7 +644,7 @@ export function initVirtualCamera(panel) {
     }
     function toggle() {
         const s=session;
-        if (!s?.pose) return;
+        if (!s?.pose || s.busy) return;
         if (s.samples) return save(false);
         panel.stop?.();
         s.first=Math.round(panel.currentFrame||0);
@@ -531,6 +682,7 @@ export function initVirtualCamera(panel) {
         const end=item.tracks.position?.at(-1)?.f;
         if (end>=s.scene.length) {s.scene.length=end+1;s.scene.lengthSet=true;}
         button(takes,item.name,()=>{stop();camera.value=item.id;lens();panel.previzLookThroughHere(item.id);panel.previzSelect(item.id);});
+        countTakes();takeBox.open=true;
     }
     panel._vcam={refresh,stop};
     refresh();

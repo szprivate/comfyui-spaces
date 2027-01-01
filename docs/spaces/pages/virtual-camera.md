@@ -2,7 +2,38 @@
 
 Use a phone or Quest as a camera in Image Viewer’s 3D space. Each take is an independent camera with editable position, XYZ rotation and vertical field-of-view curves. Save the scene normally as USD.
 
-![Virtual Camera in the 3D workspace](../images/virtual-camera.png)
+![Quest scene and pairing controls](../images/virtual-camera.png) ![Recording controls during simulated Quest tracking](../images/virtual-camera-live.png)
+
+## Virtual Camera panel
+
+Open **Window → Virtual Camera** in 3D. Choose a perspective camera under **Start from**, or use the current view. **Camera rig** creates a moving platform. **Lens** controls the shot and **Tracking** controls smoothing, scale, horizon and axis locks. While paired, the connection and recording controls stay at the top. Expand **Takes** to open a saved camera.
+
+For a Quest, set up **Quest scene** before pairing. Use **Quest USB** with a data cable or **Pair device · Wi-Fi** with trusted HTTPS. In Quest Browser, **Enter VR** puts you inside the scene to film it. **Passthrough** places the model in your room.
+
+## Send an animated scene to Quest
+
+1. Set a short playback range for a first test. Wait for imported models and textures to finish loading.
+2. In **Quest scene → Send**, choose **Animated scene**. Under **Include**, choose **Visible scene**, or select objects or groups in the Outliner and choose **Selected objects**. Groups include their visible descendants. A selection with no supported meshes produces a warning.
+3. **Texture maps** starts off. Choose **512 px** for a first textured preview. Higher values increase transfer and GPU memory. Full-scene sharing also includes a supported sky panorama when textures are enabled.
+4. Pair and wait for **Scene ready** in Quest Browser. Scrub or play the Spaces timeline. The headset renders the transferred motion locally and follows the desktop playhead. Frames outside the transferred range hold the closest end pose.
+5. After edits, open **Quest scene → Update scene**. This sends changed data and uses the current selection and playback range. Stop recording before updating. Disconnect to change the transfer mode or texture size.
+
+The headset receives a renderable copy, including indexed meshes, instances, materials, lights, bone poses and blendshape weights. Spaces samples transforms after evaluating constraints, rigs and imported clips. The original project, source paths and scripts stay on the computer. The separate desktop picture can show everything in the viewport, even with selected-object transfer.
+
+Animated transfers support up to one million triangles including instances, 1,024 meshes, 4,096 transforms, 16 lights and 18,000 frames. Geometry and motion also have separate size limits of 32 and 16 MiB. Texture sharing is limited to 32 supported material maps within a compressed size budget. Custom shaders, path tracing, baked vertex caches, video playback on surfaces and desktop post effects can differ or be absent. Reduce the selection or shorten the playback range if preparation fails.
+
+For heavy scenes, **Snapshot** shares a static preview of up to 65,000 triangles, with optional 256 px base colour thumbnails. **Monitor only** skips the 3D transfer and uses the desktop picture. Passthrough needs a local model.
+
+## Quest 3 Passthrough
+
+Choose **Passthrough** in Quest Browser after the transfer. Allow immersive AR if asked. This button requires WebXR immersive AR support on a secure origin. Start in a clear area with the headset boundary enabled.
+
+- The model appears about 1.3 metres ahead, scaled to 80 cm along its longest axis. Walk around it or play the animation from Spaces.
+- Hold one trigger or pinch and move your hand to reposition the model. Release to leave it in place.
+- Hold both triggers or pinch with both hands. Spread or close your hands to resize the model and turn the pair to rotate it. Controller users can also turn with the left stick and scale with the right stick.
+- Squeeze a controller grip to bring the model back in front of you. Exit the immersive session to switch back to **Enter VR**.
+
+Placement lasts for this session. It does not record a take, edit the scene, scan your room or automatically snap to real surfaces. The Quest handles the room view locally.
 
 ## Camera rigs
 
@@ -38,8 +69,8 @@ Running `python install.py install --devices` checks for an existing Android Deb
 
 1. Enable Developer Mode for your headset in the Meta Horizon app. Meta may require developer account verification.
 2. Connect the Quest with a USB data cable. Put on the headset and allow USB debugging for your own Mac when prompted, which can happen on the first **Quest USB** click. If prompted during pairing, click **Quest USB** again after approval. Leave only the Quest connected as an Android device. For diagnostics with the private Mac copy, run `~/.imageviewer/platform-tools/36.0.2-darwin/adb devices`.
-3. In a 3D scene, choose **Window → Virtual Camera**. Leave **Share mesh preview** enabled and click **Quest USB**. The viewer forwards only the controller service and asks the headset to open it. If needed, open **http://localhost:9443** manually in Quest Browser.
-4. Enter the six digits on the Mac, press **Connect**, then wait for **Scene ready** and select **Enter VR**. Keep the cable connected and clear of your feet. Click **Disconnect** when finished.
+3. In a 3D scene, choose **Window → Virtual Camera**. Choose what to send under **Quest scene** and click **Quest USB**. The viewer forwards only the controller service and asks the headset to open it. If needed, open **http://localhost:9443** manually in Quest Browser.
+4. Enter the six digits on the Mac, press **Connect**, then wait for **Scene ready** and select **Enter VR** or **Passthrough**. Keep the cable connected and clear of your feet. Click **Disconnect** when finished.
 
 On subsequent sessions start at step 3. For the following commands substitute the full path above if using the private copy. If port 9443 is occupied, check `adb -d reverse --list`. Image Viewer will not overwrite an existing mapping. If an interrupted session left its own mapping behind, remove it with `adb -d reverse --remove tcp:9443`.
 
@@ -48,8 +79,8 @@ On subsequent sessions start at step 3. For the following commands substitute th
 1. Update the extension and install its requirements in ComfyUI’s Python environment. Restart ComfyUI. The pairing listener uses `cryptography>=41` for session certificates and OpenCV for QR codes.
 2. Connect both devices to the same trusted Wi-Fi. On the computer, open ComfyUI on its own loopback address, for example [localhost on port 8188](http://127.0.0.1:8188/). Leave ComfyUI bound to loopback.
 3. Open a 3D scene, choose one perspective view, then **Window → Virtual Camera**. Start from the current view or a perspective camera without a look-at target. Set the playhead to the first frame of the take.
-4. For Quest, **Share mesh preview** is on by default. The paired device can request a simplified geometry copy. Turn it off before pairing for monitor-only use. Leave **Allow object moves** off unless you want to move items.
-5. Click **Pair device**. If prompted, select the computer’s Wi-Fi IP. Allow the local network connection in the host firewall. Bookmark the displayed address on Quest and enter the six-digit code, or scan the QR or use **Copy pairing link**. Pair within three minutes. Five incorrect attempts disable code entry for that session. Disconnect and pair again to get a new code. Keep the link and code private. One device can connect per session.
+4. Choose **Quest scene → Send** before pairing. Choose **Monitor only** to keep geometry on the computer. Leave **Allow object moves** off unless you want to move items.
+5. Click **Pair device · Wi-Fi**. If prompted, select the computer’s Wi-Fi IP. Allow the local network connection in the host firewall. Bookmark the displayed address on Quest and enter the six-digit code, or scan the QR or use **Copy pairing link**. Pair within three minutes. Five incorrect attempts disable code entry for that session. Disconnect and pair again to get a new code. Keep the link and code private. One device can connect per session.
 6. Hold your device where you want the shot to start and press **Recenter**. Try **Save pose** for one camera, or **Record take** and **Stop & save** for animation. Stay on this 3D tab until the take is saved. Disconnect before switching projects or rendering.
 
 **iPhone with the ARKit app** works with the automatically generated certificate. **Browser motion and Quest WebXR** need an HTTPS origin trusted by the device. See the browser setup below before using those modes.
@@ -87,7 +118,7 @@ Drag the **Move** and **Look** sticks together to travel and turn. Release eithe
 Tap **⛶** for full screen. If Safari restricts page fullscreen, use its Home Screen web app mode.
 
 1. With the controller open in Safari, tap **Share → Add to Home Screen**. Enable **Open as Web App** if offered and tap **Add**.
-2. Finish any recording. In Image Viewer click **Disconnect**, then **Pair device**.
+2. Finish any recording. In Image Viewer click **Disconnect**, then **Pair device · Wi-Fi**.
 3. Open **Virtual Camera** from the Home Screen and enter the new six-digit code. Pair on the Mac before opening the icon each time.
 
 The icon opens the controller address without the previous pairing token. Keep the same host and port. If the address changes, add the current page again. Web app mode still needs a trusted HTTPS connection for Motion.
@@ -96,7 +127,7 @@ The icon opens the controller address without the previous pairing token. Keep t
 
 ### Quest 3
 
-1. In **Window → Virtual Camera**, choose the starting camera and enable **Share mesh preview**. Optionally enable **Share colour thumbnails** to send small copies of base colour textures to the paired headset. Pair over USB or Wi-Fi.
+1. In **Window → Virtual Camera**, choose the starting camera and set **Quest scene → Send** to **Animated scene**. Pair over USB or Wi-Fi.
 2. In Quest Browser, select **Two hands** and **Quest preview**. Wait for **Scene ready**, select **Enter VR** and allow immersive VR. Keep the headset boundary enabled in a clear play area.
 3. Hold both controllers or tracked hands in front of you, level and about 32 cm apart. The first pose sets the starting camera and neutral wrist angle. Use the left trigger to recenter.
 4. Look around the scene with your head. Frame the shot with your hands. Move both together to move the camera, turn the pair to pan, tip both wrists to tilt, or lift one hand to roll. The monitor stays the same physical size when you spread your hands. Bring it closer to see it larger.
@@ -116,9 +147,9 @@ Choose **Head** to film where you look, or **Left grip** or **Right grip** to us
 #### Which monitor should I use?
 
 - **Quest preview** draws the monitor from the current pose on the headset each VR frame. Use it for responsive framing. Set **Smoothing (ms)** to **0** for direct tracking on the desktop too.
-- **Desktop feed** streams the camera gate from Spaces. Choose it for animation, desktop shading, axis locks, horizon lock or to check the smoothed take. Encoding and transport add delay. Without supported shared meshes, this is the only feed and the surrounding VR space is empty.
+- **Desktop feed** streams the camera gate from Spaces. Choose it to check desktop shading, axis locks, horizon lock or the smoothed take. Encoding and transport add delay. Without supported shared meshes, this is the only feed and the surrounding VR space is empty.
 
-Both use the shot’s aspect ratio and lens. A free perspective view uses the active pane. The surrounding world and Quest preview use a snapshot taken at pairing. Re-pair to refresh it. The snapshot includes up to 65,000 triangles, smooth normals, material colours and simplified lighting. Optional thumbnails cover up to 32 base colour maps, each at most 256 pixels on its longest side. Large meshes, instances, custom shaders and path-traced effects can be missing.
+Both use the shot’s aspect ratio and lens. A free perspective view uses the active pane. Use **Animated scene** to see motion in the VR world and on the local monitor. A static **Snapshot** requires pairing again to refresh.
 
 Moving objects is limited to eligible unlocked, unparented primitives, meshes and models without animated position. It is disabled while recording. Undo the move in Image Viewer.
 

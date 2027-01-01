@@ -1,8 +1,11 @@
+import {sceneReceiver,buildScene,roomPlacement} from "./scene.js";
 import {placeMonitor,createLensHud,handCamera,localViewfinder,scoutTexture,scoutObject} from "./monitor.js";
 import * as T from "./three.module.js";
 const $=id=>document.getElementById(id);
 const status=text=>$("status").textContent=text;
 let ws, xr, settings={}, proxy=[], snapshots=[], origin, last=0, motion=false, elevation=0;
+const receiveScene=sceneReceiver();
+let packet, updateWorld, clock={frame:0,rate:0};
 const position=new T.Vector3(), orientation=new T.Quaternion(), bias=new T.Quaternion();
 const move=[0,0], look=[0,0];
 const send=msg=>{ if(ws?.readyState===1 && ws.bufferedAmount<4096) ws.send(JSON.stringify(msg)); };
@@ -66,7 +69,7 @@ function connect(token) {
         if(msg.type==="settings") {
             if(!settings.type) vrSupported.then(supported=>{
                 if(!supported) return status("Paired · use sticks or Motion");
-                status("Loading VR scene…");
+                status("Loading Quest scene…");
                 ws.send(JSON.stringify({action:"scene"}));
             });
             settings=msg;
@@ -79,12 +82,39 @@ function connect(token) {
         }
         if(msg.type==="centered") centered();
         if(msg.type==="origin") origin=msg;
+        if(msg.type==="timeline") clock={...msg,time:performance.now()};
+        if(msg.type==="sceneError") status(msg.message);
+        if(msg.type==="beginScene" || msg.type==="scenePart" || msg.type==="endScene") {
+            try {
+                if(msg.type==="beginScene") {
+                    $("vr").disabled=$("ar").disabled=true;
+                    status("Receiving animated scene…");
+                }
+                const next=receiveScene(msg);
+                if(next) {
+                    updateWorld?.(next);
+                    packet=next;
+                    $("feed").disabled=!next.meshes.length;
+                    if($("feed").disabled) $("feed").value="desktop";
+                    $("vr").disabled=false;
+                    $("ar").disabled=!next.meshes.length;
+                    const n=next.meshes.length;
+                    status(n ? "Scene ready · "+n+(n===1?" mesh":" meshes")+" · "+(next.header.end-next.header.start+1)+" frames" :
+                        "Monitor only · no supported meshes");
+                    send({action:"sceneReady"});
+                }
+            } catch {
+                status("Scene transfer failed. Choose Update scene in Spaces.");
+                send({action:"sceneFailed"});
+            }
+        }
         if(msg.type==="scene") {
             proxy=msg.meshes;
             snapshots=msg.textures || [];
             $("feed").disabled=!proxy.length || !settings.filmHeight;
             if ($("feed").disabled) $("feed").value="desktop";
             $("vr").disabled=false;
+            $("ar").disabled=!proxy.length;
             status(proxy.length ? "Scene ready · select Enter VR" :
                 msg.shared ? "Monitor only · no supported meshes" : "Monitor only · mesh sharing off");
         }
@@ -211,21 +241,28 @@ function tick(t) {
 }
 requestAnimationFrame(tick);
 async function detectVR() {
-    try {
-        if (await navigator.xr?.isSessionSupported("immersive-vr")) return true;
-    } catch { /* No immersive session in this browser. */ }
-    $("vrControls").hidden=true;
+    const supported=async mode=>{
+        try {return !!(await navigator.xr?.isSessionSupported(mode));}
+        catch {return false;}
+    };
+    const [vr,ar]=await Promise.all([supported("immersive-vr"),supported("immersive-ar")]);
+    $("vrControls").hidden=!vr && !ar;
+    $("ar").hidden=$("arHelp").hidden=!ar;
+    $("vr").hidden=$("source").hidden=$("feed").hidden=!vr;
+    return vr || ar;
 }
 $("vr").disabled=true;
 const vrSupported=detectVR();
-$("vr").onclick=async()=>{
-    if (!settings.type) return status("Wait for pairing to finish.");
-    try {await enterVR();} catch(e) {status(e.message);xr?.end();}
+for(const id of ["vr","ar"]) $(id).onclick=async()=>{
+    if(!settings.type || xr) return;
+    if(id==="ar" && settings.recording) return status("Stop recording before entering Passthrough.");
+    try {await enterVR(id==="ar");} catch(e) {status(e.message);xr?.end();}
 };
 
-async function enterVR() {
-    xr=await navigator.xr.requestSession("immersive-vr",{optionalFeatures:["local-floor","hand-tracking"]});
-    const renderer=new T.WebGLRenderer({antialias:true});
+async function enterVR(ar) {
+    xr=await navigator.xr.requestSession(ar?"immersive-ar":"immersive-vr",{optionalFeatures:["local-floor","hand-tracking"]});
+    const renderer=new T.WebGLRenderer({antialias:true,alpha:ar});
+    if(ar) renderer.setClearColor(0,0);
     renderer.xr.enabled=true;
     renderer.xr.setReferenceSpaceType("local");
     const space=await xr.requestReferenceSpace("local");
@@ -234,13 +271,33 @@ async function enterVR() {
     const key=new T.DirectionalLight(0xfff4e8,1.8);
     key.position.set(3,5,4);
     world.add(key,key.target);
-    scene.add(world,new T.HemisphereLight(0xffffff,0x989eb0,1.7));
-    scene.background=new T.Color(0x191d22);
+    const fill=new T.HemisphereLight(0xffffff,0x989eb0,1.7);
+    scene.add(world,fill);
+    const placement=ar ? roomPlacement(T,world) : null;
+    scene.background=ar ? null : new T.Color(0x191d22);
     const textures=snapshots.map(snapshot=>scoutTexture(T,snapshot));
-    const objects=proxy.map(obj=>scoutObject(T,obj,textures));
-    for (const mesh of objects) world.add(mesh);
+    let objects=proxy.map(obj=>scoutObject(T,obj,textures)), playback, held;
+    updateWorld=next=>{
+        const nextWorld=buildScene(T,next,next.textures.map(snapshot=>scoutTexture(T,snapshot)));
+        held=null;
+        playback?.dispose();
+        playback=nextWorld;
+        objects=playback.objects;
+        world.add(playback.root);
+        if(next.header.refit) placement?.reset();
+        key.visible=fill.visible=!next.lights.length;
+        const sky=next.header.panorama;
+        scene.environment=sky?.lighting ? playback.panorama : null;
+        scene.environmentIntensity=sky?.environmentIntensity??1;
+        if(!ar) {
+            scene.background=playback.panorama || new T.Color(next.header.background??0x191d22);
+            scene.backgroundIntensity=sky?.backgroundIntensity??1;
+        }
+    };
+    if(packet) updateWorld(packet);
+    else for (const mesh of objects) world.add(mesh);
     const source=$("source").value, rig=handCamera(T);
-    const local=$("feed").value==="local" && proxy.length ? localViewfinder(T) : null;
+    const local=!ar && $("feed").value==="local" && objects.length ? localViewfinder(T) : null;
     const texture=new T.Texture($("image"));
     texture.colorSpace=T.SRGBColorSpace;texture.minFilter=T.LinearFilter;texture.generateMipmaps=false;
     const monitor=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:local?.texture || texture,toneMapped:false}));
@@ -249,7 +306,7 @@ async function enterVR() {
     const ray=new T.Raycaster(), beam=new T.Line(new T.BufferGeometry().setFromPoints([
         new T.Vector3(),new T.Vector3(0,0,-1)]),new T.LineBasicMaterial({color:0x73f8cc}));
     scene.add(beam);
-    let held, lastFrame=0, lastSent=0, seenImage;
+    let lastFrame=0, lastSent=0, seenImage;
     // Before the first two-hand pose there is no transform for the world.
     // Explain how to acquire it instead of leaving the operator in darkness.
     const tip=document.createElement("canvas");
@@ -262,33 +319,59 @@ async function enterVR() {
         new T.MeshBasicMaterial({map:new T.CanvasTexture(tip),depthTest:false}));
     scene.add(hint);
     const offset=new T.Vector3();
-    xr.addEventListener("selectstart",e=>{
-        if(e.inputSource.handedness==="left") {rig.reset();send({action:"recenter"});}
-        else send({action:"record"});
-    });
-    xr.addEventListener("squeezestart",e=>{
-        if(e.inputSource.handedness==="left") {send({action:"still"});return;}
-        if (!settings.edit || settings.recording || e.inputSource.handedness!=="right") return;
-        const hit=ray.intersectObjects(objects,false)[0];
-        if(hit && hit.object.userData.id>=0) held={id:hit.object.userData.id,d:hit.distance,start:world.worldToLocal(hit.point.clone()),delta:new T.Vector3()};
-    });
-    xr.addEventListener("squeezeend",e=>{if(e.inputSource.handedness!=="right") return;if(held) send({action:"move",id:held.id,delta:held.delta.toArray()});held=null;});
+    const actions=new AbortController();
+    const on=(type,handler)=>xr.addEventListener(type,handler,{signal:actions.signal});
+    if(ar) {
+        monitor.visible=hint.visible=beam.visible=false;
+        on("selectstart",e=>placement.select(e.inputSource,true));
+        on("selectend",e=>placement.select(e.inputSource,false));
+        on("squeezestart",placement.reset);
+    } else {
+        on("selectstart",e=>{
+            if(e.inputSource.handedness==="left") {rig.reset();send({action:"recenter"});}
+            else send({action:"record"});
+        });
+        on("squeezestart",e=>{
+            if(e.inputSource.handedness==="left") {send({action:"still"});return;}
+            if (!settings.edit || settings.recording || e.inputSource.handedness!=="right") return;
+            const hit=ray.intersectObjects(objects,false)[0];
+            if(hit && hit.object.userData.id>=0) held={id:hit.object.userData.id,d:hit.distance,start:world.worldToLocal(hit.point.clone()),delta:new T.Vector3()};
+        });
+        on("squeezeend",e=>{if(e.inputSource.handedness!=="right") return;if(held) send({action:"move",id:held.id,delta:held.delta.toArray()});held=null;});
+    }
     xr.addEventListener("end",()=>{
+        actions.abort();
         renderer.setAnimationLoop(null);
+        updateWorld=null;playback?.dispose();
         scene.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});lensHud.dispose();texture.dispose();renderer.dispose();
         textures.forEach(map=>map.dispose());
         hint.material.map.dispose();
         local?.dispose();
         xr=null;send({action:"preview",mode:"browser"});send({action:"rebase"});
-    });
+    },{once:true});
     await renderer.xr.setSession(xr);
-    send({action:"preview",mode:local?"local":"desktop"});
-    origin=null;send({action:"rebase"});
+    send({action:"preview",mode:ar?"ar":local?"local":"desktop"});
+    origin=null;if(!ar) send({action:"rebase"});
     renderer.setAnimationLoop((t,frame)=>{
         if (!frame || !xr) return;
         const head=frame.getViewerPose(space);
         if (!head) return;
         const inputs=Array.from(xr.inputSources);
+        // The entire motion lives here. Advance between clock messages and
+        // settle on the desktop frame during scrubs, holds and dropped links.
+        const dtClock=Math.max(0,Math.min(150,performance.now()-clock.time));
+        playback?.seek(clock.frame+(clock.rate ? dtClock*clock.rate/1000 : 0));
+        const dt=Math.min(.05,(t-lastFrame)/1000);lastFrame=t;
+        if(ar) {
+            placement.update(head.transform,inputs,input=>{
+                const wrist=input.hand?.get("wrist");
+                const pose=wrist ? frame.getJointPose(wrist,space) : frame.getPose(input.gripSpace||input.targetRaySpace,space);
+                return pose?.transform.position;
+            },dt);
+            scene.environmentRotation.copy(world.rotation);
+            renderer.render(scene,camera);
+            return;
+        }
         const poseOf=hand=>{
             const input=inputs.find(i=>i.handedness===hand);
             const grip=input?.gripSpace && frame.getPose(input.gripSpace,space);
@@ -299,7 +382,6 @@ async function enterVR() {
         const paired=source==="hands";
         const tracked=paired ? rig.sample(left,rightGrip) :
             source==="head" ? head.transform : source==="left" ? left : rightGrip;
-        const dt=Math.min(.05,(t-lastFrame)/1000);lastFrame=t;
         const sticks=inputs.find(i=>i.handedness==="left")?.gamepad?.axes;
         if(sticks?.length>=4) offset.add(new T.Vector3(sticks[2],0,sticks[3])
             .applyQuaternion(new T.Quaternion().copy(head.transform.orientation)).multiplyScalar(dt*2));
@@ -319,6 +401,8 @@ async function enterVR() {
             world.quaternion.fromArray(ref.orientation).multiply(new T.Quaternion().fromArray(ref.q).invert());
             world.scale.setScalar(1/settings.scale);
             world.position.fromArray(ref.raw).sub(offset).sub(new T.Vector3().fromArray(ref.p).applyQuaternion(world.quaternion).multiplyScalar(world.scale.x));
+            scene.environmentRotation.copy(world.rotation);
+            scene.backgroundRotation.copy(world.rotation);
             world.updateMatrixWorld(true);
         }
         const right=inputs.find(i=>i.handedness==="right");
@@ -330,7 +414,15 @@ async function enterVR() {
             beam.scale.z=held?.d || ray.intersectObjects(objects,false)[0]?.distance || 1;
             if(held) {
                 const delta=world.worldToLocal(ray.ray.at(held.d,new T.Vector3())).sub(held.start);
-                for(const obj of objects) if(obj.userData.id===held.id) obj.position.sub(held.delta).add(delta);
+                for(const obj of objects) if(obj.userData.id===held.id) {
+                    const change=delta.clone().sub(held.delta);
+                    if(playback) {
+                        // Convert a displacement in scene units into the mesh's parent space.
+                        const inv=obj.parent.matrixWorld.clone().invert().multiply(world.matrixWorld);
+                        change.applyMatrix3(new T.Matrix3().setFromMatrix4(inv));
+                    }
+                    obj.position.add(change);
+                }
                 held.delta=delta;
             }
         }

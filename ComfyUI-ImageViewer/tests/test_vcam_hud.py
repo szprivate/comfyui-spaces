@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def controller_asset(route):
     name = urlsplit(route.request.url).path[1:] or "index.html"
-    if name not in ("index.html", "controller.js", "monitor.js", "three.module.js", "three.core.js"):
+    if name not in ("index.html", "controller.js", "monitor.js", "scene.js", "three.module.js", "three.core.js"):
         return route.abort()
     folder = "vendor/three" if name.startswith("three") else "vcam"
     route.fulfill(path=ROOT / folder / name)
@@ -148,7 +148,7 @@ class ControllerHUD(unittest.TestCase):
                     end(){this.dispatchEvent(new Event("end"))}
                 });
                 Object.defineProperty(navigator,"xr",{value:{
-                    isSessionSupported:async()=>true,requestSession:async()=>session
+                    isSessionSupported:async()=>true,requestSession:async mode=>{window.mode=mode;return session;}
                 }});
             """)
             page.goto("https://controller.test/#test")
@@ -160,7 +160,20 @@ class ControllerHUD(unittest.TestCase):
                 // The left eye sees the screen centre 11 px right of its own
                 // centre because the eye is 3 cm left and the screen 50 cm away.
                 const bytes=new Uint8Array(new Float32Array([-.05,-.15,-2,.05,-.15,-2,0,.15,-2]).buffer);
-                receive({type:"scene",meshes:[{color:0xff0000,id:-1,position:btoa(String.fromCharCode(...bytes))}]});
+                const initial=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1], moved=initial.slice();
+                moved[12]=2;
+                const motion=new Uint8Array(new Float32Array([...initial,...moved]).buffer);
+                const packet={header:[{start:0,end:1}],lights:[],textures:[],
+                    nodes:[{initial,parent:-1,motion:btoa(String.fromCharCode(...motion))}],
+                    geometries:[{attributes:{position:{data:btoa(String.fromCharCode(...bytes)),size:3}},
+                        morph:{},groups:[],start:0,count:3}],
+                    meshes:[{node:0,geometry:0,id:-1,materials:[{color:0xff0000}]}]};
+                const counts=Object.fromEntries(Object.entries(packet).map(([k,v])=>[k,v.length]));
+                receive({type:"beginScene",counts});
+                for(const [key,items] of Object.entries(packet))
+                    items.forEach((v,i)=>receive({type:"scenePart",key:key+"/"+i,first:true,data:JSON.stringify(v)}));
+                receive({type:"endScene"});
+                receive({type:"timeline",frame:0,rate:0});
             }""")
             page.click("#vr")
             page.wait_for_function("sent.some(m=>m.mode==='local')")
@@ -174,6 +187,7 @@ class ControllerHUD(unittest.TestCase):
                 }));
                 const frame={getViewerPose:()=>({transform:head,views}),
                     getPose:id=>({transform:pose(id==="left"?-.2:.2)})};
+                window.xrFrame=frame;
                 step(100,frame);
                 const first=sent.find(m=>m.source==="Quest hands");
                 receive({type:"origin",raw:first.p,orientation:first.q,p:[0,0,0],q:[0,0,0,1]});
@@ -181,14 +195,41 @@ class ControllerHUD(unittest.TestCase):
                 step(120,frame);
                 const pixel=new Uint8Array(4);
                 gl.readPixels(171,160,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+                receive({type:"timeline",frame:1,rate:0});
+                step(140,frame);
+                const moved=new Uint8Array(4);
+                gl.readPixels(171,160,1,1,gl.RGBA,gl.UNSIGNED_BYTE,moved);
                 const error=gl.getError();
                 session.end();
                 return {poses:sent.filter(m=>m.source==="Quest hands").map(m=>m.p),
-                    pixel:Array.from(pixel),error,exit:sent.some(m=>m.mode==="browser")};
+                    pixel:Array.from(pixel),moved:Array.from(moved),error,exit:sent.some(m=>m.mode==="browser")};
             }""")
             self.assertEqual(errors, [])
-            self.assertEqual(result["poses"], [[0, 0, -.5], [0, 0, -.5]])
+            self.assertEqual(result["poses"], [[0, 0, -.5]] * 3)
             self.assertTrue(result["exit"])
             self.assertEqual(result["error"], 0)
+            self.assertLess(result["moved"][0], 60)
             self.assertGreater(result["pixel"][0], result["pixel"][1] + 30)
+            page.click("#ar")
+            page.wait_for_function("sent.some(m=>m.mode==='ar')")
+            room = page.evaluate("""() => {
+                const before=sent.length;
+                receive({type:"timeline",frame:0,rate:0});
+                step(160,xrFrame);
+                session.dispatchEvent(Object.assign(new Event("selectstart"),{inputSource:session.inputSources[1]}));
+                step(180,xrFrame);
+                const blank=new Uint8Array(4),model=new Uint8Array(4);
+                gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,blank);
+                // AR places the centre 35 cm lower and 1.3 metres away.
+                gl.readPixels(194,109,1,1,gl.RGBA,gl.UNSIGNED_BYTE,model);
+                const result={mode,alpha:blank[3],model:model[0],error:gl.getError(),sent:sent.slice(before)};
+                session.end();
+                return result;
+            }""")
+            self.assertEqual(errors, [])
+            self.assertEqual(room["mode"],"immersive-ar")
+            self.assertEqual(room["alpha"],0)
+            self.assertGreater(room["model"],80)
+            self.assertEqual(room["error"],0)
+            self.assertEqual(room["sent"],[])
             browser.close()

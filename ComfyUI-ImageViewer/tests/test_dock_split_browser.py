@@ -352,6 +352,55 @@ class DockSplitTests(unittest.TestCase):
         self.assertGreaterEqual(out["primary"], 2)
         self.assertEqual(self.errors, [])
 
+    def test_virtual_camera_scene_update(self):
+        pg = self.page()
+        pg.goto(f"http://127.0.0.1:{self.port}/tabs.html")
+        pg.wait_for_function("window.__ready===true", timeout=20000)
+        pg.evaluate("""async () => {
+            const p=__panel;
+            await p.spaceOpen('3d');
+            await p.previzAddMesh('box');
+            p.setPanelDocked('vcam', true);
+            const scene=p.previzScene(), box=scene.items.find(i=>i.kind==='mesh');
+            scene.length=12;
+            box.tracks.position=[{f:0,v:[0,0,0],ease:'linear'},{f:11,v:[2,0,0],ease:'linear'}];
+            window.messages=[];
+            window.WebSocket=class {
+                constructor(){this.readyState=1;this.bufferedAmount=0;window.socket=this;}
+                send(x){
+                    if(typeof x!=='string') return;
+                    const m=JSON.parse(x);
+                    messages.push(m);
+                    if(m.type==='endScene') setTimeout(()=>input({action:'sceneReady'}),0);
+                }
+                close(){}
+            };
+            window.input=data=>socket.onmessage({data:JSON.stringify({event:'input',data})});
+        }""")
+        body = pg.locator("#vcam-panel .vc-body:visible")
+        body.get_by_text("Quest USB", exact=True).click()
+        pg.evaluate("""() => {
+            socket.onmessage({data:JSON.stringify({event:'paired'})});
+            input({action:'scene'});
+        }""")
+        pg.wait_for_function("messages.some(m=>m.type==='endScene')", timeout=10000)
+        body.get_by_text("12 frames", exact=True).wait_for(timeout=5000)
+        self.assertTrue(pg.evaluate("messages.some(m=>m.type==='scenePart' && m.data.includes('motion'))"))
+        pg.evaluate("""() => {
+            input({action:'preview',mode:'ar'});
+            __panel.setFrame(6);
+            messages.length=0;
+        }""")
+        self.assertFalse(body.get_by_text("Record take", exact=True).is_visible())
+        pg.wait_for_function("messages.some(m=>m.type==='timeline' && m.frame===6)",timeout=5000)
+        body.locator("summary",has_text="Quest scene").click()
+        body.get_by_text("Update scene",exact=True).click()
+        pg.wait_for_function("messages.some(m=>m.type==='endScene')", timeout=10000)
+        self.assertFalse(pg.evaluate("messages.some(m=>m.key?.startsWith('geometries/'))"))
+        body.get_by_text("Disconnect",exact=True).click()
+        self.assertTrue(body.get_by_text("Quest USB",exact=True).is_visible())
+        self.assertEqual(self.errors, [])
+
     def test_virtual_camera_in_3d_add_menu(self):
         pg = self.page()
         pg.goto(f"http://127.0.0.1:{self.port}/tabs.html")

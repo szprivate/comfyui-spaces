@@ -116,7 +116,7 @@ export function viewfinderRect(view, item) {
 
 // Keep the one-time scout snapshot within the bridge's 12 MiB message limit.
 // Pack numeric attributes rather than serialising a decimal string per float.
-function packed(values) {
+export function packed(values) {
     const bytes=new Uint8Array(values.buffer);
     let s="";
     for (let i=0;i<bytes.length;i+=8192) s+=String.fromCharCode(...bytes.subarray(i,i+8192));
@@ -151,16 +151,17 @@ export function previewMesh(T,o,m,start,count,id,texture) {
 
 // Only explicitly shared base colour thumbnails. Never send source files,
 // resource URLs, metadata or scripts. Unreadable/GPU-only maps fall back to colour.
-export function previewTextures(doc) {
+export function previewTextures(doc, size=256) {
     const textures=[], cache=new Map();
-    let remaining=2*1024*1024;
+    let remaining=(size>256 ? 10 : 2)*1024*1024;
     function add(map) {
-        if (!map?.image || map.channel || textures.length>=32 || remaining<=0) return;
+        if (!map?.image || map.channel) return;
         if (cache.has(map)) return cache.get(map);
+        if (textures.length>=32 || remaining<=0) return;
         cache.set(map,undefined);
         try {
             const img=map.image, canvas=doc.createElement("canvas");
-            const scale=Math.min(1,256/Math.max(img.width,img.height));
+            const scale=Math.min(1,size/Math.max(img.width,img.height));
             canvas.width=Math.max(1,Math.round(img.width*scale));
             canvas.height=Math.max(1,Math.round(img.height*scale));
             canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
