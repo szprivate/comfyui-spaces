@@ -55,6 +55,7 @@ nav:
       - Matchmove: spaces/pages/matchmove.md
       - Worlds: spaces/pages/worlds/USAGE.md
       - Motion: spaces/pages/motion.md
+      - Automation: spaces/pages/automation.md
       - Farm: agent/setup/farm.md
       - Virtual camera: spaces/pages/virtual-camera.md
       - Dependencies: spaces/pages/dependencies.md

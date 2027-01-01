@@ -50,6 +50,7 @@ import { ParamCurvesMixin } from "./imageViewer_paramCurves.js";
 import { ViewTabsMixin } from "./imageViewer_viewTabs.js";
 import { CodePanelMixin } from "./imageViewer_codePanel.js";
 import { DepsPanelMixin } from "./imageViewer_depsPanel.js";
+import { AutomationMixin } from "./imageViewer_automation.js";
 import { FarmMixin } from "./imageViewer_farm.js";
 import { MgPanelMixin } from "./imageViewer_mgPanel.js";
 import { CompPanelMixin } from "./imageViewer_compPanel.js";
@@ -1832,6 +1833,7 @@ Object.assign(
     CodePanelMixin,
     DepsPanelMixin,
     FarmMixin,
+    AutomationMixin,
     MgPanelMixin,
     CompPanelMixin,
     CompAiWorkflowMixin,

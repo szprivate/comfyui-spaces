@@ -5047,6 +5047,16 @@ def _build_app():
     # the turn bus into that answer (src/utils/turn_api.py). They sit behind the
     # same admission guard as everything else: Host/Origin rules, and the session
     # token a local client reads from the .agenty_token file (see docs/integrations/turn-api.md).
+    @app.route("/agentY/automation/review", methods=["POST", "OPTIONS"])
+    def automation_review():
+        if request.method == "OPTIONS":
+            return "", 204
+        from src.utils.qa import review_automation
+        try:
+            return jsonify(review_automation(request.get_json(silent=True) or {}))
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+
     @app.route("/agentY/turns", methods=["GET", "POST", "OPTIONS"])
     def api_turns():
         if request.method == "OPTIONS":

@@ -1,0 +1,177 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {blank, make, ports, materialize, connect, invalidate, copy, order} from "../js/imageViewer_automationModel.js";
+import {execute, approve, planRun} from "../js/imageViewer_automationRun.js";
+
+const link = (g,a,b,input="file",output="result") => connect(g,{from:a.id,to:b.id,in:input,out:output});
+const workflow = () => make("workflow",{
+    ui:{extra:{linearData:{inputs:[["uuid:3:image","Plate"],[4,"strength"]], outputs:[5]}}},
+    graph:{3:{class_type:"LoadImage",inputs:{image:"input.png"}},
+        4:{class_type:"Relight",inputs:{image:["3",0],strength:.5,seed:42}},
+        5:{class_type:"SaveImage",inputs:{images:["4",0]}}}
+});
+
+test("App controls, typed ports, locked values and snapshot isolation",()=>{
+    const n=workflow(), p=ports(n), g=blank(), text=make("text");
+    assert.deepEqual(p.inputs.map(i=>i.type),["media","number"]);
+    assert.equal(p.outputs[0].id,"5");
+    const fresh=materialize(n,{[p.inputs[1].id]:"0.25"});
+    assert.equal(fresh.graph[4].inputs.strength,.25);
+    assert.equal(n.data.graph[4].inputs.strength,.5);
+    g.nodes=[text,n];
+    assert.throws(()=>link(g,text,n,p.inputs[0].id),/Cannot connect/);
+    n.locked.push(p.inputs[1].id);
+    assert.throws(()=>link(g,text,n,p.inputs[1].id),/locked/);
+    assert.equal(g.wires.length,0);
+    assert.throws(()=>link(g,text,text,"text"),/Circular/);
+    assert.throws(()=>make("workflow",{graph:{1:{class_type:"Provider",inputs:{api_key:"do not export"}}}}),/credentials/);
+});
+
+test("Comp, Motion and 3D expose editable document values",()=>{
+    for (const [kind,data,expected] of [
+        ["scene",{activeCamera:"c",items:[{id:"l",light:{intensity:3}}]},["text","number"]],
+        ["comp",{nodes:[{id:"A",type:"read",file:"a"},{id:"G",type:"grade",gain:.3},{id:"S",type:"scenefile3d",file:"s"}]},["media","number","scene"]],
+        ["motion",{comp:{},layers:[{id:"t",text:"Title"}],assets:{img:{src:"a"}}},["media","text"]]
+    ]) {
+        const node=make(kind,data);
+        node.exposed.push(JSON.stringify(["items",0,"light","intensity"]));
+        const p=ports(node);
+        assert.deepEqual(p.inputs.map(i=>i.type),expected);
+        const first=p.inputs[0].id;
+        assert.notDeepEqual(materialize(node,{[first]:"updated"}),data);
+        assert.deepEqual(node.data,data);
+    }
+});
+
+test("test one, resume, shot gates, ordered collection, selective invalidation",async()=>{
+    const g=blank(), files=make("files"), n=workflow(), qa=make("qa"), gate=make("approval"), seq=make("sequence"), edit=make("edit");
+    g.nodes=[edit,n,files,seq,gate,qa];
+    files.values.files="a\nb\nc";
+    qa.values.brief="correct"; seq.values.brief="continuity";
+    link(g,files,n,ports(n).inputs[0].id);
+    link(g,n,qa,"file","5"); link(g,qa,gate); link(g,gate,seq); link(g,seq,edit);
+    const calls=[];
+    const host={
+        run:async (node,values,row,checkpoint,i)=>{
+            calls.push([node.kind,i]);
+            return node.kind==="edit"?{result:values.files.join(",")}:{"5":"r"+i};
+        },
+        review:async list=>({state:list.length===1 && list[0]==="r1"?"failed":"passed",summary:"issue"})
+    };
+    assert.deepEqual(order(g),[files,n,qa,gate,seq,edit]);
+    await execute(g,host,{test:true});
+    assert.equal(calls.length,1);
+    await execute(g,host);
+    assert.equal(calls.length,3);
+    assert.equal(g.runs[gate.id][1],undefined);
+    approve(g,qa,1);
+    await execute(g,host);
+    for(let i=0;i<3;i++) approve(g,gate,i);
+    assert.equal(await execute(g,host),"Complete");
+    assert.equal(g.runs[edit.id][0].out.result,"r0,r1,r2");
+    const saved=copy(g);
+    invalidate(saved,n.id,1);
+    assert.deepEqual(Object.keys(saved.runs[n.id]),["0","2"]);
+    assert.equal(saved.runs[edit.id],undefined);
+    await execute(saved,host);
+    assert.deepEqual(calls.slice(3),[["edit",0],["workflow",1]]);
+    assert.equal(planRun(g)[0].count,3);
+});
+
+test("unavailable is never a pass and resume never repeats an uncertain submission",async()=>{
+    const g=blank(), files=make("files"), qa=make("qa");
+    files.values.files="a"; qa.values.brief="brief";
+    g.nodes=[files,qa]; link(g,files,qa);
+    const host={review:async()=>{throw Error("offline")}};
+    await execute(g,host);
+    assert.equal(g.runs[qa.id][0].state,"unavailable");
+    g.runs[qa.id][0]={state:"running"};
+    await execute(g,host);
+    assert.equal(g.runs[qa.id][0].state,"running");
+});
+
+
+test("opt-in correction is confined to the failed shot and stops at one",async()=>{
+    const g=blank(), files=make("files"), qa=make("qa");
+    const n=make("workflow",{graph:{1:{class_type:"LoadImage",inputs:{image:""}},
+        2:{class_type:"Text",inputs:{prompt:"sunset"}},3:{class_type:"SaveImage",inputs:{}}}});
+    g.nodes=[files,n,qa];
+    files.values.files="a\nb"; qa.values.brief="grade";
+    const [image,prompt]=ports(n).inputs;
+    link(g,files,n,image.id); link(g,n,qa,"file","3");
+    qa.repair=prompt.id;
+    const calls=[];
+    const host={
+        run:async (node,values)=>{calls.push(values);return {"3":values[image.id]};},
+        review:async ([f])=>({state:f==="b"?"failed":"passed",summary:"too blue",windows:[{checks:[]}]})
+    };
+    assert.equal(await execute(g,host),"Needs attention");
+    assert.equal(calls.length,3);
+    assert.deepEqual(calls.map(c=>c[image.id]),["a","b","b"]);
+    assert.match(calls[2][prompt.id],/sunset.*\nt?.*too blue/);
+    assert.equal(g.runs[qa.id][1].state,"failed");
+    assert.equal(g.runs[n.id][1].repair.original.out[3],"b");
+    n.locked.push(prompt.id);
+    assert.throws(()=>planRun(g),/unlocked/);
+});
+
+test("native image blueprint adapters leave the source intact", async()=>{
+    const {wrapBlueprint}=await import("../js/imageViewer_automationModel.js");
+    const ui={nodes:[{id:2,type:"def",inputs:[{type:"IMAGE",name:"plate"}],outputs:[{type:"IMAGE",name:"matte"}]}],
+        definitions:{subgraphs:[{id:"def"}]},links:[]};
+    const wrapped=wrapBlueprint(ui);
+    assert.deepEqual(wrapped.nodes.map(n=>n.type),["def","LoadImage","SaveImage"]);
+    assert.equal(wrapped.links.length,2);
+    assert.equal(ui.nodes.length,1);
+});
+
+
+test("a whole batch can reach an artist and a cut without any model calls",async()=>{
+    const g=blank(), files=make("files"), gate=make("approval"), edit=make("edit");
+    g.nodes=[files,gate,edit];
+    files.values.files="first\nsecond";
+    link(g,files,gate); link(g,gate,edit);
+    const calls=[];
+    const host={
+        run:async (n,values)=>{calls.push(n.kind);return {result:values.files.join(",")};},
+        review:async ()=>{calls.push("review");}
+    };
+    assert.equal(await execute(g,host),"Needs attention");
+    assert.deepEqual(calls,[]);
+    approve(g,gate,0); approve(g,gate,1);
+    assert.equal(await execute(g,host),"Complete");
+    assert.deepEqual(calls,["edit"]);
+    assert.equal(g.runs[edit.id][0].out.result,"first,second");
+});
+
+test("sequence notes follow their cuts, with one stored review and one decision",async()=>{
+    const g=blank(), files=make("files"), seq=make("sequence"), gate=make("approval");
+    files.values.files="a\nb\nc";
+    seq.values.brief="lighting";
+    g.nodes=[files,seq,gate];
+    link(g,files,seq); link(g,seq,gate); link(g,seq,gate,"note","report");
+    let reviews=0;
+    const host={review:async ()=>{
+        reviews++;
+        return {state:"failed",summary:"two cuts", windows:[
+            {first:1,last:2,summary:"warm",checks:[]},
+            {first:2,last:3,summary:"cool",checks:[]}
+        ]};
+    }};
+    await execute(g,host);
+    assert.equal(Object.values(g.runs[seq.id]).filter(r=>r.review).length,1);
+    approve(g,seq,2);
+    await execute(g,host);
+    assert.equal(reviews,1);
+    assert.deepEqual(Object.values(g.runs[gate.id]).map(r=>r.note),["warm","warm\ncool","cool"]);
+});
+
+test("a paused generation resumes with its saved job id",async()=>{
+    const g=blank(), n=workflow();
+    g.nodes=[n];
+    g.runs[n.id]={0:{state:"running",job:{prompt:"queued"},attempt:"a"}};
+    const host={run:async (_,values,row)=>({5:row.job.prompt})};
+    assert.equal(await execute(g,host,{stop:()=>true}),"Paused");
+    assert.equal(await execute(g,host),"Complete");
+    assert.equal(g.runs[n.id][0].out[5],"queued");
+});

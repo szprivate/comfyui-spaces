@@ -167,3 +167,15 @@ window.agentYViewerBridge.manageTags = (opts) => {
   window.agentYOpenTagManager(opts || {});
   return true;
 };
+
+// Keep host discovery and session authentication in the agent extension.
+window.agentYViewerBridge.automation = async (action, data) => {
+  const path = action === "review" ? "/automation/review" : action === "start" ? "/turns"
+    : "/turns/" + encodeURIComponent(data.turn_id) + "?wait=5";
+  const res = await fetch(backendBase() + "/agentY" + path, action === "status" ? {} : {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+  });
+  const result = await res.json();
+  if (!res.ok) throw Error(result.error || "Agent host unavailable");
+  return result;
+};

@@ -593,6 +593,20 @@ try:
                 data["target"] = {"path": side, "external": 1}
             return web.json_response(data, headers={"Cache-Control": "no-cache"})
 
+        async def _automation(request):
+            from . import automation
+            allowed, why = path_access.same_origin(request)
+            if not allowed:
+                return web.Response(status=403, text=why)
+            try:
+                result = await _off_loop(automation.process, await request.json(), folder_paths, path_access)
+                return web.json_response(result)
+            except (TypeError, KeyError, ValueError, OSError) as exc:
+                return web.json_response({"error": str(exc)}, status=422)
+
+        for prefix in ("/imageviewer", "/api/imageviewer"):
+            _safe_add("POST", prefix + "/automation", _automation)
+
         async def _imageviewer_timeline_save_as(request):
             """Save cut as: the cut into a new ``.otio`` of the user's choosing.
 

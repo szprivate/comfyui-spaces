@@ -1187,18 +1187,18 @@ def check_set(paths: list, briefing: QaBriefing, *, request: str = "",
         return QaResult(path=label, passed=True,
                         error="a set verdict needs at least two outputs")
     try:
-        if agent is None:
-            from src.agent import create_qa_agent
-            agent = create_qa_agent()
-
         out_blocks: list = []
         for i, p in enumerate(files):
             blocks, _desc = _output_blocks(p, 1)      # one frame each: this is about the set
             if blocks:
                 out_blocks.extend(blocks[:1])
-        if len(out_blocks) < 2:
+        if len(out_blocks) != len(files):
             return QaResult(path=label, passed=True,
-                            error="fewer than two outputs could be read")
+                            error="not all outputs could be read")
+
+        if agent is None:
+            from src.agent import create_qa_agent
+            agent = create_qa_agent()
 
         ref_paths = [p for p in briefing.reference_paths if is_image(p)][:cfg["max_references"]]
         ref_blocks = [b for b in (_image_block(p) for p in ref_paths) if b]
@@ -1256,3 +1256,58 @@ def check_set(paths: list, briefing: QaBriefing, *, request: str = "",
         passed = not failed
     return QaResult(path=label, passed=passed, secondhand=secondhand,
                     summary=str(data.get("summary") or "").strip(), checks=checks)
+
+
+def review_automation(body: dict) -> dict:
+    """Strict gate, retaining coverage and every finding for the review panel."""
+    cfg = qa_settings()
+    if not cfg["enabled"]:
+        raise ValueError("QA is disabled")
+    files = body.get("files") if isinstance(body, dict) else None
+    if not isinstance(files, list) or not 1 <= len(files) <= 500:
+        raise ValueError("Review needs 1–500 local files")
+    criteria = body.get("brief")
+    if not isinstance(criteria, str) or not criteria.strip():
+        raise ValueError("Provide a QA briefing")
+    ref = body.get("reference")
+    if ref and not isinstance(ref, str):
+        raise ValueError("Invalid reference")
+    for name in _CITE_RE.findall(criteria):
+        if not load_named_briefing(name):
+            raise ValueError(f"Unknown briefing @{name}")
+    brief = _infer_technical(_expand_citations(QaBriefing(
+        criteria=criteria, reference_paths=(ref,) if ref else ())))
+    for path in files + list(brief.reference_paths):
+        if (not isinstance(path, str) or Path(path).suffix.lower() not in MEDIA_EXTS
+                or not Path(path).is_absolute() or not Path(path).is_file()):
+            raise ValueError("Review requires readable local image or video files")
+    if len(brief.reference_paths) > cfg["max_references"]:
+        raise ValueError("Too many references for the configured QA limit")
+    if any(not is_image(p) or not _image_block(p) for p in brief.reference_paths):
+        raise ValueError("A reference image could not be read")
+    size = min(cfg["max_outputs"], len(files))
+    if size < 2 and len(files) > 1:
+        raise ValueError("Set max_outputs to at least 2 for sequence QA")
+    windows = []
+    start = 0
+    while start < len(files):
+        group = files[start:start + size]
+        res = check_output(group[0], brief) if len(files) == 1 else check_set(group, brief)
+        results = [str(c.get("result", "")).lower().strip() for c in res.checks]
+        if res.error or res.blind or res.secondhand:
+            state = "unavailable"
+        elif not res.passed:
+            state = "failed"
+        elif "pass" not in results or any(r not in ("pass", "n/a", "na") for r in results):
+            state = "unavailable"
+        else:
+            state = "passed"
+        windows.append({"first": start + 1, "last": start + len(group), "state": state,
+                        "summary": res.error or res.summary or state, "checks": res.checks,
+                        "secondhand": res.secondhand})
+        if start + size >= len(files):
+            break
+        start += size - 1  # adjacent windows share the shot on the cut
+    states = {w["state"] for w in windows}
+    return {"state": next(s for s in ("failed", "unavailable", "passed") if s in states),
+            "summary": " · ".join(w["summary"] for w in windows), "windows": windows}

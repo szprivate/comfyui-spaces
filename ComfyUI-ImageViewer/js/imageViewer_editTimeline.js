@@ -1381,6 +1381,12 @@ export const EditTimelineMixin = {
             if (D.isCompound(clip)) entries.push({ label: "Decompose in place", run: () => this.editTlDecompose(sel) });
             entries.push("-", { label: many > 1 ? `Recreate ${many} shots with changes…` : "Recreate with changes…",
                                 run: () => this.editTlRecreateDialog(sel) });
+            if (this.automationShots) entries.push({ label: "Create automation from source files…", run: () => {
+                const picks = many > 1 ? this._editTlSelList() : [sel];
+                const files = picks.slice().sort((a,b) => D.selSpan(this._editTlCut,a).start - D.selSpan(this._editTlCut,b).start)
+                    .map(s => D.clipOf(this._editTlCut,s)?.file).filter(Boolean);
+                if (files.length) this.automationShots(files);
+            } });
             entries.push(...this._editTlTakeEntries(sel));
         }
         const menu = this._previzOpenMenu(entries, e.clientX, e.clientY);

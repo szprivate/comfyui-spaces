@@ -14,11 +14,12 @@ const ICONS = {
     comp: spaceIconSvg("comp"),
     paint: spaceIconSvg("paint"),
     timeline: spaceIconSvg("edit"),
+    automation: spaceIconSvg("automation"),
     farm: spaceIconSvg("farm"),
     matchmove: spaceIconSvg("matchmove"),
 };
 // The space each icon stands for, for its accent colour (SPACE_COLORS).
-const ICON_SPACE = { viewer: "viewer", box: "3d", motion: "motion", comp: "comp", paint: "paint", timeline: "edit", farm: "farm", matchmove: "3d" };
+const ICON_SPACE = { viewer: "viewer", box: "3d", motion: "motion", comp: "comp", paint: "paint", timeline: "edit", automation: "automation", farm: "farm", matchmove: "3d" };
 const GROUPS = [
     { id: "comfy", title: "Viewer", icon: "viewer", items: [] },
     { id: "3d", title: "3D", icon: "box", items: [
@@ -63,6 +64,7 @@ const GROUPS = [
         { label: "Inspector", id: "params" },
         { label: "Mixer", id: "editMixer" },
     ] },
+    { id: "automation", title: "Automation", icon: "automation", items: [] },
     { id: "farm", title: "Farm", icon: "farm", items: [] },
 ];
 
@@ -76,6 +78,10 @@ export const BarGroupsMixin = {
      */
     async spaceOpen(kind) {
         if (this.requestPanelOpen) this.requestPanelOpen();
+        if (kind === "automation") {
+            const tab = this.vtTabsOf(kind)[0];
+            return tab ? this.switchTab(tab.key) : this.automationOpen();
+        }
         if (kind === "viewer") return this.viewerSpaceOpen();
         const is = { paint: "isPaintTab", edit: "isEditTab", motion: "isMotionTab", comp: "isCompTab", "3d": "isPrevizTab" }[kind];
         if (!is || !this[is]) return false;
@@ -325,6 +331,7 @@ export const BarGroupsMixin = {
         if (kind === "3d") return this.previzNewTab();
         if (kind === "paint") return this.paintNewBlank();
         if (kind === "comp") return this.compNew();
+        if (kind === "automation") return this.automationOpen();
         if (kind === "farm") return this.farmOpen(null, true);
         if (kind === "edit") {
             this._editTlWant("editTimeline", true);
@@ -377,6 +384,12 @@ export const BarGroupsMixin = {
     },
 
     _spaceFile(kind, anchor) {
+        if (kind === "automation") return [
+            { label: "New automation", run: () => this.automationOpen() },
+            { label: "Import…", run: () => this._vtState().tabs[this.activeTab].ui.importFile() },
+            { label: "Export automation…", run: () => this._vtState().tabs[this.activeTab].ui.exportFile() },
+            { label: "Close tab", run: () => this.closeTab(this.activeTab) },
+        ];
         const editor = this._spaceRecord(kind)?.editor;
         const entries = [];
         if (kind === "paint" && editor) entries.push(...editor._fileMenu());
@@ -393,6 +406,8 @@ export const BarGroupsMixin = {
             }
             entries.push("-", { label: "New tab", run: () => this.newSpaceTab(kind) });
         }
+        if (editor && ["comp","motion"].includes(kind))
+            entries.push("-", { label: "Create automation…", run: () => this.automationFromDocument() });
         entries.push("-", { label: "Close tab", disabled: !this.activeTab, run: () => this.closeTab(this.activeTab) });
         return entries;
     },
@@ -403,6 +418,7 @@ export const BarGroupsMixin = {
     },
 
     _spaceEdit(kind) {
+        if (kind === "automation") return [{ label: "Fit graph", run: () => this._vtState().tabs[this.activeTab].ui.fit() }];
         if (kind === "farm") return [
             { label: "Add machines…", run: () => this._farmAddDlg(this._farmRec()) },
             { label: "Setup", run: () => this._farmView(this._farmRec(), "setup") },

@@ -47,8 +47,11 @@ class BrowserTests(unittest.TestCase):
                 time.sleep(0.1)
         cls.pw = sync_playwright().start()
         cls.browser = None
-        for channel in ("msedge", "chrome", None):
+        for channel in ("msedge", "chrome", None, "chromium"):
             try:
+                if channel == "chromium" and shutil.which("chromium"):
+                    cls.browser = cls.pw.chromium.launch(executable_path=shutil.which("chromium"), headless=True)
+                    break
                 cls.browser = (cls.pw.chromium.launch(channel=channel, headless=True) if channel
                                else cls.pw.chromium.launch(headless=True))
                 break
@@ -77,6 +80,130 @@ class BrowserTests(unittest.TestCase):
         # the stub extension's setup() makes a second, floating viewer: keep it out of the way
         pg.evaluate("()=>{const all=document.querySelectorAll('comfyui-image-viewer-panel'); if(all[1]) all[1].style.display='none'}")
         return pg
+
+    def test_automation_from_open_motion_document(self):
+        pg = self.motion_page()
+        pg.set_default_timeout(4000)
+        pg.evaluate("""() => {
+            const p = __panel;
+            window.original = p._mgActive().editor.getScene();
+            p.automationFromDocument();
+        }""")
+        root = pg.locator(".au-root:visible").first
+        root.locator(".au-node[data-kind=motion]").wait_for()
+        self.assertEqual(root.locator(".au-out").count(), 2)
+        self.assertTrue(pg.evaluate("""() => {
+            const node=__panel.vtTabsOf("automation")[0].graph.nodes[0];
+            return node.data.layers.length === original.layers.length &&
+                node.data.layers[0] !== original.layers[0];
+        }"""))
+        self.assertEqual(self.errors, [])
+
+    def test_automation_workflow(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(4000)
+        pg.on("dialog", lambda d: d.accept())
+        pg.evaluate("""async () => {
+            const {app} = await import('/scripts/app.js');
+            app.graphToPrompt = async () => ({workflow:{nodes:[],extra:{linearData:{
+                inputs:[["uuid:4:text","text"]],outputs:[5]}}},output:{
+                4:{class_type:"Text",inputs:{text:"test",seed:42}},
+                5:{class_type:"SaveImage",inputs:{images:["4",0]}}
+            }});
+            window.calls=[];
+            __api.queuePrompt = async (num,p) => {
+                calls.push(p.output[4].inputs.text);
+                return {prompt_id:"abc"};
+            };
+            const fetchApi = window.__fetchApi;
+            window.__fetchApi = async (url,...args) => {
+                if(url==="/history/abc")return Response.json({abc:{outputs:{5:{images:[{filename:"img.png"}]}}}});
+                if(url==="/imageviewer/automation")return Response.json({path:"/out/img.png"});
+                return fetchApi(url,...args);
+            };
+            __panel.newSpaceTab('automation');
+        }""")
+        root = pg.locator(".au-root:visible").first
+        root.get_by_text("Variations", exact=True).click()
+        root.locator("textarea").fill("one\ntwo")
+        root.locator("textarea").blur()
+        root.get_by_text("Current canvas", exact=True).click()
+        root.locator(".au-out button").first.click()
+        root.locator("[data-kind=workflow] .au-in button").click()
+        self.assertEqual(root.locator(".au-world path").count(), 1)
+        root.get_by_text("Test one", exact=True).click()
+        root.get_by_text("Test complete", exact=False).wait_for()
+        self.assertEqual(pg.evaluate("calls"), ["one"])
+        root.get_by_text("Resume", exact=True).click()
+        root.get_by_text("Complete", exact=True).wait_for()
+        self.assertEqual(pg.evaluate("calls"), ["one", "two"])
+        self.assertEqual(self.errors, [])
+
+    def test_automation_match_a_look(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(4000)
+        pg.on("dialog", lambda d: d.accept())
+        pg.evaluate("""() => {
+            window.plates = [];
+            const fetchApi = window.__fetchApi;
+            window.__fetchApi = async (url, opts) => {
+                if (url === "/imageviewer/automation") {
+                    const doc = JSON.parse(opts.body).data;
+                    plates.push(doc.nodes.filter(n => n.type === 'read').map(n => n.file));
+                    return Response.json({path:'/out/grade.comp.json'});
+                }
+                if (url === "/imageviewer/comp_render") return Response.json({job:'render'});
+                if (url === "/imageviewer/comp_render?job=render")
+                    return Response.json({state:'done', result:{path:'/out/grade.png'}});
+                return fetchApi(url,opts);
+            };
+            __panel.newSpaceTab('automation');
+        }""")
+        root = pg.locator(".au-root:visible").first
+        root.get_by_text("Match a look", exact=True).click()
+        self.assertEqual(root.locator(".au-world path").count(), 6)
+        root.locator("textarea").fill("/seq/a.png\n/seq/b.png")
+        root.locator(".au-head", has_text="Reference").click()
+        root.locator(".au-field input").last.fill("/seq/look.png")
+        root.get_by_text("Test one", exact=True).click()
+        root.get_by_text("Test complete", exact=False).wait_for()
+        self.assertEqual(pg.evaluate("plates"), [["/seq/a.png", "/seq/look.png"]])
+        self.assertEqual(self.errors, [])
+
+    def test_automation(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(4000)
+        pg.on("dialog", lambda d: d.accept())
+        pg.evaluate("()=>__panel.newSpaceTab('automation')")
+        root = pg.locator(".au-root:visible").first
+        root.get_by_text("Review a sequence", exact=True).click()
+        self.assertEqual(root.locator(".au-node").count(), 4)
+        self.assertEqual(root.locator(".au-world path").count(), 4)
+        root.locator("textarea").fill("/seq/a.png\n/seq/b.png")
+        root.locator("textarea").blur()
+        root.locator(".au-head", has_text="Reference").click()
+        root.locator(".au-field input").last.fill("/seq/look.png")
+        root.locator(".au-field input").last.blur()
+        pg.evaluate("""() => {window.agentYViewerBridge = {automation:async (action,body) => {
+            window.reviewed = body.files;
+            return {state:'passed',summary:'consistent',windows:[]};
+        }}}""")
+        root.get_by_text("Run all", exact=True).click()
+        root.get_by_text("Needs attention", exact=True).wait_for()
+        self.assertEqual(pg.evaluate("window.reviewed"), ["/seq/a.png", "/seq/b.png"])
+        for _ in range(2):
+            root.get_by_text("waiting", exact=True).first.click()
+            root.get_by_text("Approve", exact=True).click()
+        root.get_by_text("Resume", exact=True).click()
+        root.get_by_text("Complete", exact=True).wait_for()
+        self.assertEqual(root.locator(".au-state",has_text="Approved").count(), 2)
+        pg.reload()
+        pg.wait_for_function("window.__ready")
+        pg.evaluate("()=>__panel.newSpaceTab('automation')")
+        root.locator(".au-item",has_text="Review a sequence").first.click()
+        root.get_by_text("Run", exact=True).click()
+        self.assertEqual(root.locator(".au-state",has_text="Approved").count(), 2)
+        self.assertEqual(self.errors, [])
 
     # ---- #83: the dock drag -----------------------------------------------------------------------------------
 

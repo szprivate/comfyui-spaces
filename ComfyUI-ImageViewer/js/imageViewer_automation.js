@@ -1,0 +1,658 @@
+// Automation is a document tab. The editor never mutates the source graph or
+// the open Comp, Motion or 3D tab. A saved run also owns its pending decisions.
+import { api } from "../../scripts/api.js";
+import { openFilePicker } from "./imageViewer_exportUI.js";
+import { blank, make, copy, uid, ports, describe, builtins, connect, invalidate, order } from "./imageViewer_automationModel.js";
+import { execute, planRun, approve, retry, repairTargets } from "./imageViewer_automationRun.js";
+import * as H from "./imageViewer_automationHost.js";
+import { newComp, makeNode, addNode } from "./imageViewer_compModel.js";
+
+// These stages request a model from the Agent host. A ComfyUI workflow
+// controls its own model use independently.
+const modelStages = new Set(["agent","qa","sequence"]);
+const stageLabel = n => ({
+    agent:"LLM · Agent turn", qa:"LLM · Per shot", sequence:"LLM · Across shots",
+    approval:"Manual review", edit:"OTIO", files:"Media list", variants:"Value list",
+    image:"Media", text:"Text", scene:"3D",
+})[n.kind] || n.kind;
+
+async function store(method, arg) {
+    return new Promise((resolve, reject) => {
+        const open = indexedDB.open("Spaces.Automation." + (api.user || "default"), 1);
+        open.onupgradeneeded = () => open.result.createObjectStore("graphs", {keyPath:"id"});
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+            const db = open.result;
+            const tx = db.transaction("graphs", method === "put" ? "readwrite" : "readonly");
+            const table = tx.objectStore("graphs");
+            const req = method === "getAll" ? table.getAll() : table[method](arg);
+            tx.oncomplete = () => { db.close(); resolve(req.result); };
+            tx.onabort = () => { db.close(); reject(tx.error); };
+        };
+    });
+}
+
+export const AutomationMixin = {
+    automationOpen(graph = blank()) {
+        return this.vtOpen("automation", "automation:" + graph.id, graph.name, {graph}).rec;
+    },
+    automationFromDocument() {
+        const d = H.openDocuments(this).find(d => d.key === this.activeTab);
+        if (!d) return;
+        const g = blank();
+        g.name = d.name + " automation";
+        g.nodes.push(d.get());
+        this.automationOpen(g);
+    },
+    automationShots(files) {
+        const g = blank(), n = make("files");
+        n.values.files = files.join("\n");
+        g.nodes.push(n);
+        this.automationOpen(g);
+    },
+    _automationTabKind() {
+        return {
+            build: rec => { rec.ui = editor(this,rec); },
+            shown: rec => rec.ui.refresh(),
+            isDirty: rec => !!(rec.busy || rec.dirty),
+            dirtyText: rec => rec.busy ? "Stop after the current job and close this automation?" : "Close without saving the latest changes?",
+            dispose: rec => { rec.stop = true; rec.closed = true; },
+        };
+    },
+};
+
+function editor(v, rec) {
+    const doc = rec.el.ownerDocument;
+    const el = (tag, cls, text) => {
+        const a = doc.createElement(tag);
+        if (cls) a.className = "au-" + cls;
+        if (text != null) a.textContent = text;
+        return a;
+    };
+    const div = (cls,text) => el("div",cls,text);
+    const root = div("root"), bar = div("bar"), main = div("main"), library = div("lib"), inspector = div("inspector");
+    const status = div("status"), stage = div("stage"), world = div("world"), runs = div("runs");
+    const title = el("input","title");
+    title.setAttribute("aria-label","Automation name");
+    status.setAttribute("role","status");
+    stage.append(world);
+    main.append(library,stage,runs,inspector);
+    root.append(bar,main,status);
+    rec.el.append(root);
+    let g = rec.graph, current, picked, mode = "Build", offset = [28,42], zoom = 1, saved = [], workflows = [];
+    let writes = Promise.resolve(), revision = 0;
+    const say = s => status.textContent = s;
+    const safe = fn => async (...args) => {
+        try { await fn(...args); }
+        catch(e) { say(e.message || String(e)); }
+    };
+    function button(text, fn, cls) {
+        const b = el("button",cls,text);
+        b.type = "button";
+        b.onclick = safe(fn);
+        return b;
+    }
+    const field = (label,value,update,area=false) => {
+        const wrap = el("label","field",label), control = el(area?"textarea":"input");
+        control.value = value;
+        control.disabled = rec.busy;
+        control.onchange = safe(() => update(control.value));
+        wrap.append(control);
+        return wrap;
+    };
+    function persist() {
+        const rev = ++revision, snapshot = copy(g);
+        rec.dirty = true;
+        writes = writes.catch(() => {}).then(async () => {
+            await store("put",snapshot);
+            if (rev === revision) rec.dirty = false;
+        });
+        return writes;
+    }
+    function changed(n) {
+        if (n) invalidate(g,n.id);
+        draw();
+        persist().catch(e => say("Could not save · " + e.message));
+    }
+    function transform() {
+        world.style.transform = "translate(" + offset.join("px,") + "px) scale(" + zoom + ")";
+        stage.style.backgroundPosition = offset.join("px ")+"px";
+        stage.style.backgroundSize = (22*zoom)+"px "+(22*zoom)+"px";
+    }
+    function fit() {
+        if (!g?.nodes.length || !stage.clientWidth) return;
+        const x = Math.min(...g.nodes.map(n => n.x)), y = Math.min(...g.nodes.map(n => n.y));
+        const w = Math.max(...g.nodes.map(n => n.x+224))-x;
+        const h = Math.max(...g.nodes.map(n => n.y+cards.get(n.id).offsetHeight))-y;
+        zoom = Math.max(.18,Math.min(1,(stage.clientWidth-48)/w,(stage.clientHeight-48)/h));
+        offset = [(stage.clientWidth-w*zoom)/2-x*zoom,(stage.clientHeight-h*zoom)/2-y*zoom];
+        transform();
+    }
+    function add(n, x, y) {
+        if (!n || rec.busy) return;
+        mode = "Build";
+        n.x = x ?? (g.nodes.length ? Math.max(...g.nodes.map(a => a.x))+290 : 0);
+        n.y = y ?? 0;
+        g.nodes.push(n);
+        current = n;
+        picked = null;
+        changed();
+        fit();
+    }
+    function wire(from, to, input, output = "result") {
+        connect(g,{from:from.id,out:output,to:to.id,in:input});
+    }
+    function template(grade) {
+        const shots = make("files"), ref = make("image"), qa = make("sequence"), human = make("approval");
+        g.name = grade ? "Match a look" : "Review a sequence";
+        v.vtRelabel(rec.key,g.name);
+        shots.x = ref.x = 0; shots.y = 0; ref.y = grade ? 280 : 175;
+        g.nodes.push(shots,ref);
+        let source = shots;
+        if (grade) {
+            const c = newComp({frames:1});
+            const read = (name, x) => addNode(c,makeNode(c,"read",{name,x,y:0,missing:"error"}));
+            const a = read("Plate",0), b = read("Look",300);
+            const match = addNode(c,makeNode(c,"colormatch",{x:140,y:190,inputs:[a.id,b.id]}));
+            c.nodes.find(o => o.id === c.output).inputs = [match.id];
+            c.nodes = c.nodes.filter(o => o.type !== "constant");
+            c.nodes.find(o => o.id === c.output).y = 400;
+            source = make("comp",c,"ColorMatch · stills");
+            source.x = 280; source.y = 0;
+            source.exposed = describe("comp",c).inputs.filter(p => p.type === "media" || p.path.at(-1) === "amount").map(p => p.id);
+            g.nodes.push(source);
+            const paths = ports(source).inputs.filter(p => p.type === "media");
+            wire(shots,source,paths[0].id);
+            wire(ref,source,paths[1].id);
+        }
+        qa.x = source.x+280; human.x = qa.x+280;
+        qa.y = grade ? 175 : 40; human.y = qa.y+50;
+        qa.values.brief = grade ? "Compare the grade across shots against the reference. Flag inconsistent colour casts." :
+            "Check lighting, geography, eyelines and screen direction across consecutive shots. Name each problem cut.";
+        g.nodes.push(qa,human);
+        wire(source,qa,"file");
+        wire(ref,qa,"reference");
+        wire(qa,human,"file");
+        wire(qa,human,"note","report");
+        current = shots;
+        changed(); fit();
+    }
+    function exportFile() {
+        const a = el("a");
+        a.href = URL.createObjectURL(new Blob([JSON.stringify({...g,runs:{}},null,2)],{type:"application/json"}));
+        a.download = g.name + ".automation.json";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href),3000);
+    }
+    async function importFile() {
+        const file = await v._cpWfBrowse();
+        if (!file || rec.busy) return;
+        const data = file.json;
+        if (data.automation !== 1) return add(await H.importNode(data,file.name));
+        const graph = {...data,id:uid(),runs:{}};
+        if (!graph.nodes.every(n => /^[a-z0-9-]+$/i.test(n.id) && !Object.hasOwn(Object.prototype,n.id) &&
+            Number.isFinite(n.x) && Number.isFinite(n.y))) throw Error("Invalid node");
+        order(graph,false);
+        v.automationOpen(graph);
+    }
+    function drawLibrary() {
+        library.replaceChildren();
+        const section = name => library.append(div("heading",name));
+        const item = (name,fn) => {
+            const b = button(name,fn,"item");
+            b.disabled = rec.busy;
+            b.title = name;
+            library.append(b);
+        };
+        function entry(name,get) {
+            const b = button(name, async () => add(await get()),"item");
+            b.title = name;
+            b.disabled = rec.busy;
+            b.draggable = !rec.busy;
+            b.ondragstart = e => { dragSource = get; e.dataTransfer.setData("text/plain",name); };
+            b.ondragend = () => { dragSource = null; };
+            library.append(b);
+        }
+        section("Sources");
+        item("Use selection",async () => {
+            const list = (await H.selected(v)).filter(Boolean);
+            if (!list.length) throw Error("Select media in History or Edit first.");
+            const n = make("files"); n.values.files = list.join("\n"); add(n);
+        });
+        for (const kind of ["files","image","text","variants"]) entry(builtins[kind][0],() => make(kind));
+        section("Workflows & Apps");
+        entry("Current canvas",() => H.workflow());
+        item("Import JSON…",importFile);
+        for (const path of workflows) entry(path,() => H.workflow(path));
+        section("Open documents");
+        for (const d of H.openDocuments(v)) entry(d.name,d.get);
+        item("Refresh library",refresh);
+        section("Process & review");
+        for (const kind of ["agent","qa","sequence","approval","edit"]) entry(builtins[kind][0],() => make(kind));
+        if (saved.length) section("Saved automations");
+        for (const graph of saved) {
+            item(graph.name,() => v.automationOpen(copy(graph)));
+            for (const n of graph.nodes.filter(n => !Object.hasOwn(builtins,n.kind)))
+                entry("↳ " + n.name,() => ({...copy(n),id:uid()}));
+        }
+    }
+    let dragSource;
+    stage.ondragover = e => { if (dragSource) e.preventDefault(); };
+    stage.ondrop = safe(async e => {
+        if (!dragSource) return;
+        e.preventDefault();
+        const r = stage.getBoundingClientRect();
+        add(await dragSource(),(e.clientX-r.left-offset[0])/zoom,(e.clientY-r.top-offset[1])/zoom);
+    });
+    function pan(e, n) {
+        if (e.button !== 0 || (n && rec.busy)) return;
+        const start = n ? [n.x,n.y] : offset;
+        const target = e.currentTarget;
+        target.setPointerCapture(e.pointerId);
+        target.onpointermove = a => {
+            const x = a.clientX-e.clientX, y = a.clientY-e.clientY;
+            if (n) {
+                n.x = start[0]+x/zoom; n.y = start[1]+y/zoom;
+                place(n); links();
+            } else { offset = [start[0]+x,start[1]+y]; transform(); }
+        };
+        target.onlostpointercapture = () => {
+            target.onpointermove = null;
+            if (n) persist().catch(e => say(e.message));
+        };
+    }
+    stage.onpointerdown = e => {
+        if (e.target !== stage) return;
+        picked = current = null;
+        highlight(); inspect();
+        pan(e);
+    };
+    stage.onwheel = e => {
+        e.preventDefault();
+        const r = stage.getBoundingClientRect();
+        const next = Math.min(1.8,Math.max(.15,zoom*Math.exp(-e.deltaY*.001)));
+        offset = [e.clientX-r.left,e.clientY-r.top].map((p,i) => p-(p-offset[i])*next/zoom);
+        zoom = next; transform();
+    };
+    const cards = new Map(), sockets = new Map();
+    const svg = tag => doc.createElementNS("http://www.w3.org/2000/svg",tag);
+    const paths = svg("svg");
+    function links() {
+        paths.replaceChildren();
+        const origin = world.getBoundingClientRect();
+        function point(node,id,output) {
+            const b = sockets.get(JSON.stringify([node,id,output])).getBoundingClientRect();
+            return [(b.left+b.width/2-origin.left)/zoom,(b.top+b.height/2-origin.top)/zoom];
+        }
+        for (const w of g.wires) {
+            const [x,y] = point(w.from,w.out,true), [u,t] = point(w.to,w.in,false);
+            const curve = svg("path"), dx = Math.max(50,Math.abs(u-x)*.47);
+            curve.setAttribute("d","M"+x+" "+y+" C"+(x+dx)+" "+y+" "+(u-dx)+" "+t+" "+u+" "+t);
+            paths.append(curve);
+        }
+    }
+    function place(n) {
+        cards.get(n.id).style.transform = "translate("+n.x+"px,"+n.y+"px)";
+    }
+    function highlight() {
+        for (const [id,b] of cards) b.classList.toggle("selected",id === current?.id);
+        for (const b of sockets.values()) b.classList.toggle("picked",b === picked?.b);
+    }
+    function graph() {
+        world.replaceChildren(paths);
+        cards.clear(); sockets.clear();
+        stage.querySelector(".au-empty")?.remove();
+        if (!g.nodes.length) {
+            const empty = div("empty");
+            empty.append(el("h2",null,"Build an automation"),div("muted","Add a node from the library or start with a template."),
+                button("Review a sequence",() => template(false)),button("Match a look",() => template(true)));
+            stage.append(empty);
+        }
+        for (const n of g.nodes) {
+            const card = div("node");
+            const header = div("head",n.name);
+            card.dataset.kind = n.kind;
+            header.onpointerdown = e => pan(e,n);
+            card.onpointerdown = () => { current = n; highlight(); inspect(); };
+            header.ondblclick = safe(() => !builtins[n.kind] && H.editSource(v,n));
+            const done = Object.values(g.runs[n.id] || {}).filter(r => r.state === "done").length;
+            card.append(header,div("sub",stageLabel(n) + (g.runs[n.id] ? "   ·   "+done+" done" : "")));
+            cards.set(n.id,card);
+            world.append(card); place(n);
+            const {inputs,outputs} = ports(n);
+            function port(p,output) {
+                const connected = g.wires.some(w => output ? w.from === n.id && w.out === p.id : w.to === n.id && w.in === p.id);
+                const row = div(output ? "out" : "in");
+                const b = button("",() => {
+                    if (output) {
+                        picked = picked?.b === b ? null : {from:n.id,out:p.id,b};
+                        say(picked ? "Choose an input socket" : "Connection cancelled");
+                    } else if (picked) {
+                        connect(g,{from:picked.from,out:picked.out,to:n.id,in:p.id});
+                        picked = null; changed(); say("Connected"); return;
+                    } else if (connected) {
+                        g.wires = g.wires.filter(w => w.to !== n.id || w.in !== p.id);
+                        changed(n); say("Disconnected"); return;
+                    } else say("Choose an output socket first");
+                    highlight();
+                },"socket");
+                b.disabled = rec.busy || (!output && n.locked.includes(p.id));
+                b.title = (output ? "Output" : "Input") + " · " + p.name + " · " + p.type;
+                b.setAttribute("aria-label",b.title);
+                b.classList.toggle("wired",connected);
+                sockets.set(JSON.stringify([n.id,p.id,output]),b);
+                const label = el("span",null,p.name);
+                label.title = b.title;
+                row.append(b,label);
+                card.append(row);
+            }
+            if (n.kind !== "files" && n.kind !== "variants") inputs.forEach(p => port(p,false));
+            outputs.forEach(p => port(p,true));
+        }
+        highlight(); transform(); links();
+    }
+
+
+    function inspect() {
+        inspector.replaceChildren();
+        const n = current;
+        if (!n) {
+            inspector.append(div("heading","Inspector"),div("muted","Select a node to edit its controls. Click an output, then an input to connect. Click a wired input to disconnect."));
+            return;
+        }
+        const { inputs,outputs } = describe(n.kind,n.data);
+        inspector.append(div("heading",stageLabel(n)),field("Node name",n.name,value => {
+            n.name = value || n.kind;
+            cards.get(n.id).firstChild.textContent = n.name;
+            return persist();
+        }));
+        function toggle(label,checked,fn) {
+            const l = el("label","toggle"), c = el("input");
+            c.type = "checkbox"; c.checked = checked;
+            c.disabled = rec.busy;
+            c.onchange = safe(() => fn(c.checked));
+            l.append(c,doc.createTextNode(label)); return l;
+        }
+        if (!builtins[n.kind]) {
+            inspector.append(button("Open source copy ↗",() => H.editSource(v,n)));
+            const replace = async get => {
+                const replacement = await get();
+                if (rec.busy) return;
+                replacement.id = n.id;
+                replacement.name = n.name;
+                replacement.x = n.x;
+                replacement.y = n.y;
+                // Keep bindings only when they still identify the same field.
+                const fresh = describe(n.kind,replacement.data);
+                const same = p => inputs.some(a => a.id === p.id && a.name === p.name && a.type === p.type);
+                const kept = fresh.inputs.filter(same).map(p => p.id);
+                if (g.wires.some(w => w.to === n.id && !kept.includes(w.in)))
+                    throw Error("A connected control changed. Disconnect it before replacing the source.");
+                replacement.exposed = [...new Set([...replacement.exposed,...n.exposed.filter(id => kept.includes(id))])];
+                replacement.locked = n.locked.filter(id => kept.includes(id));
+                for (const id of kept) if (Object.hasOwn(n.values,id)) replacement.values[id] = n.values[id];
+                const nodes = g.nodes.map(a => a === n ? replacement : a);
+                order({...g,nodes},false);
+                if (!doc.defaultView.confirm("Replace this snapshot and reset dependent results?")) return;
+                g.nodes = nodes; current = replacement; picked = null;
+                changed(current);
+            };
+            if (n.kind === "workflow") inspector.append(button("Update from canvas",() => replace(() => H.workflow())));
+            else for (const d of H.openDocuments(v)) {
+                if (d.kind === n.kind) inspector.append(button("Update from " + d.name,() => replace(d.get)));
+            }
+            const details = el("details");
+            details.append(el("summary",null,"Expose inputs & outputs"));
+            const expose = (p,output) => {
+                const list = output ? n.outputs : n.exposed;
+                details.append(toggle((output ? "Out · " : "")+p.name,list.includes(p.id),on => {
+                    if (on) list.push(p.id);
+                    else {
+                        list.splice(list.indexOf(p.id),1);
+                        delete n.values[p.id];
+                        g.wires = g.wires.filter(w => {
+                            if (output && w.from === n.id && w.out === p.id) { invalidate(g,w.to); return false; }
+                            return output || w.to !== n.id || w.in !== p.id;
+                        });
+                    }
+                    picked = null; changed(n);
+                    inspector.querySelector("details").open = true;
+                }));
+            };
+            inputs.forEach(p => expose(p,false));
+            if (n.kind === "workflow") for (const [id,node] of Object.entries(n.data.graph))
+                if (!outputs.some(o => o.id === id)) outputs.push({id,name:node.class_type+" #"+id});
+            outputs.forEach(p => expose(p,true));
+            inspector.append(details);
+        }
+        for (const p of ports(n).inputs) {
+            const w = g.wires.find(w => w.to === n.id && w.in === p.id);
+            if (w) {
+                inspector.append(div("muted",p.name+" ← "+g.nodes.find(x => x.id === w.from).name));
+                continue;
+            }
+            const locked = n.locked.includes(p.id);
+            const update = value => {
+                if (rec.busy || locked) return;
+                n.values[p.id] = value;
+                invalidate(g,n.id);
+                // Replacing a card on blur would swallow the next socket click.
+                for (const a of g.nodes) if (!g.runs[a.id])
+                    cards.get(a.id).querySelector(".au-sub").textContent = stageLabel(a);
+                persist().catch(e => say(e.message));
+            };
+            const input = field(p.name,n.values[p.id] ?? p.value,update,p.type === "text");
+            if (locked) input.lastChild.disabled = true;
+            inspector.append(input);
+            if (!locked && (p.type === "media" || p.id === "files")) {
+                inspector.append(button("Browse…",() => openFilePicker(v.container,{
+                    id:"automation-media",title:"Choose media",kind:"image",multiple:p.id === "files",
+                    onPick:async files => { update(files.map(f => f.path).join("\n")); inspect(); return {ok:true}; },
+                })));
+            }
+            if (!builtins[n.kind]) inspector.append(toggle("Lock value",locked,on => {
+                n.locked = on ? [...n.locked,p.id] : n.locked.filter(id => id !== p.id);
+                changed();
+            }));
+        }
+        if (n.kind === "qa") {
+            const targets = repairTargets(g,n);
+            if (targets.length || n.repair) {
+                const label = el("label","field","Retry once on failure · adjust prompt");
+                const select = el("select");
+                select.append(new Option("Off", ""));
+                for (const p of targets) select.append(new Option(p.name,p.id));
+                if (n.repair && !targets.some(p => p.id === n.repair))
+                    select.append(new Option("Unavailable · choose Off",n.repair));
+                select.value = n.repair || "";
+                select.disabled = rec.busy;
+                select.onchange = () => { n.repair = select.value; changed(n); };
+                label.append(select);
+                inspector.append(label);
+            }
+        }
+        const actions = div("actions");
+        actions.append(button("Duplicate",() => add({...copy(n),id:uid()},n.x+20,n.y+cards.get(n.id).offsetHeight+25)),
+            button("Remove",() => {
+                invalidate(g,n.id);
+                g.nodes = g.nodes.filter(a => a !== n);
+                g.wires = g.wires.filter(w => w.from !== n.id && w.to !== n.id);
+                current = picked = null; changed();
+            }));
+        inspector.append(actions);
+        if (rec.busy) for (const b of inspector.querySelectorAll("button")) b.disabled = true;
+    }
+    function runList() {
+        const pos = runs.scrollTop;
+        runs.replaceChildren();
+        let plan;
+        try { plan = planRun(g); } catch (e) { runs.append(div("muted",e.message)); return; }
+        const table = el("table");
+        const head = el("tr");
+        head.append(el("th",null,"Shot"));
+        const mediaPorts = new Map();
+        for (const {n} of plan) {
+            head.append(el("th",null,n.name));
+            mediaPorts.set(n.id,ports(n).outputs.find(o => o.type === "media")?.id);
+        }
+        table.append(head);
+        for (let i=0; i<Math.max(...plan.map(p => p.count)); i++) {
+            const tr = el("tr");
+            tr.append(el("td",null,String(i+1).padStart(3,"0")));
+            for (const {n,sizes} of plan) {
+                const cell = el("td"), r = g.runs[n.id]?.[i];
+                if (r) {
+                    const b = button(r.decision ? "Approved" : r.state,() => { current = n; detail(n,i); },"state");
+                    b.dataset.state = r.state;
+                    cell.append(b);
+                    const path = r.out?.[mediaPorts.get(n.id)];
+                    if (path) {
+                        const name = div("filename",path.split(/[\\/]/).pop());
+                        name.title = path; cell.append(name);
+                    }
+                } else cell.textContent = sizes.get(n.id) > i ? "Pending" : "—";
+                tr.append(cell);
+            }
+            table.append(tr);
+        }
+        runs.append(table);
+        runs.scrollTop = pos;
+    }
+    function detail(n,i) {
+        const r = g.runs[n.id]?.[i];
+        inspector.replaceChildren(div("heading",n.name+" · "+(i+1)));
+        if (!r) return;
+        const preview = (type,path,label) => {
+            if (type === "media" && /\.(png|jpe?g|webp|gif|bmp)$/i.test(path)) {
+                const pic = el("img","preview");
+                pic.src = api.apiURL("/imageviewer/thumb?path="+encodeURIComponent(path));
+                pic.alt = label; inspector.append(pic);
+            }
+            inspector.append(button(label+" ↗",() => H.openResult(v,type,path)));
+            inspector.append(div("muted",path));
+        };
+        for (const p of ports(n).outputs) {
+            const value = r.out?.[p.id];
+            if (!value || p.id === "report") continue;
+            if (p.type === "text") {
+                inspector.append(div("note",value));
+                if (n.kind === "agent" && !rec.busy) inspector.append(button("Use lines as variations",() => {
+                    const lines = make("variants");
+                    lines.values.lines = value;
+                    add(lines);
+                    say("Check one line per shot before connecting the variations");
+                }));
+            }
+            else preview(p.type,value,p.name);
+        }
+        if (r.repair) {
+            inspector.append(div("note","Retried once · "+r.repair.review.summary));
+            for (const [name,path] of Object.entries(r.repair.original.out)) preview("media",path,"Original #"+name);
+        }
+        if (r.note) inspector.append(div("note",r.note));
+        const review = n.kind === "sequence" ? g.runs[n.id][0].review : r.review;
+        if (review) for (const w of review.windows) {
+            inspector.append(div("heading","Shots "+w.first+"–"+w.last+" · "+w.state));
+            if (w.summary && w.summary !== r.note) inspector.append(div("note",w.summary));
+            for (const c of w.checks) inspector.append(div("note",c.result+" · "+c.criterion+" "+(c.note || "")));
+        }
+        if (rec.busy) return;
+        if (r.state === "running") inspector.append(div("note", r.job
+            ? "Choose Resume to check the saved job."
+            : "Submission unconfirmed. Check the original queue before resetting to avoid duplicate charges."));
+        if (["waiting","failed","unavailable"].includes(r.state) && r.out) {
+            const label = r.state === "waiting" ? "Approve" : "Accept exception";
+            inspector.append(button(label + (n.kind === "sequence" ? " · entire sequence" : ""),() => {
+                approve(g,n,i); changed(); say("Decision saved · Resume to continue");
+            },"go"));
+        }
+        inspector.append(button("Reset this stage",() => {
+            invalidate(g,n.id,n.kind === "sequence" ? undefined : i);
+            changed(); say("Reset · Resume to run again");
+        }));
+        if (n.kind === "qa" || n.kind === "approval") inspector.append(button("Reset source for this shot",() => {
+            retry(g,n,i); changed(); say("Source reset · Resume to run again");
+        }));
+    }
+    async function run(test) {
+        if (rec.busy) return;
+        const plan = planRun(g,test);
+        const summary = [];
+        for (const {n,count,grouped} of plan) {
+            if (test && grouped) continue;
+            const jobs = ["sequence","edit"].includes(n.kind) ? 1 : count;
+            let pending = 0, checking = 0;
+            for (let i=0; i<jobs; i++) {
+                const row = g.runs[n.id]?.[i];
+                if (!row || row.state === "pending") pending++;
+                if (row?.state === "running" && row.job) checking++;
+            }
+            const model = modelStages.has(n.kind) ? (n.kind === "sequence" ? " · LLM in overlapping groups" : " · LLM") : "";
+            if (pending) summary.push(n.name+" × "+pending+model+(n.repair ? " · up to one extra generation per failed shot" : ""));
+            if (checking) summary.push(n.name+" · check "+checking+" saved jobs");
+        }
+        if (summary.length && !doc.defaultView.confirm("Run pending work? Workflows and agent calls can incur charges. Use only trusted documents.\n\n"+summary.join("\n"))) return;
+        rec.stop = false;
+        rec.busy = true;
+        mode = "Run";
+        draw();
+        say("Running · checkpoints saved in this browser");
+        try {
+            const msg = await execute(g,H.host,{test,stop:() => rec.stop,save:async () => {
+                await persist();
+                if (mode === "Run" && !rec.closed) runList();
+            }});
+            say(msg);
+        } finally { rec.busy = false; if (!rec.closed) draw(); }
+    }
+    function draw() {
+        if (!g) return;
+        title.value = g.name; title.disabled = rec.busy;
+        title.onchange = safe(() => {
+            g.name = title.value = title.value.trim() || "Automation";
+            v.vtRelabel(rec.key,g.name);
+            return persist();
+        });
+        bar.replaceChildren(title);
+        for (const name of ["Build","Run"]) {
+            const b = button(name,() => { mode = name; picked = null; draw(); });
+            b.setAttribute("aria-pressed",mode === name); bar.append(b);
+        }
+        if (mode === "Build") bar.append(button("Fit",fit));
+        const spacer = div("spacer");
+        bar.append(spacer);
+        if (!rec.busy && Object.keys(g.runs).length) bar.append(button("New run",() => {
+            if (!doc.defaultView.confirm("Clear all checkpoints and decisions for this graph? Output files stay on disk.")) return;
+            g.runs = {};
+            changed(); say("Ready for a new run");
+        }));
+        if (rec.busy) bar.append(button("Pause",() => { rec.stop = true; say("Pausing after the current job"); }));
+        else bar.append(button("Save",async () => { await persist(); await refresh(); say("Saved in this browser"); }),
+            button("Export",exportFile),
+            button("Test one",() => run(true)),
+            button(Object.keys(g.runs).length ? "Resume" : "Run all",() => run(false),"go"));
+        main.dataset.mode = mode;
+        if (mode === "Build") { drawLibrary(); graph(); inspect(); }
+        else {
+            runList();
+            inspector.replaceChildren(div("heading","Review"),div("muted","Select a stage result to view its files, check findings or approve."));
+        }
+    }
+    async function refresh() {
+        if (!g) return;
+        saved = await store("getAll");
+        workflows = await H.savedWorkflows(v);
+        if (mode === "Build" && !rec.closed) { drawLibrary(); links(); if (current && !inspector.contains(doc.activeElement)) inspect(); }
+    }
+    safe(async () => {
+        if (!g) g = rec.graph = await store("get",rec.key.slice(11));
+        if (!g) { say("This document is unavailable in this browser. Open a new automation to import a copy."); return; }
+        current = g.nodes[0];
+        draw();
+        if (g.nodes.length) fit();
+        say("Build · autosaved locally · connect an output to an input");
+        if (g.nodes.length) await persist();
+        await refresh();
+    })();
+    return {refresh:safe(refresh),fit,importFile:safe(importFile),exportFile:safe(exportFile)};
+}

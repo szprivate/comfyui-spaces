@@ -73,6 +73,44 @@ class CompRoutes(unittest.TestCase):
                           {"id": "Merge1", "type": "merge", "inputs": ["Constant1", "Read1", None]},
                           {"id": "Output1", "type": "output", "inputs": ["Merge1"]}]}
 
+    def test_automation_files_and_render(self):
+        async def go(c):
+            route = "/imageviewer/automation"
+            comp = self.comp_with_plate(1)
+            comp["nodes"][1]["file"] = self.png
+            body = {"action": "comp", "data": comp}
+            _, a = await self.j(c, route, body)
+            _, b = await self.j(c, route, body)
+            self.assertNotEqual(a["path"], b["path"])
+            job = await self.render(c, a["path"], format="png")
+            self.assertEqual(job["state"], "done")
+            path = job["result"]["path"]
+            st, f = await self.j(c, route, {"action": "input", "source": path})
+            self.assertEqual(st, 200, f)
+            self.assertTrue(os.path.isfile(os.path.join(self.dirs["input"], f["name"])))
+            st, found = await self.j(c, route, {"action": "resolve", "source": {
+                "filename": os.path.relpath(path, self.dirs["output"]), "type": "output"}})
+            self.assertEqual(found["path"], path)
+            shutil.copyfile(path, os.path.join(self.dirs["temp"], "preview.png"))
+            st, preview = await self.j(c, route, {"action": "resolve", "source": {
+                "filename": "preview.png", "type": "temp"}})
+            self.assertEqual(st, 200, preview)
+            self.assertTrue(preview["path"].startswith(os.path.join(self.dirs["output"], "automation")))
+            self.assertEqual(preview["size"], os.path.getsize(path))
+            for source in [a["path"], {"filename": "../out/plate.png", "type": "input"}]:
+                st, _ = await self.j(c, route, {"action": "input", "source": source})
+                self.assertEqual(st, 422)
+            bad = await c.post(route, json=body, headers={"Origin": "https://example.org"})
+            self.assertEqual(bad.status, 403)
+            st, motion = await self.j(c, route, {"action": "motion", "data": {
+                "mgscene": 1, "comp": {}, "layers": []}})
+            self.assertTrue(motion["path"].endswith(".mgscene.json"))
+            st, edit = await self.j(c, "/imageviewer/timeline", {"new": True, "name": "review",
+                "edit": {"settings": {"fps": 24}, "clips": [{"file": path, "in": 0, "length": 3}]}})
+            self.assertEqual(st, 200, edit)
+            self.assertTrue(os.path.isfile(edit["otio"]))
+        self.run_c(go)
+
     def test_new_read_and_save(self):
         async def go(c):
             st, d = await self.j(c, "/imageviewer/comp_new", {"name": "my comp", "width": 640, "height": 360})

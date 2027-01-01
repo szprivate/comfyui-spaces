@@ -1242,6 +1242,11 @@ export const HistoryMixin = {
         }
         if (one && this.mgAddEditItem) this.mgAddEditItem(menu, ref, open3d || actionsEnd);
 
+        if (this.automationShots && this.agentYFilesOf) {
+            const files = this.agentYFilesOf(key, picked);
+            if (files.length) menu.append(this._agentYMenuRow(doc, menu, "Create automation…",
+                "Use these files as the shot list", true, () => this.automationShots(files)));
+        }
         // agentY: tag the picture (AgentYMixin).
         if (this.agentYMenuItems) {
             for (const el of this.agentYMenuItems(doc, menu, key, picked)) menu.appendChild(el);
@@ -1529,6 +1534,7 @@ export const HistoryMixin = {
             if (this.isCompTab && this.isCompTab(key)) return "comp";
             if (this.isPrevizTab && this.isPrevizTab(key)) return "3d";
             if (String(key).startsWith("viewer:")) return "viewer";
+            if (String(key).startsWith("automation:")) return "automation";
             if (String(key).startsWith("farm:")) return "farm";
         } catch (_) { /* a tab half made: no icon */ }
         return "";

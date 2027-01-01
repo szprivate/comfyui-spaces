@@ -143,6 +143,7 @@ export const PrevizMenuBarMixin = {
             { label: "Save scene as new version…", cmd: "PrevizSaveSceneVersion",
               run: () => this.previzSaveScene(true) },
             { label: "Blender", sub: () => blenderMenu(this, this._previzMeshItem(this._previzSelection)) },
+            { label: "Create automation…", run: () => this.automationFromDocument() },
             { label: "Save scene as…", cmd: "PrevizSaveScene", run: () => this.previzSaveSceneFile() },
             "-",
             ...(exports.length ? [{ label: "Export character", sub: exports }, "-"] : []),

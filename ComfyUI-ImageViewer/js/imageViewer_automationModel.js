@@ -1,0 +1,260 @@
+// A stage owns a snapshot. Ports are derived from that snapshot, never arbitrary
+// property paths supplied by an automation file. Edges address stable port keys.
+export const copy = value => JSON.parse(JSON.stringify(value));
+export const uid = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
+export const blank = () => ({ automation: 1, id: uid(), name: "Untitled automation", nodes: [], wires: [], runs: {} });
+const input = (id, name, type, value = "", show = true) => ({ id, name, type, value, show });
+const out = (id, name, type = "media") => ({ id, name, type });
+const result = out("result", "Result");
+const source = input("file", "Media", "media");
+const brief = input("brief", "Brief", "text");
+const reference = input("reference", "Reference", "media");
+const report = out("report", "Report", "text");
+export const builtins = {
+    files: ["Shots", [input("files", "Paths · one per line", "text")], [out("result", "Shot")]],
+    image: ["Reference", [source], [result]],
+    text: ["Text / brief", [input("text", "Text", "text")], [out("result", "Text", "text")]],
+    variants: ["Variations", [input("lines", "Values · one per line", "text")], [out("result", "Value", "text")]],
+    agent: ["Agent task", [brief, reference], [out("result", "Reply", "text")]],
+    qa: ["Shot QA", [source, brief, reference], [out("result", "Reviewed"), report]],
+    sequence: ["Sequence QA", [source, brief, reference], [out("result", "Reviewed"), report]],
+    approval: ["Artist approval", [source, input("note", "Review notes", "text")], [out("result", "Approved")]],
+    edit: ["Assemble cut", [source, input("seconds", "Seconds per shot", "number", 3), input("fps", "FPS", "number", 24)], [out("result", "Edit", "cut")]],
+};
+const secret = /password|(?:api|auth)[_-]?(?:key|token)|secret|access_token/i;
+const scalar = v => ["string", "boolean", "number"].includes(typeof v);
+function appInput([id, name, config]) {
+    const parts = String(id).split(":");
+    if (parts.length === 3) {
+        id = decodeURIComponent(parts[1]);
+        name = decodeURIComponent(parts[2]);
+    }
+    return { id: String(id), name, label: config?.label || config?.title };
+}
+
+export function describe(kind, data = {}) {
+    if (Object.hasOwn(builtins, kind)) {
+        const [name, inputs, outputs] = builtins[kind];
+        return { name, inputs: copy(inputs), outputs: copy(outputs) };
+    }
+    const inputs = [], outputs = [];
+    function fields(obj, prefix, label, keys, media = [], visible = [], tracks = {}) {
+        for (const k of keys) {
+            const v = obj[k];
+            if (!scalar(v) || secret.test(k) || tracks?.[k]?.length) continue;
+            const type = media.includes(k) ? "media" : typeof v === "string" ? "text" : typeof v;
+            inputs.push({ ...input(JSON.stringify([...prefix, k]), label + " · " + k, type, v,
+                visible.includes(k) || type === "media"), path: [...prefix, k] });
+        }
+    }
+    if (kind === "workflow") {
+        const linear = data.ui?.extra?.linearData;
+        const chosen = (linear?.inputs || []).map(appInput);
+        const shown = (linear?.outputs || []).map(String);
+        for (const [id, node] of Object.entries(data.graph)) {
+            const name = node._meta?.title || node.class_type;
+            if (!node.class_type || !node.inputs) throw Error("Invalid ComfyUI node " + id);
+            for (const [k,v] of Object.entries(node.inputs)) {
+                if (!scalar(v)) continue;
+                if (secret.test(k) && v) throw Error("Remove embedded credentials before importing " + name);
+                if (secret.test(k)) continue;
+                const pick = chosen.find(p => p.name === k && (p.id === id ||
+                    (!Object.hasOwn(data.graph,p.id) && id.endsWith(":" + p.id) &&
+                    Object.keys(data.graph).filter(key => key.endsWith(":" + p.id)).length === 1)));
+                const media = /^(image|video|audio|mask|file|path)$/i.test(k) && /load/i.test(node.class_type);
+                const type = media ? "media" : typeof v === "string" ? "text" : typeof v;
+                const show = chosen.length ? !!pick : media || /^(text|prompt|seed|denoise|strength)$/.test(k);
+                inputs.push({ ...input(JSON.stringify([id, k]), pick?.label || name + " · " + k, type, v, show),
+                    path: ["graph", id, "inputs", k] });
+            }
+            if (shown.length ? shown.includes(id) : /SaveImage|PreviewImage|SaveVideo|VideoCombine|ImageViewerSend|SaveAudio/i.test(node.class_type))
+                outputs.push(out(id, name + " #" + id));
+        }
+    } else if (kind === "comp") {
+        data.nodes.forEach((n, i) => {
+            fields(n, ["nodes", i], n.name || n.id, Object.keys(n).filter(k =>
+                !["type","id","x","y","name","disable","label","filename","path","format"].includes(k) && n.type !== "write"),
+                ["file"], ["gain","gamma","multiply","mix","exposure"], n.tracks);
+            if (n.type === "scenefile3d") {
+                const file = inputs.find(p => p.path[1] === i && p.path[2] === "file");
+                if (file) file.type = "scene";
+            }
+            if (n.type === "write" && n.inputs?.[0]) outputs.push(out("write:"+n.id, n.name || n.id));
+        });
+        if (data.output) outputs.unshift(result);
+        outputs.push(out("document", "Comp", "comp"));
+    } else if (kind === "motion") {
+        for (const [key, a] of Object.entries(data.assets || {}))
+            if (a.type !== "font") fields(a, ["assets", key], key, ["src"], ["src"]);
+        data.layers.forEach((n,i) => fields(n, ["layers", i], n.name || n.id,
+            ["text","color","fill","fontSize","opacity","rotation","hidden"], [], ["text"], n.tracks));
+        fields(data.comp, ["comp"], "Scene", ["background","duration","fps"]);
+        outputs.push(out("result", "Movie"), out("document", "Motion", "motion"));
+    } else if (kind === "scene") {
+        fields(data, [], "Scene", ["activeCamera","length","fps"], [], ["activeCamera"]);
+        data.items.forEach((n,i) => {
+            const name = n.name || n.id;
+            fields(n, ["items",i], name, ["fov","intensity","color","visible","power","temperature","roughness","metalness"],
+                [], ["fov","intensity"], n.tracks);
+            for (const key of ["material","light"]) if (n[key] && typeof n[key] === "object")
+                fields(n[key], ["items",i,key], name, Object.keys(n[key]));
+            for (const key of ["position","rotation","scale","color"]) if (Array.isArray(n[key]) && !n.tracks?.[key]?.length)
+                fields(n[key], ["items",i,key], name + " · " + key, Object.keys(n[key]));
+        });
+        outputs.push(out("result", "Scene", "scene"));
+    } else throw Error("Unknown automation node " + kind);
+    return { name: kind, inputs, outputs };
+}
+
+export function make(kind, data = {}, name) {
+    const spec = describe(kind, data);
+    return { id: uid(), kind, name: name || spec.name, data: copy(data), values: {}, locked: [], modes: {},
+        exposed: spec.inputs.filter(p => p.show).map(p => p.id), outputs: spec.outputs.map(p => p.id),
+        x: 40, y: 40 };
+}
+
+export function ports(node) {
+    const spec = describe(node.kind, node.data);
+    if (node.kind === "workflow") {
+        for (const id of node.outputs) if (!spec.outputs.some(p => p.id === id) && Object.hasOwn(node.data.graph, id))
+            spec.outputs.push(out(id, node.data.graph[id].class_type + " #" + id));
+    }
+    return { inputs: spec.inputs.filter(p => node.exposed.includes(p.id)), outputs: spec.outputs.filter(p => node.outputs.includes(p.id)) };
+}
+
+export function cast(type, v) {
+    if (type === "number") {
+        if (String(v).trim() === "" || !Number.isFinite(Number(v))) throw Error("Expected a number");
+        return Number(v);
+    }
+    if (type === "boolean") {
+        if (!["true","false"].includes(String(v))) throw Error("Expected true or false");
+        return String(v) === "true";
+    }
+    return String(v ?? "");
+}
+
+export function materialize(node, values) {
+    const data = copy(node.data);
+    for (const p of ports(node).inputs) {
+        if (!p.path || !Object.hasOwn(values, p.id)) continue;
+        let obj = data;
+        for (const k of p.path.slice(0, -1)) obj = obj[k];
+        obj[p.path.at(-1)] = cast(p.type, values[p.id]);
+    }
+    return data;
+}
+
+export function order(doc, complete = true) {
+    const index = new Map(doc.nodes.map(n => [n.id, n]));
+    if (index.size !== doc.nodes.length || !index.size) throw Error("Add nodes with unique IDs");
+    const seen = new Set(), visiting = new Set(), plan = [];
+    function visit(n) {
+        if (seen.has(n.id)) return;
+        if (visiting.has(n.id)) throw Error("Circular connection at " + n.name);
+        visiting.add(n.id);
+        const { inputs, outputs } = ports(n);
+        const incoming = doc.wires.filter(w => w.to === n.id);
+        if (incoming.length && (n.kind === "files" || n.kind === "variants"))
+            throw Error(n.name+" requires a fixed list");
+        const used = new Set();
+        for (const w of incoming) {
+            const prev = index.get(w.from);
+            const a = prev && ports(prev).outputs.find(p => p.id === w.out);
+            const b = inputs.find(p => p.id === w.in);
+            if (!a || !b || used.has(w.in) || n.locked.includes(w.in)) throw Error(n.name + " has an invalid or locked connection");
+            if (a.type !== b.type && !(a.type === "text" && ["number","boolean"].includes(b.type)))
+                throw Error("Cannot connect " + a.type + " to " + b.type);
+            used.add(w.in);
+            visit(prev);
+        }
+        if (complete) {
+            if (n.outputs.length !== outputs.length || n.exposed.length !== inputs.length)
+                throw Error("Some controls on " + n.name + " no longer exist. Update the source.");
+            if (!outputs.length) throw Error(n.name + " needs an output");
+            if (n.kind === "workflow" && Object.values(n.data.graph).some(a => /^AgentY(Hook|Review|Loop|Join|Condition)/.test(a.class_type)))
+                throw Error("Run hooks in ComfyUI or import the baked processing graph. Hook execution would be skipped here.");
+            for (const p of inputs) {
+                if (used.has(p.id)) continue;
+                const v = cast(p.type, n.values[p.id] ?? p.value);
+                if ((["brief","file","files","lines"].includes(p.id) || (p.type === "media" && n.kind === "workflow")) && !v.trim()) throw Error(n.name + " needs " + p.name);
+                if (n.kind === "edit" && v <= 0) throw Error("Cut length and FPS must be positive");
+            }
+        }
+        visiting.delete(n.id);
+        seen.add(n.id);
+        plan.push(n);
+    }
+    if (doc.wires.some(w => !index.has(w.to))) throw Error("Dangling connection");
+    doc.nodes.forEach(visit);
+    return plan;
+}
+
+export function connect(doc, wire) {
+    const wires = doc.wires.filter(w => w.to !== wire.to || w.in !== wire.in).concat(wire);
+    order({ ...doc, wires }, false);
+    doc.wires = wires;
+    invalidate(doc, wire.to);
+}
+
+export function invalidate(doc, id, row) {
+    // Crossing a collection barrier changes every downstream judgement.
+    // A one-row upstream can likewise broadcast to any number of shots.
+    const all = new Set();
+    if (row === undefined || Object.keys(doc.runs[id] || {}).length <= 1) all.add(id);
+    const todo = [id], seen = new Set();
+    while (todo.length) {
+        const key = todo.shift();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const n = doc.nodes.find(n => n.id === key);
+        if (["sequence","edit"].includes(n?.kind)) all.add(key);
+        if (all.has(key)) delete doc.runs[key];
+        else if (doc.runs[key]) delete doc.runs[key][row];
+        for (const w of doc.wires.filter(w => w.from === key)) {
+            if (all.has(key) && !all.has(w.to)) { all.add(w.to); seen.delete(w.to); }
+            todo.push(w.to);
+        }
+    }
+}
+
+
+// Turn a single native subgraph instance into an executable image workflow
+// off canvas. Only create adapters for free IMAGE ports. Other data types
+// remain internal to ComfyUI and can be adapted by the workflow author.
+export function wrapBlueprint(raw) {
+    const ui = copy(raw);
+    if (ui.nodes?.length !== 1 || !Array.isArray(ui.links) || ui.links.length) return ui;
+    const sub = ui.nodes[0];
+    const def = ui.definitions?.subgraphs?.find(d => d.id === sub.type);
+    if (!def) return ui;
+    let id = Math.max(Number(sub.id) || 0,ui.last_node_id || 0);
+    let link = ui.last_link_id || 0;
+    const node = (type, title, x, y) => ({
+        id:++id, type, title, pos:[x,y],size:[245,140],flags:{},order:ui.nodes.length,
+        mode:0,properties:{},inputs:[],outputs:[],
+    });
+    sub.inputs ??= copy(def.inputs || []);
+    sub.outputs ??= copy(def.outputs || []);
+    sub.inputs.forEach((slot,i) => {
+        if (slot.type !== "IMAGE" || slot.link != null) return;
+        const loader = node("LoadImage",slot.label || slot.name,-280,180*i);
+        loader.outputs.push({name:"IMAGE",type:"IMAGE",links:[++link]});
+        loader.widgets_values = [""];
+        slot.link = link;
+        ui.nodes.push(loader);
+        ui.links.push([link,loader.id,0,sub.id,i,"IMAGE"]);
+    });
+    sub.outputs.forEach((slot,i) => {
+        if (slot.type !== "IMAGE" || slot.links?.length) return;
+        const save = node("SaveImage",slot.label || slot.name,360,180*i);
+        save.inputs.push({name:"images",type:"IMAGE",link:++link});
+        save.widgets_values = ["automation/blueprint"];
+        slot.links = [link];
+        ui.nodes.push(save);
+        ui.links.push([link,sub.id,i,save.id,0,"IMAGE"]);
+    });
+    ui.last_node_id = id;
+    ui.last_link_id = link;
+    return ui;
+}

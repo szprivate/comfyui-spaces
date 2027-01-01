@@ -7,11 +7,13 @@ export const SPACE_COLORS = {
     "comp": "#3bb8a6",
     "paint": "#e06c8c",
     "edit": "#e0a53c",
+    "automation": "#42c5ca",
     "farm": "#8fa6c4",
     "agent": "#32bdda",
 };
 
 const glyphs = {
+    "automation": '<rect x="29" y="44" width="12" height="12" rx="3"/><path d="M41 50h10V38h9M51 50v12h9"/><rect x="60" y="32" width="12" height="12" rx="3"/><rect x="60" y="56" width="12" height="12" rx="3"/>',
     // Cut the eyes out of the face so they stay distinct at sidebar size.
     "agent": '<path d="M50 40V32" stroke-width="5"/><circle cx="50" cy="31" r="4" fill="currentColor" stroke="none"/>'
         + '<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M38 38H62Q71 38 71 47V57Q71 66 62 66H38Q29 66 29 57V47Q29 38 38 38Z M39 47H46V57H39Z M54 47H61V57H54Z"/>',

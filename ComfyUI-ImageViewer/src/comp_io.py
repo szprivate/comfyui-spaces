@@ -229,6 +229,16 @@ def _still_size(path):
     return None
 
 
+def _source_buffer(oiio, path):
+    # A PNG stores straight colour. Keep it straight until the comp has
+    # transformed RGB and premultiplied once, just as on the Pillow path.
+    if os.path.splitext(path)[1].lower() == ".png":
+        config = oiio.ImageSpec()
+        config.attribute("oiio:UnassociatedAlpha", 1)
+        return oiio.ImageBuf(path, 0, 0, config)
+    return oiio.ImageBuf(path)
+
+
 def _read_u8(path):
     """A picture stored in 8 bits as uint8 RGBA [H, W, 4] (alpha 255 where it has none), or None for any other
     kind (float, 16 bit, odd channel counts): those go through ``_read_float``."""
@@ -246,7 +256,7 @@ def _read_u8(path):
                 return None
         finally:
             inp.close()
-        buf = oiio.ImageBuf(path)
+        buf = _source_buffer(oiio, path)
         if buf.has_error:
             return None
         arr = np.asarray(buf.get_pixels(oiio.UINT8), dtype=np.uint8)
@@ -308,7 +318,7 @@ def _read_float(path):
     alpha_index = -1
     try:
         import OpenImageIO as oiio
-        buf = oiio.ImageBuf(path)
+        buf = _source_buffer(oiio, path)
         if buf.has_error:
             raise RuntimeError(buf.geterror())
         arr = np.asarray(buf.get_pixels(oiio.FLOAT), dtype="float32")

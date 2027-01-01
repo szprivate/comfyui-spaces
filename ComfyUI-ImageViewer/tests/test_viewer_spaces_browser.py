@@ -64,8 +64,11 @@ class ViewerSpacesTests(unittest.TestCase):
                 time.sleep(0.1)
         cls.pw = sync_playwright().start()
         cls.browser = None
-        for channel in ("msedge", "chrome", None):
+        for channel in ("msedge", "chrome", None, "chromium"):
             try:
+                if channel == "chromium" and shutil.which("chromium"):
+                    cls.browser = cls.pw.chromium.launch(executable_path=shutil.which("chromium"), headless=True)
+                    break
                 cls.browser = (cls.pw.chromium.launch(channel=channel, headless=True) if channel
                                else cls.pw.chromium.launch(headless=True))
                 break
@@ -603,10 +606,10 @@ class ViewerSpacesTests(unittest.TestCase):
         trigger.press("ArrowDown")
         picker = pg.locator(".space-picker:visible")
         self.assertEqual(picker.locator("button").all_text_contents(),
-                         ["Viewer", "3D", "Matchmove", "Motion", "Comp", "Paint", "Edit", "Farm"])
+                         ["Viewer", "3D", "Matchmove", "Motion", "Comp", "Paint", "Edit", "Automation", "Farm"])
         colors = picker.locator(".bar-group svg").evaluate_all("""icons =>
             icons.map(svg => svg.querySelector('path').getAttribute('fill'))""")
-        self.assertEqual(len(set(colors)), 8)
+        self.assertEqual(len(set(colors)), 9)
         self.assertEqual(["currentColor"] * 4, trigger.locator("svg path").evaluate_all("ps => ps.map(p => p.getAttribute('fill'))"))
         self.assertTrue(pg.evaluate("""() => {
             const icon = document.createElement('i');

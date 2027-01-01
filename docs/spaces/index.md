@@ -21,6 +21,7 @@ Start with [two images from your computer](../first-run.md), or jump straight to
 | <img src="../logos/paint.svg" width="24" alt=""> [Paint](pages/paint.md) | Retouch a distraction on a copy | Layered picture |
 | <img src="../logos/edit.svg" width="24" alt=""> [Edit](pages/edit.md) | Trim two clips on V1 | OTIO cut and source media |
 | <img src="../logos/motion.svg" width="24" alt=""> [Motion](pages/motion.md) | Animate a title | Motion scene |
+| <img src="../logos/automation.svg" width="24" alt=""> [Automation](pages/automation.md) | Match stills to a reference and review the sequence | Automation JSON and source media |
 | <img src="../logos/3d.svg" width="24" alt=""> [3D](pages/3d.md) | Frame a model and render a still | USD scene |
 | <img src="../logos/matchmove.svg" width="24" alt=""> [Matchmove](pages/matchmove.md) | Solve a shot and test the camera | Plate, solve and 3D scene |
 | <img src="../logos/comp.svg" width="24" alt=""> [Comp](pages/comp.md) | Preview a filter on a source | Comp file and sources |
