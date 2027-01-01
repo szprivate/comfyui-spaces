@@ -48,6 +48,8 @@ During a take the recording controls the clock. Timeline commands become availab
 
 In Quest Browser, choose **Two hands** and **Quest preview** for a handheld monitor. **Head**, **Left grip**, **Right grip** and **Desktop feed** also work. Choose **Passthrough** after the transfer. Allow immersive AR if asked. This button requires WebXR immersive AR support on a secure origin. Start in a clear area with the headset boundary enabled.
 
+If the old Timeline still appears in a corner without **Camera**, [update the installed desktop app](../../install.md#update-spaces-desktop), restart the ComfyUI server that serves Spaces, close the old Quest Browser tab and pair again.
+
 ### Place the scene
 
 - The model appears about 1.3 metres ahead, scaled to 80 cm along its longest axis. Walk around it or play the animation from Spaces.

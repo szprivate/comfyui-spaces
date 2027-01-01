@@ -7,7 +7,7 @@ const {removeBuild} = require('./remove-build.cjs');
 const {installLogWindow} = require('./log.cjs');
 const {discover,register,isExtension,checkout,interpreter} = require('./builds.cjs');
 const {installBuild,targets} = require('./installer.cjs');
-const {installApplication,locations} = require('./application.cjs');
+const {installApplication,locations,sourceRevision,installedRevision} = require('./application.cjs');
 const agentSetup = require('./agent-setup.cjs');
 const mcpClients = require('./mcp-clients.cjs');
 const {prepare} = require('./prepare.cjs');
@@ -42,7 +42,8 @@ const prefs = require('./preferences.cjs').preferences(()=>launcher,()=>workspac
 const secure = {sandbox:true, contextIsolation:true, nodeIntegration:false, webSecurity:true};
 const log = installLogWindow(engine, () => settings.installation, secure);
 if (!app.requestSingleInstanceLock()) {
-    if (ayon) dialog.showErrorBox('Spaces is already open','Close Spaces before launching a new AYON task.');
+    if (installingApp) dialog.showErrorBox('Quit Spaces before updating','Save your work, quit Spaces completely, then run the installer again.');
+    else if (ayon) dialog.showErrorBox('Spaces is already open','Close Spaces before launching a new AYON task.');
     app.quit();
 }
 app.on('second-instance', () => (launcher || workspace)?.focus());
@@ -297,9 +298,11 @@ ipcMain.handle('choose-folder', async (event, current) => {
     });
     if (!canceled) return filePaths[0];
 });
-ipcMain.handle('setup-options', event => {
+ipcMain.handle('setup-options', async event => {
     if (event.sender !== launcher?.webContents) return;
     return {parent:path.join(app.getPath('home'),'ComfyUI-Installs'),devices:targets[process.platform],
+        installed:installingApp ? await installedRevision(target) : null,
+        revision:installingApp ? await sourceRevision() : '',
         clients:mcpClients.choices(), application:installingApp ? target.folder : null, wizard:process.argv.includes('--setup-build') || installingApp,
         node:process.env.SPACES_NODE_VERSION, first:!workspace && (process.argv.includes('--setup-build') || process.argv.includes('--install') || (!isExtension && !installations.size))};
 });
@@ -428,6 +431,13 @@ app.whenReady().then(async () => {
     }
     Menu.setApplicationMenu(Menu.buildFromTemplate([
         {label:title,submenu:[
+            {label:'About Spaces',click:async () => {
+                const installed = checkout === target.code;
+                const revision = installed ? await installedRevision(target) : await sourceRevision();
+                dialog.showMessageBox({message:'Spaces',type:'info',
+                    detail:[installed ? 'Installed app' : 'Running from checkout',revision,checkout].filter(Boolean).join('\n')});
+            }},
+            {type:'separator'},
             {label:'Choose ComfyUI installation…',click:()=>showLauncher(true)},
             {label:'Toggle ComfyUI Graph',accelerator:'CmdOrCtrl+Shift+G',click:() => {
                 if (!workspace) return;

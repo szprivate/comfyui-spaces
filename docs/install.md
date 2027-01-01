@@ -134,21 +134,23 @@ If `git remote get-url origin` shows the old GitHub address for the official rep
 git remote set-url origin https://github.com/szprivate/spaces.git
 ```
 
-If your clone tracks `standalone` or `dev`, save any local work and switch to `main` once. For a single-branch clone, first run `git remote set-branches origin main`.
+For a release, save any local work and switch to `main`. To test a change on `dev`, stay on that branch and skip the switch to `main`. For a single-branch clone, first run `git remote set-branches origin main`.
 
 ```sh
 git fetch origin --prune
 git switch main
 ```
 
-On `main` or `stable`, run
+On your chosen branch, run
 
 ```sh
 git pull --ff-only
 git lfs pull
 ```
 
-Run the installer for your platform again and click **Install Spaces**. Existing local Agent settings and build profiles are preserved. For a checkout-only installation, use `./start_spaces.sh` or `.\start_spaces.bat` after pulling. To try the latest ComfyUI release alongside your current build, choose **Install new build…**.
+**The installed app, including the Quest controller, runs a separate copy.** After pulling, rerun `./install.command` on macOS, `.\install.bat` on Windows or `./install.sh` on Linux. Check the checkout revision, choose **Update Spaces**, then **Continue in Spaces → Use existing build**. Setup keeps your local Agent settings and build profiles. **Spaces → About Spaces** shows the running revision and folder.
+
+For a checkout-only installation, use `./start_spaces.sh` or `.\start_spaces.bat` after pulling. To try the latest ComfyUI release alongside your current build, choose **Install new build…**.
 
 ### Troubleshooting
 

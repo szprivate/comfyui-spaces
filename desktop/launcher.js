@@ -165,7 +165,7 @@ const destination = byId('destination');
 const hardware = byId('hardware');
 const steps = byId('steps');
 const message = byId('message');
-let installing = false, page, offerAgent = false, agentProfile;
+let installing = false, updatingApp = false, page, offerAgent = false, agentProfile;
 
 function showPage(name,title,back,next) {
     page = name;
@@ -405,7 +405,7 @@ byId('install').onclick = async () => {
     byId('clients').hidden = true;
     byId(page).hidden = byId('back').hidden = byId('install').hidden = true;
     byId('setup-title').textContent = page === 'choices' ? 'Installing ComfyUI' :
-        page === 'application' ? 'Installing Spaces' : page === 'clients' ? 'Connecting MCP clients' : 'Installing the Agent';
+        page === 'application' ? (updatingApp ? 'Updating Spaces' : 'Installing Spaces') : page === 'clients' ? 'Connecting MCP clients' : 'Installing the Agent';
     message.className = '';
     steps.max = page === 'choices' ? 7 : 100;
     steps.value = 0;
@@ -413,8 +413,8 @@ byId('install').onclick = async () => {
         const result = await window.launcher.install(options);
         if (result.error) throw Error(result.error);
         if (page === 'application') {
-            showPage('installed','Spaces is installed','','Continue in Spaces');
-            message.textContent = [result.connections,'Next, select your ComfyUI build and configure the Agent.'].filter(Boolean).join('\n\n');
+            showPage('installed',updatingApp ? 'Spaces updated' : 'Spaces is installed','','Continue in Spaces');
+            message.textContent = [result.connections,updatingApp ? 'Select “Use existing build” to reopen your current ComfyUI installation.' : 'Next, select your ComfyUI build and configure the Agent.'].filter(Boolean).join('\n\n');
         } else if (page === 'clients') {
             showPage('connected','Spaces MCP','','Done');
             message.textContent = result.connections;
@@ -439,7 +439,7 @@ byId('install').onclick = async () => {
         byId('cancel').hidden = true;
     }
 };
-window.launcher.options().then(({parent,devices,node,first,application,wizard,clients}) => {
+window.launcher.options().then(({parent,devices,node,first,application,wizard,clients,installed,revision}) => {
     destination.value = parent;
     offerAgent = first || wizard;
     for (const [value,name] of Object.entries(devices)) hardware.add(new Option(name,value));
@@ -447,7 +447,14 @@ window.launcher.options().then(({parent,devices,node,first,application,wizard,cl
     if (application) {
         showClients(clients);
         byId('app-folder').textContent = application;
-        showPage('application','Install Spaces','Run from checkout','Install Spaces');
+        updatingApp = !!installed;
+        if (updatingApp) byId('app-summary').textContent =
+            'Copy this checkout into your installed app. “Run from checkout” opens it once and leaves the installed app unchanged.';
+        const version = byId('app-version');
+        version.textContent = [installed && 'Installed · ' + installed, revision && 'Checkout · ' + revision].filter(Boolean).join('   →   ');
+        version.hidden = !version.textContent;
+        const action = updatingApp ? 'Update Spaces' : 'Install Spaces';
+        showPage('application',action,'Run from checkout',action);
     } else if (first) openSetup();
 });
 

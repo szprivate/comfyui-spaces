@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const exec = require('node:util').promisify(require('node:child_process').execFile);
-const {locations,installApplication} = require('./application.cjs');
+const {locations,installApplication,installedRevision,sourceRevision} = require('./application.cjs');
 const {setupAgent} = require('./agent-setup.cjs');
 
 for (const platform of ['linux','win32','darwin']) {
@@ -22,6 +22,9 @@ for (const platform of ['linux','win32','darwin']) {
         await fs.writeFile(path.join(runtime,binary),'runtime');
         await fs.mkdir(path.join(source,'desktop'),{recursive:true});
         const main = path.join('desktop','main.cjs');
+        const toolbar = path.join('ComfyUI-ImageViewer','vcam','timeline.js');
+        await fs.mkdir(path.dirname(path.join(source,toolbar)),{recursive:true});
+        await fs.writeFile(path.join(source,toolbar),'old toolbar');
         await fs.writeFile(path.join(source,main),'entry');
         await fs.writeFile(path.join(source,'desktop/Spaces.icns'),'icon');
         await fs.writeFile(path.join(source,'.env'),'private');
@@ -37,7 +40,9 @@ for (const platform of ['linux','win32','darwin']) {
                 commands.push('shortcut');
                 return true;
             }}};
+        assert.equal(await installedRevision(target),null);
         const installed = await installApplication(target,options);
+        assert.equal(await installedRevision(target),'Revision unavailable');
         assert.equal(await fs.readFile(installed,'utf8'),'runtime');
         assert.equal(await fs.readFile(path.join(target.code,main),'utf8'),'entry');
         assert.equal(progress.at(-1),100);
@@ -47,8 +52,21 @@ for (const platform of ['linux','win32','darwin']) {
         if (platform==='win32')assert.ok(commands.includes('shortcut'));
         const env = path.join(target.code,'.env');
         await fs.writeFile(env,'kept');
+        // A pull alone does not refresh the app. Simulate the legacy marker
+        // and verify that updating replaces the headset assets in the profile.
+        await fs.writeFile(path.join(target.folder,target.resources,'app','spaces-installed'),'Spaces Desktop\n');
+        assert.equal(await installedRevision(target),'Revision unavailable');
         await fs.writeFile(path.join(source,main),'updated');
+        const current = await fs.readFile(path.join(__dirname,'..',toolbar),'utf8');
+        await fs.writeFile(path.join(source,toolbar),current);
+        await exec('git',['-c','user.name=Test','-c','user.email=test@example.com','-c','commit.gpgsign=false',
+            'commit','-am','Update toolbar'],{cwd:source});
+        const revision = await sourceRevision(source);
+        assert.match(revision,/ · [0-9a-f]{7,}$/);
+        assert.equal(await fs.readFile(path.join(target.code,toolbar),'utf8'),'old toolbar');
         await installApplication(target,options);
+        assert.equal(await installedRevision(target),revision);
+        assert.equal(await fs.readFile(path.join(target.code,toolbar),'utf8'),current);
         assert.equal(await fs.readFile(env,'utf8'),'kept');
         assert.equal(await fs.readFile(path.join(target.code,main),'utf8'),'updated');
         await fs.unlink(path.join(target.folder,target.resources,'app','spaces-installed'));

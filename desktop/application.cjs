@@ -26,6 +26,28 @@ async function exists(file) {
     catch (e) { if (e.code === 'ENOENT') return false; throw e; }
 }
 
+// The installed app runs a snapshot and cannot inspect the source Git checkout.
+async function sourceRevision(source = checkout) {
+    try {
+        const git = async args => (await exec('git',args,{cwd:source,windowsHide:true})).stdout.trim();
+        const commit = await git(['rev-parse','--short','HEAD']);
+        const branch = await git(['branch','--show-current']);
+        return [branch,commit].filter(Boolean).join(' · ');
+    } catch { return ''; } // Also support an indexed checkout without a commit.
+}
+
+async function installedRevision(target) {
+    const marker = path.join(target.folder,target.resources,'app','spaces-installed');
+    try {
+        const content = await fs.readFile(marker,'utf8');
+        // Older managed installations only recorded the app name.
+        return content.split('\n')[1]?.trim() || 'Revision unavailable';
+    } catch (e) {
+        if (e.code === 'ENOENT') return null;
+        throw e;
+    }
+}
+
 async function copySource(source, code, progress, signal) {
     const {stdout} = await exec('git',['ls-files','-z'],{cwd:source,maxBuffer:8*1024*1024,windowsHide:true,signal});
     const files = stdout.split('\0').filter(Boolean);
@@ -75,7 +97,8 @@ async function installApplication(target, {progress,signal,shell,source=checkout
         await fs.rename(path.join(stage,original),path.join(stage,binary));
         const app = path.join(stage,entry);
         await fs.mkdir(app,{recursive:true});
-        await fs.writeFile(path.join(app,'spaces-installed'),'Spaces Desktop\n');
+        const revision = await sourceRevision(source);
+        await fs.writeFile(path.join(app,'spaces-installed'),`Spaces Desktop\n${revision}\n`);
         await fs.writeFile(path.join(app,'package.json'),JSON.stringify({
             name:'comfyui-spaces-desktop',productName:'Spaces',version:'1.0.0',main:'main.cjs'
         }));
@@ -111,7 +134,7 @@ async function installApplication(target, {progress,signal,shell,source=checkout
             if (updating) await fs.rename(previous,folder);
             throw e;
         }
-        progress(100,'Spaces installed');
+        progress(100,updating ? 'Spaces updated' : 'Spaces installed');
         return executable;
     } finally {
         // Keep the previous application if a rollback itself failed.
@@ -119,4 +142,4 @@ async function installApplication(target, {progress,signal,shell,source=checkout
             await fs.rm(tmp,{recursive:true,force:true});
     }
 }
-module.exports = {installApplication,locations};
+module.exports = {installApplication,locations,sourceRevision,installedRevision};
