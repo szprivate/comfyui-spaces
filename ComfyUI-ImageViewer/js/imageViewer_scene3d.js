@@ -1918,6 +1918,7 @@ export function parseScene(raw) {
         if (locked) item.locked = locked;
         if (isCam) {
             item.fov = num(raw.fov, 35);
+            if (Number.isFinite(raw.previewEV)) item.previewEV = Math.max(-6, Math.min(6, raw.previewEV));
             for (const prop of ["focusDistance", "fStop"]) if (Number.isFinite(raw[prop]) && raw[prop] > 0) item[prop] = raw[prop];
             item.resolution = cameraResolution(raw);
             // An orthographic camera (the flat views' defaults, or one the user

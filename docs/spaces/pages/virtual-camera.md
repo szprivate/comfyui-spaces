@@ -46,7 +46,7 @@ During a take the recording controls the clock. Timeline commands become availab
 
 ## Quest 3 Passthrough
 
-In Quest Browser, choose **Two hands** and **Quest preview** for a handheld monitor. **Head**, **Left grip**, **Right grip** and **Desktop feed** also work. Choose **Passthrough** after the transfer. Allow immersive AR if asked. This button requires WebXR immersive AR support on a secure origin. Start in a clear area with the headset boundary enabled.
+In Quest Browser, choose **Two hands** and **Quest preview** for a handheld director’s frame. **Head**, **Left grip**, **Right grip** and **Desktop feed** also work. Choose **Passthrough** after the transfer. Allow immersive AR if asked. This button requires WebXR immersive AR support on a secure origin. Start in a clear area with the headset boundary enabled.
 
 If the old Timeline still appears in a corner without **Camera**, [update the installed desktop app](../../install.md#update-spaces-desktop), restart the ComfyUI server that serves Spaces, close the old Quest Browser tab and pair again.
 
@@ -64,9 +64,24 @@ Placement lasts for this session. It does not edit the scene or snap objects to 
 ![Passthrough toolbar with Timeline and Camera](../images/quest-camera.png)
 
 1. Point at **Camera** beside **Timeline** and pinch or pull a trigger. If the timeline is expanded, select **Hide** first. The model stays fixed while you film.
-2. Hold both hands level and about 32 cm apart. The monitor appears between them. Move it around the model to frame the shot. Use the left trigger or left pinch to level the camera and clear the stick offset.
+2. Hold both hands level and about 32 cm apart. The director’s frame appears between them. Move your hands to compose the shot. Looking around the frame leaves the composition unchanged in **Two hands** mode. Use the left trigger or left pinch to level the camera and clear the stick offset.
 3. Point away from the toolbar and use the right trigger or right pinch to start a take. Repeat to stop and save. Squeeze the left grip to save a still camera pose. The left stick moves the virtual camera and the right stick controls the [lens](#quest-3).
 4. Select **Place** to adjust the scene again. While recording, stop and save first.
+
+#### Check the shot
+
+Hold the **right grip** to enlarge the frame. Release to return it to your hands. This changes the size of the preview without zooming the lens. The virtual scene around the frame dims slightly while the real room stays visible. A red border indicates recording.
+
+Flick the **right stick** left or right to select a value below the frame, then push up or down to adjust it. With hand tracking, set the same values in **Virtual Camera → Lens** on the computer.
+
+| Setting | Effect |
+| --- | --- |
+| Focal length | Changes the field of view using the camera’s film back and resolution. |
+| Focus distance | Sets the sharp plane in scene units. Resizing the model in the room preserves focus. |
+| F-stop | Choose a low number such as 1.8 for shallow focus. Zero disables blur. |
+| EV | Brightens or darkens the preview only. |
+
+**Quest preview** estimates depth of field from the scene depth. Transparent objects and fine edges can look different in a final render. **Desktop feed** streams the desktop picture without this depth effect. The take records motion and field of view over time. Focus distance, f-stop and preview EV are saved as single values when you stop.
 
 Spaces converts the camera position and orientation back into scene coordinates, including when you turn the model or scale it down to tabletop size. Model scale sets the camera’s travel distance in Passthrough. **Units per metre** applies in VR. The Quest keeps the room view local. The saved take contains the virtual camera animation, with no passthrough video.
 

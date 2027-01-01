@@ -30,7 +30,7 @@ test("camera-space walking and continuous yaw across a half turn",()=>{
 test("takes resample to scene FPS and survive reopening as independent camera tracks",()=>{
     const scene=makeScene({fps:24,items:[]});
     const frames=[{...start,time:50,fov:35},{...start,position:[5,4,3],time:550,fov:55}];
-    const take=makeTake(scene,{},frames,17,{focusDistance:6,fStop:2.8});
+    const take=makeTake(scene,{},frames,17,{focusDistance:6,fStop:2.8,previewEV:-1.5});
     scene.items.push(take);
     const saved=parseScene(serializeScene(scene)).items.find(i=>i.id===take.id);
     assert.equal(saved.tracks.position.length,13);
@@ -39,6 +39,7 @@ test("takes resample to scene FPS and survive reopening as independent camera tr
     assert.equal(saved.tracks.rotation[0].f,17);
     assert.equal(saved.focusDistance,6);
     assert.equal(saved.fStop,2.8);
+    assert.equal(saved.previewEV,-1.5);
     assert.deepEqual(makeTake(scene,{},frames,0,{},true).tracks,{});
 });
 
@@ -105,7 +106,7 @@ test("non-loop recording stays continuous and a late sensor packet can cross mul
     assert.equal(s.samples[0].time,400);
 });
 
-import {placeMonitor,lensStick,handCamera,localViewfinder,scoutObject} from "../vcam/monitor.js";
+import {placeMonitor,placeFrame,lensStick,handCamera,localViewfinder,scoutObject} from "../vcam/monitor.js";
 import {viewfinderRect,previewMesh,previewTextures} from "../js/imageViewer_vcamData.js";
 
 test("Quest monitor centers between grips, rolls and keeps a fixed screen width",()=>{
@@ -269,4 +270,23 @@ test("passthrough camera starts at its placed pose, follows a parent and retains
     assert.ok(Math.abs(sample(9).position[2]-3)<1e-6);
     track.reset();
     assert.ok(Math.abs(track.sample(pose(100),1,0,[],16).position[2]-3)<1e-6);
+});
+
+test("director frame faces the eye without rotating the shot and retains the gate on inspection",()=>{
+    const frame=new T.Object3D();
+    const head={position:new T.Vector3(.2,.2,0),orientation:new T.Quaternion()};
+    const camera={position:new T.Vector3(0,0,-.55),orientation:new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),.7)};
+    const before=camera.orientation.clone();
+    for(const aspect of [9/16,2.39]) {
+        assert.ok(placeFrame(T,frame,head,camera,aspect,false));
+        assert.ok(frame.position.equals(camera.position));
+        const forward=frame.getWorldDirection(new T.Vector3());
+        assert.ok(forward.dot(head.position.clone().sub(camera.position).normalize())>.9999);
+        const width=frame.scale.x;
+        assert.ok(placeFrame(T,frame,head,camera,aspect,true));
+        assert.ok(frame.scale.x>width);
+        assert.ok(Math.abs(frame.scale.x/frame.scale.y-aspect)<1e-6);
+        assert.ok(camera.orientation.equals(before));
+        assert.ok(camera.position.equals(new T.Vector3(0,0,-.55)));
+    }
 });

@@ -129,7 +129,8 @@ export function initVirtualCamera(panel) {
     const focal=number(lensBox,"Focal length (mm)",5,500,35,.1);
     const focus=number(lensBox,"Focus distance",.01,10000,5,.1);
     const aperture=number(lensBox,"F-stop (0 = off)",0,64,0,.1);
-    add(lensBox,"small","Focus and aperture apply to USD cameras and Blender renders.");
+    const ev=number(lensBox,"Passthrough preview (EV)",-6,6,0,.1);
+    add(lensBox,"small","Quest preview shows focus and aperture in the director’s frame. EV affects the preview only.");
     const tracking=section("Tracking");
     const scale=number(tracking,"Units per metre",.1,100,1,.1);
     const smooth=number(tracking,"Smoothing (ms)",0,1500,60,10);
@@ -138,6 +139,7 @@ export function initVirtualCamera(panel) {
         el.type="checkbox";el.checked=true;el.onchange=reset;
     }
     const horizon=row(tracking,"Horizon lock");horizon.type="checkbox";
+    horizon.onchange=sync;
     const locks=[];
     for (const label of ["Lock position","Lock rotation"]) {
         const r=add(tracking,"div","","vc-controls");add(r,"span",label);
@@ -256,6 +258,7 @@ export function initVirtualCamera(panel) {
         const [w,h]=S.cameraResolution(item);
         const fov=item.kind?S.evaluateIn(scene(),item,panel.currentFrame||0).fov:panel._model3d?.viewTransform().fov;
         focal.value=focalOf(item,fov||35,w/h).toFixed(1);
+        ev.value=item.previewEV||0;
         focus.value=item.focusDistance||5; aperture.value=item.fStop||0;
     }
     function refresh() {
@@ -302,20 +305,23 @@ export function initVirtualCamera(panel) {
     // Keep lens edits when the camera dropdown is revisited.
     camera.onfocus=()=>{
         if (session) return;
-        const values=[focal.value,focus.value,aperture.value];
+        const values=[focal.value,focus.value,aperture.value,ev.value];
         refresh();
-        [focal.value,focus.value,aperture.value]=values;
+        [focal.value,focus.value,aperture.value,ev.value]=values;
     };
     function send(data) {
         if (session?.paired && session.ws.readyState===1) session.ws.send(JSON.stringify(data));
+    }
+    function constrained(s) {
+        return !!s.base.parent || horizon.checked || !translation.checked || !rotation.checked || locks.some(l=>l.checked);
     }
     function sync() {
         if (!session?.paired) return;
         timeline(session,true);
         const {base,view,entry,cam}=session;
         const [w,h]=S.cameraResolution(base);
-        const aspect=entry ? w/h : viewfinderRect(view,null)?.aspect || cam.aspect;
-        send({type:"settings",aspect,filmHeight:pictureOnFilm(base,w/h)[1],
+        const aspect=entry || session.roomCamera ? w/h : viewfinderRect(view,null)?.aspect || cam.aspect;
+        send({type:"settings",aspect,ev:+ev.value,smoothing:+smooth.value,constrained:constrained(session),filmHeight:pictureOnFilm(base,w/h)[1],
             shift:shiftOf(base),clip:entry ? clipOf(base) : [cam.near,cam.far],recording:!!session.samples,mm:+focal.value,focus:+focus.value,aperture:+aperture.value,
             scale:+scale.value,edit:edit.checked});
     }
@@ -334,6 +340,7 @@ export function initVirtualCamera(panel) {
     function reset() {
         if (!session?.tracker) return;
         session.tracker.reset(); session.calibrate=true;
+        if(session.roomCamera) sync();
     }
     function stop(message="Disconnected") {
         const s=session;
@@ -618,6 +625,7 @@ export function initVirtualCamera(panel) {
             s.localPreview=placing || d.mode==="ar-local" || d.mode==="local";
             refresh();
             s.desktopPreview=d.mode==="desktop" || d.mode==="ar-desktop";
+            sync();
             s.inFlight=null;
             v.requestRender();
             return;
@@ -639,7 +647,7 @@ export function initVirtualCamera(panel) {
             }
             return;
         }
-        for(const [key,field] of [["mm",focal],["focus",focus],["aperture",aperture]]) {
+        for(const [key,field] of [["mm",focal],["focus",focus],["aperture",aperture],["ev",ev]]) {
             if (Number.isFinite(d[key])) field.value=Math.min(+field.max,Math.max(+field.min,d[key]));
         }
         if (!validPose(d) || now-s.last<8) return;
@@ -652,7 +660,9 @@ export function initVirtualCamera(panel) {
             if (frame!==panel.currentFrame && frame<s.scene.length) panel.setFrame(frame);
         }
         const mount=s.base.parent?v._parentWorld(s.base):null;
-        const pose=s.tracker.sample(d,+scale.value,+smooth.value,locks.map((l,i)=>l.checked || !(i<3?translation:rotation).checked),now-s.last||16,!!s.roomCamera,mount);
+        const localFrame=s.roomCamera && s.localPreview;
+        const smoothed=localFrame && !constrained(s) && d.filtered===true;
+        const pose=s.tracker.sample(d,+scale.value,smoothed?0:+smooth.value,locks.map((l,i)=>l.checked || !(i<3?translation:rotation).checked),now-s.last||16,!!s.roomCamera,mount);
         const [w,h]=S.cameraResolution(s.base);
         pose.fov=fovFromFocal(s.base,+focal.value,w/h);
         pose.time=now;
@@ -673,6 +683,9 @@ export function initVirtualCamera(panel) {
         }
         else {s.cam.fov=pose.fov;s.cam.updateProjectionMatrix();}
         s.cam.updateMatrixWorld();v.requestRender();
+        if(localFrame && constrained(s) && s.ws.bufferedAmount<4096) {
+            send({type:"roomPose",p:s.cam.position.toArray(),q:s.cam.quaternion.toArray()});
+        }
         if (!s.roomCamera && (s.calibrate || (mount && s.sceneSent && share.value!=="off"))) {
             send({type:"origin",p:s.cam.position.toArray(),q:s.cam.quaternion.toArray(),raw:d.p,orientation:d.q});
             s.calibrate=false;
@@ -723,7 +736,7 @@ export function initVirtualCamera(panel) {
     }
     function storeTake(s,samples,first,stillFrame) {
         const item=makeTake(s.scene,s.base,samples,first,
-            {focusDistance:+focus.value,fStop:+aperture.value},stillFrame,s.loop?.end);
+            {focusDistance:+focus.value,fStop:+aperture.value,previewEV:+ev.value},stillFrame,s.loop?.end);
         panel.previzSnapshot("Virtual camera");
         item.parent=s.base.parent||null;
         s.scene.items.push(item);

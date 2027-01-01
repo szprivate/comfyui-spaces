@@ -276,14 +276,20 @@ class ControllerHUD(unittest.TestCase):
                 gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,blank);
                 gl.readPixels(171,160,1,1,gl.RGBA,gl.UNSIGNED_BYTE,screen);
                 window.cameraPixels=[blank[3],screen[3],gl.getError()];
+                select("squeezestart");step(285,frame);
+                gl.readPixels(240,160,1,1,gl.RGBA,gl.UNSIGNED_BYTE,screen);
+                window.expandedPixel=screen[3];
+                select("squeezeend");step(295,frame);
+                gl.readPixels(240,160,1,1,gl.RGBA,gl.UNSIGNED_BYTE,screen);
+                window.normalPixel=screen[3];
                 click();
                 receive({type:"settings",recording:true,aspect:2,mm:200,filmHeight:18,scale:1,clip:[.1,100],shift:[0,0]});
                 input.gamepad.buttons[4].pressed=true;
-                step(280,frame);click();
+                step(305,frame);click();
                 receive({type:"settings",recording:false,aspect:2,mm:200,filmHeight:18,scale:1,clip:[.1,100],shift:[0,0]});
-                aim.set(.185,.26,-1.2);step(295,frame);click();
+                aim.set(.185,.26,-1.2);step(315,frame);click();
                 const count=sent.length;
-                step(310,frame);
+                step(325,frame);
                 window.placedAgain=sent.length===count;
                 const events=sent.slice(before);
                 session.end();
@@ -291,6 +297,7 @@ class ControllerHUD(unittest.TestCase):
             }""")
             self.assertEqual(errors, [])
             self.assertEqual(page.evaluate("cameraPixels"), [0,255,0])
+            self.assertEqual(page.evaluate("[expandedPixel,normalPixel]"), [255,0])
             self.assertTrue(page.evaluate("placedAgain"))
             self.assertEqual([m["mode"] for m in actions if m.get("action")=="preview"], ["ar-local","ar"])
             self.assertEqual([m["action"] for m in actions if m.get("action")!="transport" and "action" in m],
@@ -306,3 +313,59 @@ class ControllerHUD(unittest.TestCase):
                                       {"action":"transport","command":"seek","frame":5},
                                       {"action":"transport","command":"seek","frame":10}])
             browser.close()
+
+    def test_director_frame_depth_and_exposure(self):
+        """Read actual shader pixels on a bisected target two scene units away."""
+        with sync_playwright() as pw:
+            binary = shutil.which("chromium") or pw.chromium.executable_path
+            if not Path(binary).exists():
+                self.skipTest("needs Chromium")
+            browser = pw.chromium.launch(executable_path=binary, args=["--enable-unsafe-swiftshader"])
+            page = browser.new_page()
+            page.route("**/*", controller_asset)
+            page.goto("https://controller.test/")
+            if not page.evaluate("!!document.createElement('canvas').getContext('webgl2')"):
+                self.skipTest("needs WebGL 2")
+            result = page.evaluate("""async () => {
+                const T=await import("/three.module.js");
+                const {localViewfinder,directorMaterial,updateFrame}=await import("/monitor.js");
+                const renderer=new T.WebGLRenderer();
+                renderer.setSize(256,256);
+                const gl=renderer.getContext();
+                const feed=localViewfinder(T,true);
+                const stage=new T.Scene(), output=new T.Scene();
+                const pose={position:new T.Vector3(),orientation:new T.Quaternion()};
+                const camera=new T.OrthographicCamera(-.5,.5,.5,-.5,.01,2);
+                camera.position.z=1;
+                const frame=new T.Mesh(new T.PlaneGeometry(1,1),directorMaterial(T,feed.texture,feed.depth));
+                output.add(frame);
+                for(const sign of [-1,1]) {
+                    const half=new T.Mesh(new T.PlaneGeometry(1,2),new T.MeshBasicMaterial({color:sign<0?0:0x888888}));
+                    half.position.set(.5*sign,0,-1);
+                    stage.add(half);
+                }
+                const props={mm:100,filmHeight:20,aspect:1,scale:2,clip:[.1,100],shift:[0,0]};
+                function render(focus,aperture,ev=0,expanded=false) {
+                    const settings={...props,focus,aperture,ev,expanded};
+                    feed.draw(renderer,stage,frame,{visible:false},pose,settings);
+                    updateFrame(frame.material,settings,1);
+                    renderer.render(output,camera);
+                    const sample=x=>{
+                        const pixel=new Uint8Array(4);
+                        gl.readPixels(x,128,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+                        return pixel[0];
+                    };
+                    return [sample(126),sample(200),gl.getError()];
+                }
+                const shots=[render(2,1.4),render(5,1.4),render(5,0),render(2,1.4,1,true),render(5,1.4)];
+                feed.dispose();renderer.dispose();
+                return shots;
+            }""")
+            browser.close()
+            sharp, soft, off, brighter, restored = result
+            self.assertLess(sharp[0], 5)
+            self.assertGreater(soft[0], 30)
+            self.assertLess(off[0], 5)
+            self.assertGreater(brighter[1], sharp[1] + 30)
+            self.assertEqual(restored, soft)
+            self.assertTrue(all(shot[2] == 0 for shot in result))

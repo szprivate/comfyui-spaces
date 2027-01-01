@@ -418,7 +418,8 @@ class DockSplitTests(unittest.TestCase):
         pg.wait_for_function("messages.some(m=>m.type==='settings' && !m.recording)", timeout=5000)
         pg.evaluate("""() => {
             input({action:"preview",mode:"ar-local"});
-            input({p:[4,3,2],q:[0,0,0,1],source:"Passthrough hands"});
+            input({mm:50,focus:2.5,aperture:1.8,ev:-1});
+            input({p:[4,3,2],q:[0,0,0,1],source:"Passthrough hands",filtered:true});
         }""")
         body.get_by_text("Record take",exact=True).click(timeout=5000)
         pg.evaluate("""() => {
@@ -428,9 +429,9 @@ class DockSplitTests(unittest.TestCase):
         saved = pg.evaluate("""() => {
             const take=__panel.previzScene().items.at(-1);
             input({action:"preview",mode:"ar"});
-            return [take.kind,take.tracks.position[0].v];
+            return [take.kind,take.tracks.position[0].v,take.focusDistance,take.fStop,take.previewEV];
         }""")
-        self.assertEqual(saved, ["camera",[4,3,2]])
+        self.assertEqual(saved, ["camera",[4,3,2],2.5,1.8,-1])
         self.assertFalse(body.get_by_text("Record take",exact=True).is_visible())
         body.get_by_text("Disconnect",exact=True).click()
         self.assertTrue(body.get_by_text("Quest USB",exact=True).is_visible())
