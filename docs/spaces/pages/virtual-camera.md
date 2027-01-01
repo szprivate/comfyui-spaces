@@ -166,14 +166,22 @@ On subsequent sessions start at step 3. For the following commands substitute th
 
 ## Wi-Fi pairing
 
-1. Update the extension and install its requirements in ComfyUI’s Python environment. Restart ComfyUI. The pairing listener uses `cryptography>=41` for session certificates and OpenCV for QR codes.
-2. Connect both devices to the same trusted Wi-Fi. On the computer, open ComfyUI on its own loopback address, for example [localhost on port 8188](http://127.0.0.1:8188/). Leave ComfyUI bound to loopback.
-3. Open a 3D scene, choose one perspective view, then **Window → Virtual Camera**. Start from the current view or a perspective camera without a look-at target. Set the playhead to the first frame of the take.
-4. Choose **Quest scene → Send** before pairing. Choose **Monitor only** to keep geometry on the computer. Leave **Allow object moves** off unless you want to move items.
-5. Click **Pair phone / Quest via Wi-Fi**. If prompted, select the computer’s Wi-Fi IP. Allow the local network connection in the host firewall. Bookmark the displayed address on Quest and enter the six-digit code, or scan the QR or use **Copy pairing link**. Pair within three minutes. Five incorrect attempts disable code entry for that session. Disconnect and pair again to get a new code. Keep the link and code private. One device can connect per session.
-6. Hold your device where you want the shot to start and press **Recenter**. Try **Save pose** for one camera, or **Record take** and **Stop & save** for animation. Stay on this 3D tab until the take is saved. Disconnect before switching projects or rendering.
+Connect both devices to the same trusted Wi-Fi. Quest WebXR and browser motion require [trusted HTTPS](#browser-setup). If Quest shows a certificate warning, use **Pair Quest via USB** until you have a trusted certificate. The iPhone ARKit app accepts the temporary certificate.
 
-**iPhone with the ARKit app** works with the automatically generated certificate. **Browser motion and Quest WebXR** need an HTTPS origin trusted by the device. See the browser setup below before using those modes.
+1. In 3D, open **Window → Virtual Camera**. Choose **Start from** and **Quest scene → Send**. Select **Monitor only** to keep geometry on the computer.
+2. Click **Pair phone / Quest via Wi-Fi**. If prompted, select the computer’s Wi-Fi address and allow the local network connection in the firewall.
+3. In Quest Browser, open the short address shown under **Quest Browser** and bookmark it. **Copy address** copies just the address. To skip typing it, connect a USB data cable, approve USB debugging and click **Open Wi-Fi page via USB**. Unplug once the page opens. Tracking uses Wi-Fi.
+4. Enter the six-digit code on the headset and select **Connect**. Choose a camera view, then **Enter AR** or **Enter VR**.
+
+![Quest Browser address and example pairing code in Spaces](../images/quest-wifi.png)
+
+**Next time** click **Pair phone / Quest via Wi-Fi** in Spaces first. Keep the Quest tab open after disconnecting or reopen the bookmark. Enter the new code. If the address or port changes, update the bookmark.
+
+**On a phone** expand **Phone QR code & private link** and scan the QR code or choose **Copy pairing link**. This link pairs immediately. Keep it and the code private. One device can connect per session. Pair within three minutes. After five incorrect codes, disconnect and pair again.
+
+**Recording** — Set the playhead to the first frame and press **Recenter** with the device in the starting position. Try **Save pose** for one camera, or **Record take** and **Stop & save** for animation. Stay on this 3D tab until the take is saved. Disconnect before switching projects or rendering.
+
+For a custom node install, install the extension requirements in ComfyUI’s Python environment and restart ComfyUI. The listener uses `cryptography>=41` for session certificates and OpenCV for QR codes. Leave ComfyUI bound to loopback and open it locally, for example on [localhost port 8188](http://127.0.0.1:8188/).
 
 ## iPhone with position and rotation
 

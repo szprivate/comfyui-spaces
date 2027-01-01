@@ -99,6 +99,12 @@ def adb(*args):
     return result.stdout
 
 
+async def open_quest_page(address):
+    # Only open a server-generated address. Pairing credentials never go on
+    # a command line or into the headset browser's bookmarks.
+    await asyncio.to_thread(adb, "shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", address)
+
+
 async def bridge(request):
     origin = request.headers.get("Origin", "")
     if (request.remote not in ("127.0.0.1", "::1") or urlsplit(origin).netloc != request.host
@@ -185,24 +191,38 @@ async def bridge(request):
             await asyncio.to_thread(adb, "reverse", "--no-rebind", "tcp:9443", f"tcp:{bound}")
             forwarded = True
             try:
-                await asyncio.to_thread(adb, "shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", url)
+                await open_quest_page(url)
             except (OSError, ValueError):
                 pass  # The headset can still open the displayed address manually.
         else:
             name = os.getenv("IMAGEVIEWER_VCAM_HOST") or address
             if not re.fullmatch(r"[a-zA-Z0-9.-]+", name):
                 raise ValueError("IMAGEVIEWER_VCAM_HOST must be a hostname without a port.")
-            url = f"https://{name}:{bound}/#{token}.{fingerprint}"
+            wifi_page = f"https://{name}:{bound}/"
+            url = f"{wifi_page}#{token}.{fingerprint}"
             try:
                 image = await asyncio.to_thread(qr, url)
             except (ImportError, AttributeError):
                 pass
         expires = asyncio.get_running_loop().time() + 180
-        await owner.send_json({"event": "pair", "url": url, "qr": image, "pin": pin})
+        await owner.send_json({"event": "pair", "url": url, "qr": image, "pin": pin,
+                               "canOpenWifi": not usb, "customCert": bool(os.getenv("IMAGEVIEWER_VCAM_CERT"))})
         while not owner.closed:
-            msg = await owner.receive(timeout=60 if claimed else 180)
+            remaining = expires - asyncio.get_running_loop().time()
+            if not claimed and remaining <= 0:
+                break
+            msg = await owner.receive(timeout=60 if claimed else remaining)
             if msg.type not in (WSMsgType.BINARY, WSMsgType.TEXT):
                 break
+            if msg.type == WSMsgType.TEXT and msg.data == "open-quest-wifi":
+                if not usb and not claimed:
+                    try:
+                        await open_quest_page(wifi_page)
+                    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                        await owner.send_json({"event": "wifiPage", "error": str(exc)})
+                    else:
+                        await owner.send_json({"event": "wifiPage"})
+                continue
             if peer and not peer.closed:
                 if msg.type == WSMsgType.BINARY:
                     await peer.send_bytes(msg.data)

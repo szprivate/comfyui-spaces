@@ -6,7 +6,7 @@ const $=id=>document.getElementById(id);
 const status=text=>$("questStatus").textContent=$("status").textContent=text;
 let headset=false, feed, loading=false;
 let ws, xr, settings={}, proxy=[], snapshots=[], origin, last=0, motion=false, elevation=0;
-const receiveScene=sceneReceiver();
+let receiveScene=sceneReceiver();
 let packet, updateWorld, resetRoomCamera, constrainedPose, clock={frame:0,rate:0};
 const position=new T.Vector3(), orientation=new T.Quaternion(), bias=new T.Quaternion();
 const move=[0,0], look=[0,0];
@@ -70,14 +70,27 @@ function connect(token) {
     ws.onclose=e=>{
         if(settings.type) {
             settings={};
-            refreshChoices();
-            status("Disconnected. Pair again in Image Viewer.");
+            // Keep the address usable for the next session without retaining
+            // the previous desktop's scene or pairing credentials.
+            packet=feed=origin=constrainedPose=undefined;
+            idle();bias.identity();position.set(0,0,0);
+            snapshots=[];proxy=[];loading=false;
+            clock={frame:0,rate:0};
+            receiveScene=sceneReceiver();
+            const image=$("image");
+            if(image.src.startsWith("blob:")) URL.revokeObjectURL(image.src);
+            image.removeAttribute("src");
+            $("trackingOptions").hidden=true;
+            ready("Choose a camera view to continue.");
             xr?.end();
+            $("prompt").textContent="Pair again in Spaces, then enter the new six-digit code.";
+            $("login").hidden=false;
+            $("code").value="";
             return;
         }
         $("login").hidden=false;
         $("prompt").textContent=e.reason==="wrong"?"Incorrect code. Try again.":e.reason==="locked"?
-            "Too many attempts. Disconnect and pair again in Image Viewer.":
+            "Too many attempts. Disconnect and pair again in Spaces.":
             "Connection unavailable. Check the pairing address and start a new session.";
         $("code").value="";
         $("code").focus();

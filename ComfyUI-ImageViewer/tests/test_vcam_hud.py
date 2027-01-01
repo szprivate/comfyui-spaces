@@ -77,7 +77,7 @@ class ControllerHUD(unittest.TestCase):
                 window.sent = [];
                 window.WebSocket = class {
                     constructor(){ window.socket=this;this.readyState=1;this.bufferedAmount=0; }
-                    send(data){ sent.push(JSON.parse(data)); }
+                    send(data){ sent.push(data.startsWith("{") ? JSON.parse(data) : data); }
                 };
                 window.receive = msg=>socket.onmessage({data:JSON.stringify(msg)});
             """)
@@ -143,6 +143,18 @@ class ControllerHUD(unittest.TestCase):
                 {"action":"camera","command":"next"},{"action":"camera","command":"new"},
                 {"action":"calibrate"},{"action":"tracking","moveSpeed":.5},{"mm":37}],
                 "below":True,"highlight":True})
+            # Keep the bookmarked tab open between sessions, but never reuse its scene.
+            page.evaluate("socket.onclose({})")
+            page.wait_for_selector("#login")
+            page.fill("#code", "012345")
+            page.click("#login button")
+            page.evaluate("socket.onopen()")
+            self.assertEqual(page.evaluate("sent.at(-1)"), "012345")
+            page.evaluate("receive({type:'settings', mm:35, focus:2, aperture:0, scale:1})")
+            self.assertTrue(page.is_disabled("#ar"))
+            page.click("#local")
+            self.assertEqual(page.evaluate("sent.at(-1)"), {"action":"scene"})
+            self.assertTrue(page.is_disabled("#ar"))
             browser.close()
 
     def test_two_hand_xr_renders_without_desktop_frames(self):

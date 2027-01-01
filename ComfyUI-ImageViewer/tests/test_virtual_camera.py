@@ -55,6 +55,38 @@ class VirtualCameraTests(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(await device.receive_bytes(), b"jpeg")
                     self.assertEqual((await owner.receive(timeout=4)).type, WSMsgType.CLOSE)
 
+    async def test_wifi_open_quest_browser(self):
+        app = web.Application()
+        app.router.add_get("/vcam", vc.bridge)
+        with patch.object(vc, "addresses", return_value=["127.0.0.1"]), \
+                patch.dict(vc.os.environ, IMAGEVIEWER_VCAM_PORT="0", IMAGEVIEWER_VCAM_HOST=""), \
+                patch.object(vc, "adb", side_effect=[ValueError("Not authorized"), "ok"]) as adb:
+            async with TestServer(app) as server, ClientSession() as client:
+                url = server.make_url("/vcam")
+                async with client.ws_connect(url, origin=str(url.origin())) as owner:
+                    await owner.receive_json()
+                    await owner.send_str("127.0.0.1")
+                    msg = await owner.receive_json()
+                    self.assertTrue(msg["canOpenWifi"])
+                    link = urlsplit(msg["url"])
+                    base = f"https://{link.netloc}"
+                    adb.assert_not_called()
+                    await owner.send_str("open-quest-wifi")
+                    self.assertEqual(await owner.receive_json(), {"event":"wifiPage", "error":"Not authorized"})
+                    await owner.send_str("open-quest-wifi")
+                    self.assertEqual(await owner.receive_json(), {"event":"wifiPage"})
+                    for call in adb.call_args_list:
+                        self.assertEqual(call.args, ("shell", "am", "start", "-a",
+                                                     "android.intent.action.VIEW", "-d", base + "/"))
+                    tls = Fingerprint(bytes.fromhex(link.fragment.split(".")[1]))
+                    async with client.ws_connect(base + "/control", ssl=tls) as device:
+                        await device.send_str(msg["pin"])
+                        self.assertEqual((await owner.receive_json())["event"], "paired")
+                        await owner.send_str("open-quest-wifi")
+                        await owner.send_bytes(b"jpeg")
+                        self.assertEqual(await device.receive_bytes(), b"jpeg")
+                        self.assertEqual(adb.call_count, 2)
+
     async def test_usb_pair(self):
         app = web.Application()
         app.router.add_get("/vcam", vc.bridge)

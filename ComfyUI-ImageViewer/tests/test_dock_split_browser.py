@@ -352,6 +352,59 @@ class DockSplitTests(unittest.TestCase):
         self.assertGreaterEqual(out["primary"], 2)
         self.assertEqual(self.errors, [])
 
+    def test_virtual_camera_wifi_pairing(self):
+        pg = self.page()
+        pg.goto(f"http://127.0.0.1:{self.port}/tabs.html")
+        pg.wait_for_function("window.__ready===true", timeout=20000)
+        pg.set_default_timeout(5000)
+        pg.evaluate("""async () => {
+            await __panel.spaceOpen('3d');
+            await __panel.previzAddMesh('box');
+            __panel.setPanelDocked('vcam', true);
+            window.sent=[];
+            window.WebSocket=class {
+                constructor(){this.readyState=1; this.bufferedAmount=0; window.socket=this;}
+                send(x){sent.push(x);}
+                close(){}
+            };
+            window.receive=msg=>socket.onmessage({data:JSON.stringify(msg)});
+            Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text}}});
+        }""")
+        body = pg.locator("#vcam-panel .vc-body:visible")
+        body.get_by_role("button", name="Pair phone / Quest via Wi-Fi", exact=True).click(timeout=5000)
+        pg.evaluate("""() => {
+            receive({event:'addresses',options:['192.168.1.42']});
+            receive({event:'pair',url:'https://192.168.1.42:9443/#private',pin:'001234',
+                     canOpenWifi:true,customCert:false});
+        }""")
+        address = body.get_by_label("Quest address")
+        private = body.get_by_label("Private pairing link")
+        self.assertFalse(private.is_visible())
+        self.assertEqual(address.input_value(), "https://192.168.1.42:9443")
+        body.get_by_text("Copy address", exact=True).click()
+        self.assertEqual(pg.evaluate("copied"), address.input_value())
+        launch = body.get_by_text("Open Wi-Fi page via USB", exact=True)
+        launch.click()
+        self.assertTrue(launch.is_disabled())
+        self.assertEqual(pg.evaluate("sent"), ["192.168.1.42", "open-quest-wifi"])
+        pg.evaluate("receive({event:'wifiPage',error:'Check the cable.'})")
+        self.assertTrue(launch.is_enabled())
+        self.assertIn("Check the cable", body.inner_text())
+        self.assertIn("001234", body.inner_text())
+        launch.click()
+        pg.evaluate("receive({event:'wifiPage'})")
+        self.assertIn("Check Quest Browser", body.inner_text())
+        body.get_by_text("Phone QR code & private link", exact=True).click()
+        body.get_by_text("Copy pairing link", exact=True).click()
+        self.assertEqual(pg.evaluate("copied"), "https://192.168.1.42:9443/#private")
+        pg.evaluate("() => { navigator.clipboard.writeText=async()=>{throw Error()}; document.execCommand=()=>false; }")
+        body.get_by_text("Copy address", exact=True).click()
+        self.assertEqual(address.evaluate("e=>e.value.slice(e.selectionStart,e.selectionEnd)"), address.input_value())
+        self.assertIn("Ctrl+C", body.inner_text())
+        pg.evaluate("receive({event:'paired'})")
+        self.assertEqual(address.count(), 0)
+        self.assertEqual(self.errors, [])
+
     def test_virtual_camera_scene_update(self):
         pg = self.page()
         pg.goto(f"http://127.0.0.1:{self.port}/tabs.html")

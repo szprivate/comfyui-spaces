@@ -3363,8 +3363,12 @@ audio.src-media { width: 90%; }
 .vc-body .vc-takes { display:grid; gap:4px; }
 .vc-body .vc-takes button { text-align:left; }
 .vc-pairing { overflow-wrap:anywhere; }
+.vc-pairing small { margin:5px 0; }
+.vc-pairing .vc-feedback:empty { display:none; }
+.vc-body .vc-pairing > textarea { height:32px; font-size:13px; padding:7px; margin-bottom:5px; resize:vertical; }
+.vc-pairing > button { margin:0 4px 4px 0; }
 .vc-pairing img { width:min(100%,210px); image-rendering:pixelated; display:block; margin:8px auto; }
-.vc-pairing textarea { width:100%; height:48px; font-size:11px; }
+.vc-pairing textarea { user-select:text; width:100%; height:48px; font-size:11px; }
 .vc-pairing code { display:block; font-size:24px; letter-spacing:.15em; margin:4px 0 8px; }
 
 /* Workspace chrome. All colours follow imageViewer_theme's live palette. */

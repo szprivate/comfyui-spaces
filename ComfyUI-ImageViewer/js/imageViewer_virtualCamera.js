@@ -468,6 +468,67 @@ export function initVirtualCamera(panel) {
         status.textContent=message;
         pairing.replaceChildren(); help.hidden=false; result.textContent="";progressBar.hidden=true;transfer.open=true;share.onchange();refresh();
     }
+    function copyField(parent,value,label,action) {
+        const field=add(parent,"textarea");
+        field.readOnly=true;
+        field.rows=1;
+        field.value=value;
+        field.setAttribute("aria-label",label);
+        field.onclick=()=>field.select();
+        const copy=button(parent,action,async()=>{
+            const owner=field.ownerDocument;
+            let copied=false;
+            try {
+                await owner.defaultView.navigator.clipboard.writeText(value);
+                copied=true;
+            } catch {
+                field.focus();
+                field.select();
+                try {copied=owner.execCommand("copy");} catch { /* Leave the selection for manual copying. */ }
+            }
+            feedback.textContent=copied ? "Copied" : "Selected. Press ⌘C or Ctrl+C to copy.";
+        });
+        const feedback=add(parent,"small","","vc-feedback");
+        feedback.setAttribute("role","status");
+        return copy;
+    }
+    function wifiPairing(s,msg) {
+        status.textContent="Pair over Wi-Fi";
+        add(pairing,"strong","Quest Browser");
+        add(pairing,"small","Bookmark this address in Quest Browser. Enter the code below to connect.");
+        const address=new URL(msg.url).origin;
+        const copy=copyField(pairing,address,"Quest address","Copy address");
+        copy.classList.add("vc-primary");
+        add(pairing,"code",msg.pin);
+        add(pairing,"small","One device · 3 minutes · 5 attempts");
+        if(msg.canOpenWifi) {
+            const open=button(pairing,"Open Wi-Fi page via USB",()=>{
+                open.disabled=true;
+                note.textContent="Opening Quest Browser…";
+                s.ws.send("open-quest-wifi");
+            });
+            copy.after(open);
+            const note=add(pairing,"small","To skip typing the address, connect USB and allow USB debugging. Tracking stays on Wi-Fi.");
+            note.setAttribute("role","status");
+            s.wifiPage=error=>{
+                open.disabled=false;
+                note.textContent=error ? "Could not open automatically. "+error+" You can still type the short address." :
+                    "Check Quest Browser. Bookmark the page, unplug USB and enter the code.";
+            };
+        }
+        add(pairing,"small",msg.customCert===false ?
+            "The temporary certificate may block WebXR. If Quest shows a warning, use trusted HTTPS or Pair Quest via USB." :
+            "Quest WebXR requires trusted HTTPS.");
+        const phone=add(pairing,"details");
+        add(phone,"summary","Phone QR code & private link");
+        add(phone,"small","This one-time link pairs immediately. Keep it private.");
+        if(msg.qr) {
+            const img=add(phone,"img");
+            img.src=msg.qr;
+            img.alt="Virtual camera pairing code";
+        }
+        copyField(phone,msg.url,"Private pairing link","Copy pairing link");
+    }
     function connect(usb=false) {
         if (session) return;
         if (!scene()) throw new Error("Open a 3D scene first.");
@@ -511,21 +572,18 @@ export function initVirtualCamera(panel) {
                     if (msg.options.length===1) start();
                     else {status.textContent="Choose the Wi-Fi address";button(pairing,"Use address",start);}
                 } else if (msg.event==="pair") {
-                    status.textContent=usb?"Enter this code in Quest Browser":"Quest Browser · open this address and enter the code";
+                    if(!usb) return wifiPairing(s,msg);
+                    status.textContent="Enter this code in Quest Browser";
                     add(pairing,"small",new URL(msg.url).origin);
                     add(pairing,"code",msg.pin);
                     add(pairing,"small","One device · 3 minutes · 5 attempts");
-                    if (usb) {
-                        add(pairing,"p","Keep USB connected. If the browser stays closed, open the address above manually.");
-                    } else {
-                        add(pairing,"p","Wi-Fi tracking requires trusted HTTPS. For Quest without a certificate, disconnect and choose Pair Quest via USB.");
-                        if (msg.qr) {const img=add(pairing,"img"); img.src=msg.qr;img.alt="Virtual camera pairing code";}
-                        const field=add(pairing,"textarea");field.readOnly=true;field.value=msg.url;field.onclick=()=>field.select();
-                        button(pairing,"Copy pairing link",()=>doc.defaultView.navigator.clipboard.writeText(msg.url));
-                    }
+                    add(pairing,"p","Keep USB connected. If the browser stays closed, open the address above manually.");
+                } else if(msg.event==="wifiPage") {
+                    if(!s.paired) s.wifiPage?.(msg.error);
                 } else if (msg.event==="error") stop(msg.message);
                 else if (msg.event==="paired") {
                     pairing.replaceChildren(); help.hidden=true;
+                    s.wifiPage=null;
                     s.paired=true;refresh();
                     if (s.item) {panel.previzLookThroughHere(s.item.id);s.switched=true;}
                     const cam=view.activeCameraObject();
