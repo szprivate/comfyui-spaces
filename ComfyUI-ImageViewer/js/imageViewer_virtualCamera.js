@@ -78,9 +78,11 @@ export function initVirtualCamera(panel) {
     const bar=add(body,"div","","vc-bar");
     bar.append(status);
     const controls=add(bar,"div","","vc-controls");
-    const pair=button(controls,"Pair phone",()=>connect(false));
+    const pair=button(controls,"Pair phone / Quest",()=>connect(false));
+    add(pair,"span"," via Wi-Fi","vc-connection");
     pair.title="Pair a phone or Quest over Wi-Fi";
-    const quest=button(controls,"Quest USB",()=>connect(true));
+    const quest=button(controls,"Pair Quest",()=>connect(true));
+    add(quest,"span"," via USB","vc-connection");
     quest.classList.add("vc-primary");
     const disconnect=button(controls,"Disconnect",()=>stop());
     const actions=add(bar,"div","","vc-controls");
@@ -505,7 +507,7 @@ export function initVirtualCamera(panel) {
                     if (usb) {
                         add(pairing,"p","Keep USB connected. If the browser stays closed, open the address above manually.");
                     } else {
-                        add(pairing,"p","Wi-Fi tracking requires trusted HTTPS. For Quest without a certificate, disconnect and choose Quest USB.");
+                        add(pairing,"p","Wi-Fi tracking requires trusted HTTPS. For Quest without a certificate, disconnect and choose Pair Quest via USB.");
                         if (msg.qr) {const img=add(pairing,"img"); img.src=msg.qr;img.alt="Virtual camera pairing code";}
                         const field=add(pairing,"textarea");field.readOnly=true;field.value=msg.url;field.onclick=()=>field.select();
                         button(pairing,"Copy pairing link",()=>doc.defaultView.navigator.clipboard.writeText(msg.url));

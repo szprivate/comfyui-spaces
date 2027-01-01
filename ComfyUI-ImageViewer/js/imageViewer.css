@@ -3333,6 +3333,8 @@ audio.src-media { width: 90%; }
 .vc-controls,.vc-row { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin:7px 0; }
 .vc-controls span,.vc-row span { margin-right:auto; }
 .vc-body .vc-bar .vc-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin:8px 0 0; }
+.vc-body .vc-controls .previz-btn { align-self:stretch; text-wrap:balance; }
+.vc-body .vc-controls .vc-connection { display:block; margin:2px 0 0; font-weight:400; opacity:.85; }
 .vc-start { padding:5px 0; }
 .vc-body input[type=number],.vc-body textarea,.vc-body select {
     background:var(--sp-button); color:inherit; border:1px solid var(--sp-line); border-radius:5px;

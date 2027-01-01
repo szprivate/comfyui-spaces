@@ -391,7 +391,7 @@ class DockSplitTests(unittest.TestCase):
             window.input=data=>socket.onmessage({data:JSON.stringify({event:'input',data})});
         }""")
         body = pg.locator("#vcam-panel .vc-body:visible")
-        self.assertTrue(body.get_by_role("button", name="Pair phone", exact=True).is_visible())
+        self.assertTrue(body.get_by_role("button", name="Pair phone / Quest via Wi-Fi", exact=True).is_visible())
         bypass = body.get_by_label("Bypass size limits")
         self.assertFalse(bypass.is_checked())
         mode = body.get_by_label("Send")
@@ -400,7 +400,7 @@ class DockSplitTests(unittest.TestCase):
             self.assertFalse(bypass.is_visible())
         mode.select_option("animated")
         self.assertTrue(bypass.is_visible())
-        body.get_by_text("Quest USB", exact=True).click()
+        body.get_by_text("Pair Quest via USB", exact=True).click()
         pg.evaluate("""() => {
             socket.onmessage({data:JSON.stringify({event:'paired'})});
             input({action:'preview',mode:'standby'});
@@ -511,7 +511,7 @@ class DockSplitTests(unittest.TestCase):
         self.assertAlmostEqual(pg.evaluate("__panel._modelView().activeCameraObject().fov"),pg.evaluate("originalFov"))
         self.assertFalse(body.get_by_text("Record take",exact=True).is_visible())
         body.get_by_text("Disconnect",exact=True).click()
-        self.assertTrue(body.get_by_text("Quest USB",exact=True).is_visible())
+        self.assertTrue(body.get_by_text("Pair Quest via USB",exact=True).is_visible())
         self.assertEqual(self.errors, [])
 
     def test_virtual_camera_in_3d_add_menu(self):
