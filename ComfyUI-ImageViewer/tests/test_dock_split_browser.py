@@ -360,6 +360,11 @@ class DockSplitTests(unittest.TestCase):
             const p=__panel;
             await p.spaceOpen('3d');
             await p.previzAddMesh('box');
+            const loc=p.previzAddLocator();
+            window.locatorId=loc.id;
+            loc.tracks.position=[{f:0,v:[0,0,0],ease:'linear'},{f:11,v:[11,0,0],ease:'linear'}];
+            await p.previzChanged({reload:true});
+            p._previzRenderNames={[p.activeTab]:"Reel_0050"};
             p.setPanelDocked('vcam', true);
             const scene=p.previzScene(), box=scene.items.find(i=>i.kind==='mesh');
             scene.length=12;
@@ -439,7 +444,8 @@ class DockSplitTests(unittest.TestCase):
         }""")
         self.assertEqual(state["states"], [[6,True],[6,False],[2,False],[2,False],[3,False],
             [9,False],[2,True],[5,False],[5,False],[9,False],[8,False]])
-        self.assertEqual(state["clock"], {"type":"timeline","frame":9,"start":2,"end":9,"playing":False,"rate":0})
+        self.assertEqual(state["clock"], {"type":"timeline","frame":9,"start":2,"end":9,"playing":False,"rate":0,
+            "shot":"Reel_0050","timecode":"00:00:00:09"})
         body.locator("summary",has_text="Quest scene").click()
         body.get_by_text("Update scene",exact=True).click()
         pg.wait_for_function("messages.some(m=>m.type==='endScene')", timeout=10000)
@@ -447,6 +453,8 @@ class DockSplitTests(unittest.TestCase):
         pg.wait_for_function("messages.some(m=>m.type==='settings' && !m.recording)", timeout=5000)
         pg.evaluate("""() => {
             input({action:"preview",mode:"standby"});
+            const standby=messages.filter(m=>m.type==="settings").at(-1);
+            input({action:"tracking",mountIndex:standby.mounts.findIndex(n=>n.startsWith("Locator ·")),moveSpeed:.25,turnSpeed:2});
             input({mm:50,focus:2.5,aperture:1.8,ev:-1});
             input({action:"preview",mode:"ar-local"});
             window.originalFov=__panel._modelView().activeCameraObject().fov;
@@ -455,7 +463,12 @@ class DockSplitTests(unittest.TestCase):
             window.fmt=messages.filter(m=>m.type==="settings").at(-1);
             input({p:[4,3,2],q:[0,0,0,1],source:"Passthrough hands",filtered:true});
         }""")
+        self.assertEqual(pg.evaluate("[fmt.moveSpeed,fmt.turnSpeed,fmt.constrained]"),[.25,2,True])
         self.assertAlmostEqual(pg.evaluate("fmt.aspect"),9/16)
+        pg.evaluate("__panel.setFrame(10)")
+        pg.wait_for_timeout(40)
+        pg.evaluate('input({p:[4,3,2],q:[0,0,0,1],source:"Passthrough hands"})')
+        self.assertAlmostEqual(pg.evaluate('messages.filter(m=>m.type==="roomPose").at(-1).p[0]'),6,places=5)
         self.assertAlmostEqual(pg.evaluate("fmt.filmHeight"),24.89*16/9)
         self.assertEqual(body.get_by_label("Aspect ratio").input_value(),"9:16")
         body.get_by_text("Record take",exact=True).click(timeout=5000)
@@ -469,9 +482,9 @@ class DockSplitTests(unittest.TestCase):
             const take=__panel.previzScene().items.at(-1);
             input({action:"preview",mode:"standby"});
             return [take.kind,take.tracks.position[0].v,take.focusDistance,take.fStop,take.previewEV,
-                take.resolution,take.filmback];
+                take.resolution,take.filmback,take.parent===locatorId];
         }""")
-        self.assertEqual(saved, ["camera",[4,3,2],2.5,1.8,-1,[1080,1920],[24.89,18.66]])
+        self.assertEqual(saved, ["camera",[-4,3,2],2.5,1.8,-1,[1080,1920],[24.89,18.66],True])
         self.assertAlmostEqual(pg.evaluate("__panel._modelView().activeCameraObject().fov"),pg.evaluate("originalFov"))
         self.assertFalse(body.get_by_text("Record take",exact=True).is_visible())
         body.get_by_text("Disconnect",exact=True).click()

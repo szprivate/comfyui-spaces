@@ -26,6 +26,15 @@ export function validPose(data) {
     return vector(data?.p, 3, 10000) && vector(data.q, 4, 1.01) && Math.abs(Math.hypot(...data.q)-1) < .02;
 }
 
+// Keep the initial world-space framing when attaching to an existing rig.
+// Rotation is kept separate from scale, including for nested locators.
+export function mountLocal(T,position,orientation,mount) {
+    const rotation=new T.Quaternion();
+    mount.decompose(new T.Vector3(),rotation,new T.Vector3());
+    position.applyMatrix4(mount.clone().invert());
+    orientation.premultiply(rotation.invert()).normalize();
+}
+
 export function tracker(T, start) {
     const q = a => new T.Quaternion().fromArray(a).normalize();
     const vec = a => new T.Vector3().fromArray(a);
@@ -54,12 +63,7 @@ export function tracker(T, start) {
             if (placed) {
                 // In Passthrough the headset already mapped metres into the
                 // placed scene. Store parented takes in the rig's local space.
-                if (mount) {
-                    target.applyMatrix4(mount.clone().invert());
-                    const parent=new T.Quaternion();
-                    mount.decompose(new T.Vector3(),parent,new T.Vector3());
-                    facing.premultiply(parent.invert());
-                }
+                if (mount) mountLocal(T,target,facing,mount);
             } else {
                 target.sub(origin).applyQuaternion(align).multiplyScalar(scale).add(base);
                 facing.premultiply(align);

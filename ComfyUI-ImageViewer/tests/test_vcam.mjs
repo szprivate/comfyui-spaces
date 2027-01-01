@@ -106,7 +106,7 @@ test("non-loop recording stays continuous and a late sensor packet can cross mul
     assert.equal(s.samples[0].time,400);
 });
 
-import {aimBoundary,projectBoundary,roomFilm,roomProjection,placeMonitor,placeFrame,lensStick,handCamera,localViewfinder,scoutObject} from "../vcam/monitor.js";
+import {aimBoundary,projectBoundary,roomFilm,roomProjection,placeMonitor,placeFrame,adjustControl,handCamera,localViewfinder,scoutObject} from "../vcam/monitor.js";
 import {viewfinderRect,previewMesh,previewTextures} from "../js/imageViewer_vcamData.js";
 
 test("Quest monitor centers between grips, rolls and keeps a fixed screen width",()=>{
@@ -136,32 +136,21 @@ test("viewfinder isolates the active camera gate in a high DPI split view",()=>{
     assert.deepEqual(viewfinderRect(view,null),{x:800,y:600,w:800,h:600,aspect:4/3});
 });
 
-test("Quest lens controls select once per flick and repeat only adjustments",()=>{
-    const stick=lensStick(), settings={mm:35,focus:5,aperture:0};
-    const move=(x,y,t)=>stick.update([0,0,x,y],t,settings);
-    assert.equal(move(.25,-.2,0),undefined);
-    assert.deepEqual(move(0,-1,10),{mm:36});
-    assert.equal(move(0,-1,200),undefined);
-    assert.deepEqual(move(0,-1,360),{mm:36});
-    assert.deepEqual(move(0,-1,1500),{mm:40});
-    move(0,0,1510);
-    move(1,.7,1520);
-    assert.equal(move(.5,1,1600),undefined);
-    assert.equal(stick.selected,1);
-    move(0,0,1610);
-    assert.deepEqual(move(0,1,1620),{focus:4.9});
-    move(0,0,1630);
-    move(1,0,1640);
-    move(0,0,1650);
-    assert.equal(move(0,1,1660),undefined);
-    move(0,0,1670);
-    assert.deepEqual(move(0,-1,1680),{aperture:.1});
-    move(0,0,1690);
-    move(1,0,1700);
-    assert.equal(stick.selected,0);
-    settings.mm=500;
-    move(0,0,1710);
-    assert.equal(move(0,-1,1720),undefined);
+test("pointed camera adjustments accelerate, clamp and keep format fixed during recording",()=>{
+    const state={mm:35,focus:5,aperture:0,ratioIndex:0,ratios:["Camera","16:9"],
+        moveSpeed:1,turnSpeed:.25,speeds:[.25,1,2]};
+    assert.deepEqual(adjustControl(0,1,state),{mm:36});
+    assert.deepEqual(adjustControl(0,1,state,1500),{mm:40});
+    assert.deepEqual(adjustControl(1,-1,state),{focus:4.9});
+    assert.equal(adjustControl(2,-1,state),undefined);
+    assert.deepEqual(adjustControl(2,1,state),{aperture:.1});
+    assert.deepEqual(adjustControl(4,1,state),{action:"format",ratioIndex:1});
+    state.recording=true;
+    assert.equal(adjustControl(4,1,state),undefined);
+    assert.deepEqual(adjustControl(6,-1,state),{action:"tracking",moveSpeed:.25});
+    assert.deepEqual(adjustControl(7,1,state),{action:"tracking",turnSpeed:1});
+    assert.equal(adjustControl(7,-1,state),undefined);
+    assert.equal(adjustControl(6,1,state,1500),undefined);
 });
 
 test("two-handed camera is independent of head pose, hand separation and wrist rest angles",()=>{

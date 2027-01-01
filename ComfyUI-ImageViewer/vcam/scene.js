@@ -157,6 +157,20 @@ export function sceneCameraPose(T,world,pose) {
     };
 }
 
+// Show the desktop-constrained camera on the headset without feeding
+// its motion back into the next raw pose. Transform scene content by
+// raw camera × inverse(displayed camera) below the placement root.
+export function followCamera(T,content,pose) {
+    if(!pose?.rawQ) {
+        content.position.set(0,0,0);
+        content.quaternion.identity();
+        return;
+    }
+    content.quaternion.fromArray(pose.rawQ).multiply(new T.Quaternion().fromArray(pose.q).invert());
+    content.position.fromArray(pose.p).applyQuaternion(content.quaternion).negate()
+        .add(new T.Vector3().fromArray(pose.rawP));
+}
+
 // In passthrough the scene root is a virtual model in metres. Only this root
 // moves. No transforms, gestures or room data are sent to the desktop.
 export function roomPlacement(T,world,startCamera,unitsPerMetre=1) {

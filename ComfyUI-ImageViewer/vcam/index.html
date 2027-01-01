@@ -28,7 +28,10 @@ select{font-size:16px}
 .quest small{color:var(--mint);letter-spacing:.14em;font-weight:700}
 .quest label{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;gap:12px}
 .quest label,.quest legend{font-size:16px;font-weight:600}
-.quest select{min-width:50%;background:#0b131b}
+.quest select{min-width:50%;max-width:60%;background:#0b131b}
+.quest details{margin:0 0 16px}
+.quest summary{color:var(--mint);cursor:pointer;font-size:16px;font-weight:600}
+.quest details label{margin:10px 0}
 .quest fieldset{margin:0;padding:0;border:0;display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .quest legend{padding:0;margin-bottom:10px}
 .quest button{font-size:16px;min-height:48px}
@@ -97,11 +100,16 @@ section{gap:4px}footer{bottom:48px}
 <small>SPACES &nbsp; / &nbsp; QUEST</small>
 <h1>Virtual Camera</h1>
 <label>Track camera with <select id="source"><option value="hands">Both controllers</option><option value="head">Headset</option><option value="left">Left grip</option><option value="right">Right grip</option></select></label>
+<details id="trackingOptions" hidden><summary>Movement &amp; camera mount</summary>
+<label>Follow <select id="mountIndex"></select></label>
+<label>Move speed <select id="moveSpeed"></select></label>
+<label>Turn speed <select id="turnSpeed"></select></label>
+</details>
 <fieldset><legend>Camera view</legend>
 <button id="local" aria-pressed="false" disabled>Load scene<span>Explore the 3D scene in your room. Renders on Quest.</span></button>
 <button id="desktop" aria-pressed="false" disabled>Stream desktop<span>See the live camera feed in the frame. No scene download.</span></button>
 </fieldset>
-<p>Move with the left stick. Turn or change height with the right stick. Click it to enter or leave lens settings.</p>
+<p>Move with the left stick. Turn or change height with the right stick. Press A for controls, point at − or + and pull the trigger. Press B to close.</p>
 <p role="status" id="questStatus">Connecting…</p>
 <button id="ar" disabled>Enter AR</button>
 <button id="vr" disabled>Enter VR</button>

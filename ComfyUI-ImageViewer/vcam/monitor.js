@@ -350,129 +350,131 @@ export function localViewfinder(T) {
     };
 }
 
-const lensFields=[
-    {key:"mm",label:"FOCAL LENGTH",min:5,max:500,step:1},
-    {key:"focus",label:"FOCUS",min:.01,max:10000,step:.1},
-    {key:"aperture",label:"F-STOP",min:0,max:64,step:.1}
+const cameraFields=[
+    {key:"mm",label:"Focal length",min:5,max:500,step:1},
+    {key:"focus",label:"Focus",min:.01,max:10000,step:.1},
+    {key:"aperture",label:"F-stop",min:0,max:64,step:.1},
+    {key:"ev",label:"Exposure",min:-6,max:6,step:.1},
+    {key:"ratioIndex",label:"Aspect ratio",options:"ratios"},
+    {key:"filmIndex",label:"Film back",options:"films"},
+    {key:"moveSpeed",label:"Move speed",options:"speeds"},
+    {key:"turnSpeed",label:"Turn speed",options:"speeds"}
 ];
 
-const frameFields=[...lensFields,
-    {key:"ev",label:"EXPOSURE",min:-6,max:6,step:.1},
-    {key:"ratioIndex",label:"ASPECT RATIO",options:"ratios"},
-    {key:"filmIndex",label:"FILM BACK",options:"films"}
-];
-
-export function lensStick(fields=lensFields) {
-    let selected=0, axis=null, next=0, start=0;
-    return {
-        get selected(){return selected;},
-        update(axes,time,settings) {
-            const x=axes?.[2] || 0, y=axes?.[3] || 0;
-            // Lock each gesture to one axis until the stick returns to center.
-            if (Math.max(Math.abs(x),Math.abs(y))<.3) {axis=null;return;}
-            if (!axis) {
-                if (Math.max(Math.abs(x),Math.abs(y))<.6) return;
-                if (Math.abs(x)>Math.abs(y)) {
-                    axis="select";
-                    selected=(selected+Math.sign(x)+fields.length)%fields.length;
-                    return;
-                }
-                axis="adjust";
-                start=next=time;
-            }
-            if (axis!=="adjust" || Math.abs(y)<.5 || time<next) return;
-            next=time+(time===start ? 350 : 80);
-            const {key,min,max,step,options}=fields[selected];
-            const current=settings[key];
-            if(options) {
-                // One preset per flick. A take has one resolution and sensor.
-                axis="select";
-                const count=settings[options]?.length;
-                if(settings.recording || !count || !Number.isInteger(current)) return;
-                return {action:"format",[key]:(current-Math.sign(y)+count)%count};
-            }
-            if (!Number.isFinite(current)) return;
-            const delta=time-start<1200 ? step : Math.max(step*5,Math.round(current*.05));
-            const value=Math.min(max,Math.max(min,+(current-Math.sign(y)*delta).toFixed(2)));
-            if (value!==current) return {[key]:value};
+export function adjustControl(index,dir,state,held=0) {
+    const {key,min,max,step,options}=cameraFields[index];
+    const current=state[key];
+    if(!Number.isFinite(current)) return;
+    if(options) {
+        const choices=state[options];
+        if(!choices?.length || held) return;
+        if(options==="speeds") {
+            const value=choices[choices.indexOf(current)+dir];
+            if(value!=null) return {action:"tracking",[key]:value};
+        } else if(!state.recording) {
+            return {action:"format",[key]:(current+dir+choices.length)%choices.length};
         }
-    };
+        return;
+    }
+    const delta=held<1200 ? step : Math.max(step*5,Math.round(current*.05));
+    const value=Math.min(max,Math.max(min,+(current+dir*delta).toFixed(2)));
+    if(value!==current) return {[key]:value};
 }
 
+// Each row has two independent targets per field. Repeats stop as soon
+// as the ray leaves the pressed button, even if the trigger is still down.
 export function createLensHud(T,monitor,send,director=false) {
     const canvas=document.createElement("canvas");
-    canvas.width=960;canvas.height=director?232:180;
+    canvas.width=960;canvas.height=352;
     const ctx=canvas.getContext("2d"), texture=new T.CanvasTexture(canvas);
     texture.colorSpace=T.SRGBColorSpace;
+    texture.generateMipmaps=false;texture.minFilter=T.LinearFilter;
     const strip=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({
-        map:texture,transparent:true,toneMapped:false,depthWrite:false
+        map:texture,transparent:true,toneMapped:false,depthWrite:false,depthTest:false
     }));
+    strip.renderOrder=9902;
+    strip.visible=false;
     monitor.add(strip);
-    const stick=lensStick(director ? frameFields : lensFields);
-    if(director) {
-        strip.material.depthTest=false;
-        strip.renderOrder=9902;
+    const ray=new T.Raycaster(), aim=new T.Vector3(), hits=new Map();
+    let last,state,held,now;
+    function change(hit,elapsed=0) {
+        const msg=adjustControl(hit.index,hit.dir,state,elapsed);
+        if(!msg) return;
+        send(msg);
+        if(!msg.action) Object.assign(state,msg);
     }
-    let last;
-    function update(axes,time,settings,enabled=true,gate=monitor) {
+    function press(input) {
+        const hit=hits.get(input);
+        if(!hit || !strip.visible) return false;
+        if(hit.dir) {
+            change(hit);
+            if(!cameraFields[hit.index].options) held={input,hit,start:now,next:now+380};
+        }
+        return true;
+    }
+    function release(input) {
+        if(held?.input===input) held=null;
+    }
+    function update(inputs,xrFrame,space,time,settings,enabled,gate=monitor) {
+        hits.clear();
+        state=settings;now=time;
         strip.visible=enabled && monitor.visible;
-        const change=stick.update(strip.visible ? axes : null,time,settings);
-        if (!strip.visible) return;
-        if (change) {
-            send(change);
-            if(change.action!=="format") Object.assign(settings,change);
-        }
-        // Cancel the parent's nonuniform scale to keep text readable in portrait.
-        const width=Math.min(director ? .94 : .44,Math.max(director ? .70 : .29,gate.scale.x));
+        if(!strip.visible) {held=null;return;}
+        const width=director ? Math.max(.8,Math.min(.96,gate.scale.x)) : .88;
         strip.scale.set(width/gate.scale.x,width*canvas.height/canvas.width/gate.scale.y,1);
-        strip.position.y=-.5-strip.scale.y*.56;
-        const {mm,focus,aperture,ev=0}=settings;
-        const {ratios,films,ratioIndex,filmIndex,resolution,filmback}=settings;
-        const signature=[stick.selected,mm,focus,aperture,ev,settings.recording,
-            ratioIndex,filmIndex,resolution,filmback].join("/");
-        if (last===signature) return;
-        last=signature;
-        ctx.clearRect(0,0,canvas.width,canvas.height);
-        ctx.textAlign="center";
-        const values=[mm+" mm",String(focus),aperture ? "ƒ/"+aperture : "Off"];
-        if(director) {
-            const selected=frameFields[stick.selected];
-            const locked=settings.recording && selected.options;
-            values.push((ev>0?"+":"")+ev+" EV",ratios?.[ratioIndex] || "Camera",films?.[filmIndex] || "Camera");
-            frameFields.forEach(({label,options},i)=>{
-                const x=320*(i%3),y=i<3?0:92;
-                const active=stick.selected===i;
-                ctx.fillStyle=active?"#83f0d7":"#091014f5";
-                ctx.beginPath();ctx.roundRect(x+3,y,314,87,14);ctx.fill();
-                ctx.fillStyle=active?"#082720":options && settings.recording?"#91a1ac":"#eef4fa";
-                ctx.font="600 23px system-ui";ctx.fillText(label,x+160,y+28);
-                ctx.font="600 37px system-ui";ctx.fillText(values[i],x+160,y+70,288);
-            });
-            const detail=locked ? "Stop recording to change format" :
-                selected.options==="ratios" && resolution ? resolution.join(" × ")+" px" :
-                selected.options==="films" && filmback ? filmback.join(" × ")+" mm" : "";
-            ctx.fillStyle="#091014f5";
-            ctx.beginPath();ctx.roundRect(0,184,960,48,13);ctx.fill();
-            ctx.fillStyle="#c6d6de";ctx.font="500 28px system-ui";
-            ctx.fillText("← →  Select     ↑ ↓  Adjust"+(detail?"      ·      "+detail:""),480,217,922);
-            texture.needsUpdate=true;
-            return;
+        strip.position.y=director ? -.5-strip.scale.y*.56 : 0;
+        strip.updateWorldMatrix(true,false);
+        for(const input of inputs) {
+            const pose=input.targetRaySpace && xrFrame.getPose(input.targetRaySpace,space);
+            if(!pose) continue;
+            ray.set(pose.transform.position,aim.set(0,0,-1).applyQuaternion(pose.transform.orientation));
+            const uv=ray.intersectObject(strip,false)[0]?.uv;
+            if(!uv) continue;
+            const x=Math.min(959,Math.round(uv.x*960)),y=Math.min(351,Math.round((1-uv.y)*352));
+            const index=Math.floor(y/88)*2+Math.floor(x/480);
+            hits.set(input,{x,y,index,dir:x%480<98?-1:x%480>=382?1:0});
         }
-        lensFields.forEach(({label},i)=>{
-            const active=i===stick.selected, center=160+320*i;
-            ctx.fillStyle=active ? "#73f8cc" : "#101a25";
-            ctx.beginPath();ctx.roundRect(center-157,0,314,126,18);ctx.fill();
-            ctx.fillStyle=active ? "#082720" : "#ecf4ff";
-            ctx.font="bold 25px system-ui";ctx.fillText(label,center,36);
-            ctx.font="bold 54px system-ui";ctx.fillText(values[i],center,99,290);
+        if(held) {
+            const hit=hits.get(held.input);
+            if(!hit || hit.index!==held.hit.index || hit.dir!==held.hit.dir) held=null;
+            else if(now>=held.next) {change(hit,now-held.start);held.next=now+90;}
+        }
+        const {mm,focus,aperture,ev=0,ratios,films,ratioIndex,filmIndex,moveSpeed=1,turnSpeed=1}=state;
+        const values=[mm+" mm",String(focus),aperture?"ƒ/"+aperture:"Off",(ev>0?"+":"")+ev+" EV",
+            ratios?.[ratioIndex] || "Camera",films?.[filmIndex] || "Camera",moveSpeed+"×",turnSpeed+"×"];
+        const points=[...hits.values()];
+        const key=[...values,state.recording,...points.flatMap(p=>[p.x,p.y])].join("/");
+        if(key===last) return;
+        last=key;
+        ctx.clearRect(0,0,960,352);
+        ctx.textAlign="center";ctx.textBaseline="middle";
+        function box(x,y,w,h,color) {
+            ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,13);ctx.fill();
+        }
+        cameraFields.forEach(({label,options},i)=>{
+            const x=480*(i%2),y=88*Math.floor(i/2);
+            const locked=state.recording && (options==="ratios" || options==="films");
+            box(x+3,y+3,474,82,"#09141ef7");
+            ctx.fillStyle=locked?"#8e9ba8":"#aec3ce";
+            ctx.font="600 23px system-ui";ctx.fillText(label,x+240,y+24);
+            ctx.font="600 34px system-ui";ctx.fillStyle=locked?"#95a6b0":"#f2f7fa";
+            ctx.fillText(values[i],x+240,y+58,276);
+            for(const dir of [-1,1]) {
+                const mid=x+240+dir*190;
+                const disabled=!adjustControl(i,dir,state);
+                const hot=!disabled && points.some(p=>p.index===i && p.dir===dir);
+                box(mid-41,y+8,82,72,hot?"#83f0d7":"#213541");
+                ctx.fillStyle=disabled?"#768490":hot?"#082720":"#83f0d7";
+                ctx.font="500 46px system-ui";ctx.fillText(dir<0?"−":"+",mid,y+42);
+            }
         });
-        ctx.fillStyle="#101a25";
-        ctx.beginPath();ctx.roundRect(138,131,684,49,16);ctx.fill();
-        ctx.fillStyle="#dbe8f3";ctx.font="600 27px system-ui";
-        ctx.fillText("Right stick     ← →  Select      ↑ ↓  Adjust",480,165);
+        for(const {x,y} of points) {
+            ctx.fillStyle="#83f0d7";ctx.strokeStyle="#062727";ctx.lineWidth=3;
+            ctx.beginPath();ctx.arc(x,y,9,0,2*Math.PI);ctx.fill();ctx.stroke();
+        }
         texture.needsUpdate=true;
-    };
-    return {update,dispose:()=>texture.dispose()};
+    }
+    return {update,press,release,dispose:()=>texture.dispose()};
 }
 
 export function scoutTexture(T,snapshot) {

@@ -111,37 +111,34 @@ class ControllerHUD(unittest.TestCase):
             result = page.evaluate("""async () => {
                 const T = await import("/three.module.js");
                 const {createLensHud} = await import("/monitor.js");
-                const monitor = new T.Group(), changes = [];
-                monitor.scale.set(.2,.4,1);
-                const hud = createLensHud(T,monitor,msg=>changes.push(msg));
-                const settings = {mm:35,focus:5,aperture:0};
-                hud.update([0,0,0,-1],10,settings);
-                const strip = monitor.children[0];
-                const ctx = strip.material.map.image.getContext("2d");
-                const active = ctx.getImageData(30,15,1,1).data;
-                const below = strip.position.y + strip.scale.y/2 < -.5;
-                monitor.visible = false;
-                hud.update([0,0,0,-1],500,settings);
-                hud.dispose();
-                const frame=new T.Group();
+                const frame=new T.Group(), changes=[];
                 const lens=createLensHud(T,frame,msg=>changes.push(msg),true);
-                Object.assign(settings,{ratios:["Camera","9:16"],films:["Camera","Super 35"],
-                    ratioIndex:0,filmIndex:0,resolution:[1920,1080],filmback:[36,24]});
+                frame.position.z=-1;
+                const state={mm:35,focus:5,aperture:0,ratios:["Camera","9:16"],films:["Camera","Super 35"],
+                    ratioIndex:0,filmIndex:0,resolution:[1920,1080],filmback:[36,24],speeds:[.5,1,2],moveSpeed:1};
+                const input={targetRaySpace:"ray"},strip=frame.children[0];
+                const gate={scale:new T.Vector3(1,1,1)};
+                lens.update([],{},null,0,state,true,gate);
                 let t=0;
-                const flick=(x,y)=>{
-                    lens.update([0,0,x,y],t+=10,settings);
-                    lens.update([0,0,x,y],t+=600,settings);
-                    lens.update(null,t+=10,settings);
-                };
-                flick(-1,0);flick(0,-1);
-                flick(-1,0);flick(0,-1);
-                settings.recording=true;
-                flick(0,-1); // Format changes must be ignored during a take.
+                function point(x,y) {
+                    const aim=strip.localToWorld(new T.Vector3(x/960-.5,.5-y/352,0)).normalize();
+                    const transform={position:new T.Vector3(),orientation:new T.Quaternion()
+                        .setFromUnitVectors(new T.Vector3(0,0,-1),aim)};
+                    lens.update([input],{getPose:()=>({transform})},null,t+=500,state,true,gate);
+                }
+                function click(x,y) {point(x,y);lens.press(input);lens.release(input);}
+                click(430,44);click(910,220);click(430,220);
+                state.recording=true;
+                click(430,220);click(50,308);
+                point(430,44);lens.press(input);
+                point(240,44);point(430,44); // Dragging off cancels the hold.
+                const active=strip.material.map.image.getContext("2d").getImageData(410,20,1,1).data;
                 lens.dispose();
-                return {changes,below,highlight:active[1]>active[0] && active[3]===255};
+                return {changes,below:strip.position.y+strip.scale.y/2<-.5,highlight:active[1]>active[0] && active[3]===255};
             }""")
-            self.assertEqual(result, {"changes": [{"mm": 36},{"action":"format","filmIndex":1},
-                                                   {"action":"format","ratioIndex":1}], "below": True, "highlight": True})
+            self.assertEqual(result, {"changes": [{"mm":36},{"action":"format","filmIndex":1},
+                {"action":"format","ratioIndex":1},{"action":"tracking","moveSpeed":.5},{"mm":37}],
+                "below":True,"highlight":True})
             browser.close()
 
     def test_two_hand_xr_renders_without_desktop_frames(self):
@@ -231,20 +228,37 @@ class ControllerHUD(unittest.TestCase):
                 step(140,frame);
                 const moved=new Uint8Array(4);
                 gl.readPixels(171,160,1,1,gl.RGBA,gl.UNSIGNED_BYTE,moved);
-                // Hold A for two renders. Only the rising edge toggles playback.
+                // Hold the right stick click for two renders. Only the rising edge toggles playback.
                 receive({type:"timeline",frame:1,start:0,end:10,playing:false,rate:0});
                 const pad={mapping:"xr-standard",buttons:[],axes:[]};
                 session.inputSources[1].gamepad=pad;
-                pad.buttons[4]={pressed:true};
+                pad.buttons[3]={pressed:true};
                 step(150,frame);step(155,frame);
-                pad.buttons[4].pressed=false;
+                pad.buttons[3].pressed=false;
+                // Aim from the actual VR grip at focal + beyond the monitor.
+                const input=session.inputSources[1];
+                input.targetRaySpace="pointer";
+                pad.buttons[4]={pressed:true};
+                const aiming={...frame,getPose:id=>{
+                    if(id!=="pointer") return frame.getPose(id);
+                    const ray=pose(.2);
+                    ray.orientation.setFromUnitVectors(new T.Vector3(0,0,-1),
+                        new T.Vector3(-.046,-.139,-.6).normalize());
+                    return {transform:ray};
+                }};
+                step(160,aiming);
+                for(const type of ["selectstart","selectend"])
+                    session.dispatchEvent(Object.assign(new Event(type),{inputSource:input}));
+                delete input.targetRaySpace;
+                pad.buttons=[];
                 const error=gl.getError();
                 session.end();
                 return {poses:sent.filter(m=>m.source==="Quest hands").map(m=>m.p),
                     pixel:Array.from(pixel),moved:Array.from(moved),error,exit:sent.at(-1)?.mode==="standby"};
             }""")
             self.assertEqual(errors, [])
-            self.assertEqual(result["poses"], [[0, 0, -.5]] * 4)
+            self.assertEqual(result["poses"], [[0, 0, -.5]] * 5)
+            self.assertEqual(page.evaluate("sent.filter(m=>m.mm)"), [{"mm":201}])
             self.assertEqual(page.evaluate("sent.filter(m=>m.action==='transport')"),
                              [{"action":"transport","command":"toggle"}])
             self.assertTrue(result["exit"])
@@ -363,15 +377,17 @@ class ControllerHUD(unittest.TestCase):
                 const props={type:"settings",recording:true,aspect:2,mm:50,focus:2,aperture:0,filmHeight:18,scale:1,clip:[.1,100],shift:[0,0]};
                 receive(props);
                 const pad=input.gamepad;
-                pad.buttons[4].pressed=true;
+                pad.buttons[4]={pressed:true};
                 pad.axes=[0,0,1,-1];
+                receive({...props,moveSpeed:2,turnSpeed:.5});
                 step(350,frame);
                 window.travel=sent.at(-1);
-                // Open lens via the middle button, then exit via stick click.
-                aim.set(0,.215,-1.15);step(360,frame);click();
+                // A opens controls even while recording. Point at focal +.
+                aim.set(-.046,-.345,-1.15);step(360,frame);click();
+                pad.buttons[4].pressed=false;
                 pad.axes=[0,0,0,0];step(370,frame);
                 pad.axes[3]=-1;step(380,frame);
-                pad.buttons[3]={pressed:true};step(390,frame);
+                pad.buttons[5]={pressed:true};step(390,frame);
                 pad.axes[3]=0;step(400,frame);
                 pad.axes[3]=-1;step(410,frame);
                 window.travelAgain=sent.at(-1);
@@ -399,7 +415,8 @@ class ControllerHUD(unittest.TestCase):
                 self.assertAlmostEqual(v,expect,places=5)
             travel=page.evaluate("travel")
             self.assertGreater(travel["p"][1],pose["p"][1])
-            self.assertLess(travel["q"][1],0)
+            self.assertAlmostEqual(travel["p"][1]-pose["p"][1],.02*.8*2*.3/.8,places=5)
+            self.assertAlmostEqual(travel["q"][1],-.00675,places=5)
             self.assertGreater(page.evaluate("travelAgain.p[1]"),travel["p"][1])
             self.assertEqual([m for m in actions if m.get("action")=="transport"],
                              [{"action":"transport","command":"toggle"},
@@ -431,8 +448,7 @@ class ControllerHUD(unittest.TestCase):
                 const waiting=[pixel(164,150),pixel(164,110),sent.length-start];
                 missing=false;
                 const pad=session.inputSources[1].gamepad;
-                pad.buttons[3]={pressed:true};pad.axes=[0,0,0,0];step(350,low);
-                pad.axes=[0,0,0,-1];step(360,low);
+                pad.axes=[0,0,0,0];step(350,low);step(360,low);
                 const live=[pixel(164,129),pixel(164,110),gl.getError()];
                 height=-.7;
                 step(370,low);
@@ -454,7 +470,7 @@ class ControllerHUD(unittest.TestCase):
             self.assertEqual(errors, [])
             self.assertEqual(result["waiting"][::2], [255,0])
             self.assertEqual(result["live"][::2], [255,0])
-            self.assertTrue(any(m.get("mm")==51 for m in result["events"]))
+            self.assertFalse(any("mm" in m for m in result["events"]))
             pose=next(m for m in result["events"] if m.get("source")=="Passthrough hands")
             self.assertAlmostEqual(pose["p"][1],.35*.3/.8,places=5)
             self.assertAlmostEqual(pose["q"][0],0,places=6)

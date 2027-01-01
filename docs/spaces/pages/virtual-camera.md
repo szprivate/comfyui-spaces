@@ -15,7 +15,13 @@ For a Quest, set up **Quest scene** before pairing. Use **Quest USB** with a dat
 - **Load scene** transfers the geometry and animation that you enabled in Spaces. Quest renders the virtual scene in stereo. Wait for **Scene ready**.
 - **Stream desktop** shows the live camera picture inside the frame. It skips scene transfer and works with large projects. Expect some delay. The picture is flat and the rest of the room stays visible in AR.
 
-Exit the immersive session to change the view or tracking source.
+### Follow a group or locator
+
+Before entering AR or VR, open **Movement & camera mount → Follow** in Quest Browser, or choose **Follow** beside **Start from** in Spaces. **Camera parent** uses the starting camera’s existing rig. Select a group or locator to follow its animation while keeping your initial framing.
+
+For a car shot, choose a locator on the car and play the timeline. The camera moves with the car. Move the controllers to reframe, or disable **Tracking → Track translation** to lock the camera position relative to the car. Spaces saves your take under the selected group or locator and leaves the original camera unchanged.
+
+Exit the immersive session to change the mount, view or tracking source.
 
 ## Send an animated scene to Quest
 
@@ -33,7 +39,7 @@ For heavy scenes, **Snapshot** shares a static preview of up to 65,000 triangles
 
 ## Control the timeline from Quest
 
-In AR, find **Timeline** below the frame. If lens settings are open, select **Done** first. In VR, look just above the centre of your view. Point either hand or controller at the bar. A mint dot shows where you are pointing. Pinch or pull a trigger to open the controls.
+In AR, find **Timeline** below the frame. If camera controls are open, press **B** or select **Done** first. In VR, look just above the centre of your view. Point either hand or controller at the bar. A mint dot shows where you are pointing. Pinch or pull a trigger to open the controls.
 
 ![Expanded Quest timeline with the playback range, scrub bar and frame controls](../images/quest-timeline.png)
 
@@ -41,12 +47,12 @@ In AR, find **Timeline** below the frame. If lens settings are open, select **Do
 - Hold a pinch or trigger and drag along the bar to scrub. Scrubbing pauses playback. Use **−1** and **+1** for precision or **Start** and **End** to jump.
 - Select **Hide** to collapse the controls. Playback can continue with the bar closed.
 
-With Quest Touch controllers, use these shortcuts even when the bar is closed.
+With camera controls closed and recording stopped, use these Quest Touch shortcuts even when the timeline is collapsed.
 
 | Button | Action |
 | --- | --- |
-| A | Play or pause |
-| B | Pause at the start of the playback range |
+| Click right stick | Play or pause |
+| Click left stick | Pause at the start of the playback range |
 | X / Y | Pause and step back / forward one frame |
 
 During a take the recording controls the clock. Timeline commands become available again when you stop recording. Use **Animated scene** to see motion in the headset. If you expand the playback range beyond the transferred frames, choose **Update scene** in Spaces.
@@ -57,17 +63,23 @@ Choose **Enter AR** and allow immersive AR in Quest Browser. Keep the headset bo
 
 ### Frame and record
 
-![Upper frame controls for recording, lens settings and frame visibility](../images/quest-camera.png)
+The small caption above the frame shows the shot name and Spaces timecode in hours, minutes, seconds and frames. It stays visible during recording. In VR, look above the handheld monitor.
+
+![Shot name, timecode and upper frame controls](../images/quest-camera.png)
 
 1. Hold the controllers comfortably in front of you, even at waist height. The first tracked position centres the frame. To centre it again, point away from the buttons and tap the left trigger. With **Both controllers**, move the pair together to aim and raise one hand to roll. The controls rotate with the frame. Choose **Headset** to follow your gaze or either grip to aim with one hand.
-2. Point at **REC** and pull a trigger or pinch. Select **STOP** to save. The right trigger away from the controls is a shortcut for both actions. A red rim indicates recording. Squeeze the left grip to save a still pose.
+2. Point at **REC** and pull a trigger or pinch. Select **STOP** to save. With camera controls closed, the right trigger away from the buttons is a shortcut for both actions. A red rim indicates recording. Squeeze the left grip to save a still pose.
 3. **Hide frame** removes the outline while tracking continues. Select **Show frame** to restore it. Hold the right grip to magnify the view for inspection. This leaves the recorded focal length unchanged.
 
 ### Move during a take
 
-- Push the left stick to move forward, back or sideways. Use the right stick to turn or change height.
-- Select **Lens** or click the right stick. Flick left or right to choose a setting, then push up or down to adjust it. The left stick still moves the camera.
-- Select **Done** or click the right stick again. Let it return to centre before moving. With hand tracking, adjust the lens on the computer.
+Push the left stick to travel forward, back or sideways. Use the right stick to turn or change height. Both sticks keep working while you adjust settings.
+
+Press **A** on the right controller to open camera controls. Point either controller at **−** or **+** and pull the trigger. Hold to repeat a numeric adjustment. Move off the button or release to stop. Press **B** to close. In AR you can also select **Controls** or **Done** above the frame and pinch to press a button.
+
+![Quest camera controls with movement and turn speeds](../images/quest-lens.png)
+
+**Move speed** sets travel and height sensitivity. **Turn speed** sets turning sensitivity. Each ranges from **0.1×** to **8×**. Try **0.25×** for a slow push in or **2×** to follow a vehicle. You can also set these under **Movement & camera mount** before entering AR or VR, or under **Tracking** on the desktop.
 
 ### Position a loaded scene
 
@@ -82,9 +94,7 @@ Placement lasts for this session. It leaves the original scene unchanged.
 
 ### Lens settings
 
-Select **Lens** above the frame or click the right stick. Flick left or right to highlight a field, then move up or down to change it. You can also use **Virtual Camera → Lens** in Spaces.
-
-![Quest lens settings with a 2.39:1 frame and Super 35 film back](../images/quest-lens.png)
+Press **A** to adjust the lens on Quest, or use **Virtual Camera → Lens** in Spaces.
 
 Choose the aspect ratio and film back before recording. They stay fixed for the take. Select **Camera** on Quest or **Use camera** on the desktop to restore the source values. Saved takes keep their own format and leave the original camera unchanged.
 
@@ -204,10 +214,11 @@ Choose **Headset** to film where you look, or **Left grip** or **Right grip** to
 | Control | Action |
 | --- | --- |
 | Left trigger | Recenter |
-| Right trigger | Start or stop recording |
+| Right trigger | Start or stop recording when camera controls are closed |
 | Left grip button | Save a camera pose |
 | Left thumbstick | Move through the scene |
-| Right thumbstick | Flick left or right to select focal length, focus distance or f-stop below the monitor. Push up to increase or down to decrease. Hold to adjust faster. |
+| Right thumbstick | Turn or change height |
+| A / B | Open or close camera controls. Aim either controller at **−** or **+** and pull the trigger to adjust a setting. |
 | Right grip button | When enabled, point and hold to translate a static object. Release to commit. |
 
 #### Which monitor should I use?

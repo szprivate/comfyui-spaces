@@ -4,7 +4,8 @@ import {buildRig,bakeCamera,levelPose,presets} from "./imageViewer_cameraRig.js"
 import { api } from "../../scripts/api.js";
 import * as S from "./imageViewer_scene3d.js";
 import { FILMBACK_PRESETS, filmbackOf, focalOf, fovFromFocal, pictureOnFilm, shiftOf, clipOf } from "./imageViewer_cameraLens.js";
-import { shotFormat, shotRatios, tracker, validPose, makeTake, splitPasses, viewfinderRect, previewMesh, previewTextures } from "./imageViewer_vcamData.js";
+import { timecode } from "./imageViewer_playblastHud.js";
+import { mountLocal, shotFormat, shotRatios, tracker, validPose, makeTake, splitPasses, viewfinderRect, previewMesh, previewTextures } from "./imageViewer_vcamData.js";
 
 // Optional, bounded stand-in for stereoscopic scouting. The device
 // never receives the scene document, resource paths, scripts or texture files.
@@ -91,6 +92,19 @@ export function initVirtualCamera(panel) {
     const help=add(body,"small","Pair a phone or Quest on trusted Wi-Fi, or connect a Quest with a USB data cable.");
     const start=add(body,"div","","vc-start");
     const camera=row(start,"Start from","select");
+    const follow=row(start,"Follow","select");
+    function followTargets() {
+        const value=follow.value;
+        follow.replaceChildren();
+        add(follow,"option","Camera parent").value="";
+        for(const it of scene()?.items||[]) if(it.kind==="group") {
+            add(follow,"option",(S.isLocator(it)?"Locator · ":"Group · ")+it.name).value=it.id;
+        }
+        follow.value=value;
+        if(follow.selectedIndex<0) follow.selectedIndex=0;
+    }
+    follow.onfocus=followTargets;
+    follow.onchange=sync;
     const transfer=section("Quest scene",true);
     const summary=add(transfer.querySelector("summary"),"span");
     const share=row(transfer,"Send","select");
@@ -140,6 +154,14 @@ export function initVirtualCamera(panel) {
     const ev=number(lensBox,"Passthrough preview (EV)",-6,6,0,.1);
     add(lensBox,"small","In AR with Load scene, the lens affects the whole virtual scene. EV affects the preview only.");
     const tracking=section("Tracking");
+    const speeds=[.1,.25,.5,.75,1,1.5,2,4,8];
+    const moveSpeed=row(tracking,"Quest move speed","select");
+    const turnSpeed=row(tracking,"Quest turn speed","select");
+    for(const control of [moveSpeed,turnSpeed]) {
+        for(const speed of speeds) add(control,"option",speed+"×").value=speed;
+        control.value="1";
+        control.onchange=sync;
+    }
     const scale=number(tracking,"Units per metre",.1,100,1,.1);
     const smooth=number(tracking,"Smoothing (ms)",0,1500,60,10);
     const translation=row(tracking,"Track translation"), rotation=row(tracking,"Track rotation");
@@ -280,7 +302,8 @@ export function initVirtualCamera(panel) {
         pair.hidden=quest.hidden=!!session;
         center.hidden=actions.hidden=!session?.paired || !!session?.standby;
         bar.classList.toggle("live",!!session?.paired);
-        start.hidden=!!session?.paired;
+        start.hidden=!!session?.paired && !session.standby;
+        follow.disabled=!!session && !session.standby;
         update.hidden=!session?.sceneSent || share.value!=="animated";
         update.disabled=!!session?.busy || !!session?.samples;
         edit.disabled=!!session?.busy || !!session?.samples || !!session?.standby || !!session?.roomCamera;
@@ -290,6 +313,7 @@ export function initVirtualCamera(panel) {
         record.textContent=session?.samples?"Stop & save":"Record take";
         record.classList.toggle("recording",!!session?.samples);
         if (session) return;
+        followTargets();
         const last=camera.value;
         camera.replaceChildren();
         add(camera,"option","New from current view").value="";
@@ -322,8 +346,27 @@ export function initVirtualCamera(panel) {
     function send(data) {
         if (session?.paired && session.ws.readyState===1) session.ws.send(JSON.stringify(data));
     }
+    function beginTracking(s) {
+        const v=s.view,T=v.libs.THREE;
+        s.mountId=follow.value || s.base.parent || null;
+        const mount=s.mountId ? v._parentWorld({parent:s.mountId}) : null;
+        if(s.mountId && (!mount || Math.abs(mount.determinant())<1e-12))
+            throw Error("Camera mount unavailable. Check the group or locator and its scale.");
+        // AR reports absolute scene poses. Convert them through this fixed
+        // basis, then apply the live parent once when displaying each sample.
+        s.startMount=mount?.clone();
+        let start=v.viewTransform();
+        if(mount) {
+            const position=s.cam.getWorldPosition(new T.Vector3());
+            const orientation=s.cam.getWorldQuaternion(new T.Quaternion());
+            mountLocal(T,position,orientation,mount);
+            start={position:position.toArray(),rotation:new T.Euler().setFromQuaternion(orientation,"XYZ")
+                .toArray().slice(0,3).map(n=>n*180/Math.PI)};
+        }
+        s.tracker=tracker(T,start);
+    }
     function constrained(s) {
-        return !!s.base.parent || horizon.checked || !translation.checked || !rotation.checked || locks.some(l=>l.checked);
+        return !!s.mountId || horizon.checked || !translation.checked || !rotation.checked || locks.some(l=>l.checked);
     }
     function updateFormat() {
         const base=session?.base || source() || scene()?.items.find(i=>i.id===panel.previzLookingThrough()) || {};
@@ -353,6 +396,8 @@ export function initVirtualCamera(panel) {
         }
         const aspect=(entry || session.roomCamera || ratio.selectedIndex) ? w/h : viewfinderRect(view,null)?.aspect || cam.aspect;
         send({type:"settings",startCamera:session.startCamera,aspect,ev:+ev.value,smoothing:+smooth.value,constrained:constrained(session),filmHeight:pictureOnFilm(format,w/h)[1],
+            speeds,moveSpeed:+moveSpeed.value,turnSpeed:+turnSpeed.value,
+            ...(session.standby ? {mounts:[...follow.options].map(o=>o.textContent),mountIndex:follow.selectedIndex} : {}),
             ratioIndex:ratio.selectedIndex,filmIndex:film.selectedIndex,
             ratios:["Camera",...shotRatios],films:["Camera",...FILMBACK_PRESETS.map(f=>f[0])],
             resolution:[w,h],filmback:filmbackOf(format),
@@ -473,8 +518,7 @@ export function initVirtualCamera(panel) {
                     s.base=s.item || entry?.item || {};
                     if(s.base.aim?.on) throw new Error("Select a perspective camera without aim.");
                     s.entry=entry;
-                    s.tracker=tracker(view.libs.THREE,s.base.parent ?
-                        S.evaluateIn(s.scene,s.base,panel.currentFrame||0) : view.viewTransform());
+                    beginTracking(s);
                     if (view.controls) view.controls.enabled=false;
                     s.calibrate=true;
                     status.textContent="Paired · waiting for motion";
@@ -492,12 +536,13 @@ export function initVirtualCamera(panel) {
     }
     function timeline(s,force=false) {
         if(!s.quest) return;
-        const frame=panel.currentFrame||0;
+        const frame=s.samples ? s.recordFrame : panel.currentFrame||0;
         const rate=s.samples ? s.scene.fps : panel.isPlaying ?
             (panel.fps||s.scene.fps)*speedFactor(panel.playbackSpeed())*(panel.direction||1) : 0;
         if(!force && frame===s.lastFrame && rate===s.lastRate) return;
         s.lastFrame=frame;s.lastRate=rate;
-        send({type:"timeline",frame,rate,playing:!!panel.isPlaying,...playbackRange(s)});
+        send({type:"timeline",frame,rate,playing:!!panel.isPlaying,...playbackRange(s),
+            shot:panel.previzRenderName?.() || "shot",timecode:timecode(frame,s.scene.fps)});
     }
 
     // Only the active 3D tab owns the clock. Recording drives it directly
@@ -664,6 +709,7 @@ export function initVirtualCamera(panel) {
                     v._applyLens(s.entry,v._renderGateFov(s.base));
                 }
             }
+            if(!s.standby) beginTracking(s);
             s.roomCamera=d.mode==="ar-local";
             s.desktopPreview=d.mode==="desktop";
             s.localPreview=!s.desktopPreview;
@@ -678,6 +724,13 @@ export function initVirtualCamera(panel) {
             return;
         }
         if (d.action==="transport") return transport(s,d);
+        if (d.action==="tracking" && s.quest) {
+            if(s.standby && Number.isInteger(d.mountIndex) && d.mountIndex>=0 && d.mountIndex<follow.options.length)
+                follow.selectedIndex=d.mountIndex;
+            if(speeds.includes(d.moveSpeed)) moveSpeed.value=d.moveSpeed;
+            if(speeds.includes(d.turnSpeed)) turnSpeed.value=d.turnSpeed;
+            return sync();
+        }
         if (d.action==="format") {
             if(!s.quest || s.samples) return;
             for(const [key,select] of [["ratioIndex",ratio],["filmIndex",film]]) {
@@ -712,12 +765,14 @@ export function initVirtualCamera(panel) {
                 const {start,end}=s.loop;
                 frame=start+(frame-start)%(end-start+1);
             }
+            s.recordFrame=frame; // The take can run past the current shot length.
             if (frame!==panel.currentFrame && frame<s.scene.length) panel.setFrame(frame);
         }
-        const mount=s.base.parent?v._parentWorld(s.base):null;
+        const mount=s.mountId ? v._parentWorld({parent:s.mountId}) : null;
+        if(s.mountId && !mount) return stop("Camera mount removed");
         const localFrame=s.roomCamera && s.localPreview;
         const smoothed=localFrame && !constrained(s) && d.filtered===true;
-        const pose=s.tracker.sample(d,+scale.value,smoothed?0:+smooth.value,locks.map((l,i)=>l.checked || !(i<3?translation:rotation).checked),now-s.last||16,!!s.roomCamera,mount);
+        const pose=s.tracker.sample(d,+scale.value,smoothed?0:+smooth.value,locks.map((l,i)=>l.checked || !(i<3?translation:rotation).checked),now-s.last||16,!!s.roomCamera,s.startMount);
 
         pose.time=now;
 
@@ -734,7 +789,7 @@ export function initVirtualCamera(panel) {
         applyShotLens(s,pose);
         s.cam.updateMatrixWorld();v.requestRender();
         if(localFrame && constrained(s) && s.ws.bufferedAmount<4096) {
-            send({type:"roomPose",p:s.cam.position.toArray(),q:s.cam.quaternion.toArray()});
+            send({type:"roomPose",p:s.cam.position.toArray(),q:s.cam.quaternion.toArray(),rawP:d.p,rawQ:d.q});
         }
         if (!s.roomCamera && (s.calibrate || (mount && s.sceneSent && share.value!=="off"))) {
             send({type:"origin",p:s.cam.position.toArray(),q:s.cam.quaternion.toArray(),raw:d.p,orientation:d.q});
@@ -790,6 +845,7 @@ export function initVirtualCamera(panel) {
                 panel.setFrame(start);
             }
         }
+        s.recordFrame=s.first;
         s.samples=[{...s.pose,time:performance.now()}];
         refresh(); sync();
     }
@@ -806,7 +862,7 @@ export function initVirtualCamera(panel) {
         const item=makeTake(s.scene,s.format,samples,first,
             {focusDistance:+focus.value,fStop:+aperture.value,previewEV:+ev.value},stillFrame,s.loop?.end);
         panel.previzSnapshot("Virtual camera");
-        item.parent=s.base.parent||null;
+        item.parent=s.mountId;
         s.scene.items.push(item);
         const end=item.tracks.position?.at(-1)?.f;
         if (end>=s.scene.length) {s.scene.length=end+1;s.scene.lengthSet=true;}

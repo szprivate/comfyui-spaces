@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as T from "../vendor/three/three.core.js";
 import {questScene, transferScene} from "../js/imageViewer_questScene.js";
-import {sceneReceiver, buildScene} from "../vcam/scene.js";
+import {sceneReceiver, buildScene, followCamera} from "../vcam/scene.js";
 
 function fixture() {
     const scene=new T.Scene(), camera=new T.PerspectiveCamera();
@@ -217,4 +217,25 @@ test("AR starts at the active world camera, including tilt and roll, and retains
     const next=sceneCameraPose(T,world,head);
     const expected=new T.Vector3(0,0,-1).applyQuaternion(new T.Quaternion(...start.q)).add(new T.Vector3(...start.p));
     assert.ok(expected.distanceTo(new T.Vector3(...next.p))<1e-6);
+});
+
+test("a constrained camera moves the displayed scene without feeding back into the raw placement",()=>{
+    const world=new T.Group(),content=new T.Group();
+    world.add(content);
+    world.rotation.y=.31;world.scale.setScalar(.6);world.position.set(1,2,3);
+    const raw=new T.Object3D(),actual=new T.Object3D();
+    raw.rotation.z=.25;raw.position.set(1,3,2);
+    actual.rotation.y=.8;actual.position.set(-2,1,5);
+    const pose={p:actual.position.toArray(),q:actual.quaternion.toArray(),
+        rawP:raw.position.toArray(),rawQ:raw.quaternion.toArray()};
+    const point=new T.Vector3(.2,.8,-5);
+    const expected=raw.localToWorld(point.clone());
+    for(let i=0;i<3;i++) {
+        followCamera(T,content,pose);
+        assert.ok(actual.localToWorld(point.clone()).applyQuaternion(content.quaternion).add(content.position)
+            .distanceTo(expected)<1e-6);
+    }
+    assert.deepEqual(world.position.toArray(),[1,2,3]);
+    followCamera(T,content,null);
+    assert.deepEqual(content.position.toArray(),[0,0,0]);
 });

@@ -8,6 +8,44 @@ function attachStrip(mesh,gate,width,aspect,side) {
     mesh.updateWorldMatrix(true,false);
 }
 
+// Keep shot identification visible during takes, outside the picture.
+export function shotCaption(T,frame,ar) {
+    const canvas=document.createElement("canvas");
+    canvas.width=768;canvas.height=56;
+    const ctx=canvas.getContext("2d"),texture=new T.CanvasTexture(canvas);
+    texture.colorSpace=T.SRGBColorSpace;
+    texture.generateMipmaps=false;texture.minFilter=T.LinearFilter;
+    const mesh=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({
+        map:texture,transparent:true,depthTest:false,depthWrite:false,toneMapped:false
+    }));
+    mesh.renderOrder=9904;
+    frame.add(mesh);
+    let last;
+    function update(gate,clock) {
+        mesh.visible=!!clock.timecode;
+        if(!mesh.visible) return;
+        const width=ar ? .64 : .32;
+        mesh.scale.set(width/gate.scale.x,width*56/768/gate.scale.y,1);
+        mesh.position.y=.5+(ar ? .115 : .01)/gate.scale.y+mesh.scale.y/2;
+        const key=clock.shot+"/"+clock.timecode;
+        if(key===last) return;
+        last=key;
+        ctx.clearRect(0,0,768,56);
+        ctx.fillStyle="#09141eeb";ctx.beginPath();ctx.roundRect(0,0,768,56,14);ctx.fill();
+        ctx.fillStyle="#eff6fa";ctx.font="600 31px system-ui";ctx.textAlign="left";
+        let shot=clock.shot||"shot";
+        if(ctx.measureText(shot).width>474) {
+            while(shot.length && ctx.measureText(shot+"…").width>474) shot=shot.slice(0,-1);
+            shot+="…";
+        }
+        ctx.fillText(shot,20,39);
+        ctx.fillStyle="#83f0d7";ctx.textAlign="right";ctx.font="600 32px monospace";
+        ctx.fillText(clock.timecode,748,39,241);
+        texture.needsUpdate=true;
+    }
+    return {update,dispose:()=>texture.dispose()};
+}
+
 export function cameraButtons(T,frame,actions) {
     const canvas=document.createElement("canvas");
     canvas.width=768;canvas.height=88;
@@ -39,7 +77,7 @@ export function cameraButtons(T,frame,actions) {
         previous=key;
         ctx.clearRect(0,0,768,88);
         ctx.font="600 32px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";
-        const labels=[recording?"STOP":"REC",editing?"Done":"Lens",outline?"Hide frame":"Show frame"];
+        const labels=[recording?"STOP":"REC",editing?"Done":"Controls",outline?"Hide frame":"Show frame"];
         labels.forEach((text,i)=>{
             const x=i*256, hot=points.some(p=>p.i===i);
             ctx.fillStyle=hot?"#267769":i===0 && recording?"#be302e":i===1 && editing?"#15534e":"#111a24f5";
@@ -188,17 +226,19 @@ export function timelineHud(T,send,gate) {
         hasRange=Number.isInteger(clock.start) && Number.isInteger(clock.end);
         mesh.visible=!locked && hasRange;
         if(!mesh.visible || (!hasRange && open)) { open=anchored=false;drag=pending=undefined; }
-        // xr-standard buttons 4/5 correspond to A/B on the right, X/Y on the left.
+        // A/B belong to camera controls. Stick clicks play or rewind. Geometry
+        // and playback remain independent of the current lens setting.
         for(const input of shortcuts.keys()) if(!inputs.includes(input)) shortcuts.delete(input);
         for(const input of inputs) {
             const pad=input.gamepad;
             if(pad?.mapping!=="xr-standard" || input.hand || !["right","left"].includes(input.handedness)) continue;
-            const mask=(pad.buttons[4]?.pressed?1:0)|(pad.buttons[5]?.pressed?2:0);
+            const right=input.handedness==="right";
+            const mask=(pad.buttons[3]?.pressed?4:0) | (right ? 0 :
+                (pad.buttons[4]?.pressed?1:0)|(pad.buttons[5]?.pressed?2:0));
             const down=mask & ~(shortcuts.get(input)||0);
             shortcuts.set(input,mask);
             if(!mesh.visible || !hasRange || drag || !down) continue;
-            const right=input.handedness==="right";
-            command(down&1 ? (right?"toggle":"prev") : (right?"start":"next"));
+            command(down&4 ? (right?"toggle":"start") : (down&1?"prev":"next"));
         }
         if(!mesh.visible) return;
         const width=open?768:316,height=open?208:88;
