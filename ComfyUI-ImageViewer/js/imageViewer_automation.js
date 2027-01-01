@@ -6,6 +6,7 @@ import { blank, make, copy, uid, ports, describe, builtins, connect, invalidate,
 import { execute, planRun, approve, retry, repairTargets, providers, roles, modelStages,
     resolveProvider, externalJobs, clientPrompt } from "./imageViewer_automationRun.js";
 import * as H from "./imageViewer_automationHost.js";
+import { workflowLibrary } from "./imageViewer_automationLibrary.js";
 import { newComp, makeNode, addNode } from "./imageViewer_compModel.js";
 
 const stageLabel = n => modelStages.has(n.kind)
@@ -15,15 +16,19 @@ const stageLabel = n => modelStages.has(n.kind)
     image:"Media", text:"Text", scene:"3D",
 })[n.kind] || n.kind;
 
-async function store(method, arg) {
+async function store(method, arg, bucket = "graphs") {
     return new Promise((resolve, reject) => {
-        const open = indexedDB.open("Spaces.Automation." + (api.user || "default"), 1);
-        open.onupgradeneeded = () => open.result.createObjectStore("graphs", {keyPath:"id"});
+        const open = indexedDB.open("Spaces.Automation." + (api.user || "default"), 2);
+        open.onupgradeneeded = () => {
+            for (const name of ["graphs","approved"]) {
+                if (!open.result.objectStoreNames.contains(name)) open.result.createObjectStore(name,{keyPath:"id"});
+            }
+        };
         open.onerror = () => reject(open.error);
         open.onsuccess = () => {
             const db = open.result;
-            const tx = db.transaction("graphs", method === "put" ? "readwrite" : "readonly");
-            const table = tx.objectStore("graphs");
+            const tx = db.transaction(bucket, method === "getAll" || method === "get" ? "readonly" : "readwrite");
+            const table = tx.objectStore(bucket);
             const req = method === "getAll" ? table.getAll() : table[method](arg);
             tx.oncomplete = () => { db.close(); resolve(req.result); };
             tx.onabort = () => { db.close(); reject(tx.error); };
@@ -78,7 +83,7 @@ function editor(v, rec) {
     main.append(library,stage,runs,inspector);
     root.append(bar,main,status);
     rec.el.append(root);
-    let g = rec.graph, current, picked, mode = "Build", offset = [28,42], zoom = 1, saved = [], workflows = [];
+    let g = rec.graph, current, picked, mode = "Build", offset = [28,42], zoom = 1, saved = [];
     let writes = Promise.resolve(), revision = 0;
     const roleKey = "Spaces.Automation.roles." + (api.user || "default");
     const roleMap = () => JSON.parse(localStorage.getItem(roleKey) || "{}");
@@ -205,6 +210,8 @@ function editor(v, rec) {
         order(graph,false);
         v.automationOpen(graph);
     }
+    const workflows = workflowLibrary({v, rec, el, div, button, say, inspector, inspect, drawLibrary,
+        store:(method,arg) => store(method,arg,"approved")});
     function drawLibrary() {
         library.replaceChildren();
         const section = name => library.append(div("heading",name));
@@ -214,14 +221,15 @@ function editor(v, rec) {
             b.title = name;
             library.append(b);
         };
-        function entry(name,get) {
+        function entry(name,get,parent = library) {
             const b = button(name, async () => add(await get()),"item");
             b.title = name;
             b.disabled = rec.busy;
             b.draggable = !rec.busy;
             b.ondragstart = e => { dragSource = get; e.dataTransfer.setData("text/plain",name); };
             b.ondragend = () => { dragSource = null; };
-            library.append(b);
+            parent.append(b);
+            return b;
         }
         section("Sources");
         item("Use selection",async () => {
@@ -233,7 +241,8 @@ function editor(v, rec) {
         section("Workflows & Apps");
         entry("Current canvas",() => H.workflow());
         item("Import JSON…",importFile);
-        for (const path of workflows) entry(path,() => H.workflow(path));
+        item("Manage workflows…",workflows.manage);
+        workflows.draw(library,entry);
         section("Open documents");
         for (const d of H.openDocuments(v)) entry(d.name,d.get);
         item("Refresh library",refresh);
@@ -242,7 +251,7 @@ function editor(v, rec) {
         if (saved.length) section("Saved automations");
         for (const graph of saved) {
             item(graph.name,() => v.automationOpen(copy(graph)));
-            for (const n of graph.nodes.filter(n => !Object.hasOwn(builtins,n.kind)))
+            for (const n of graph.nodes.filter(n => n.kind !== "workflow" && !Object.hasOwn(builtins,n.kind)))
                 entry("↳ " + n.name,() => ({...copy(n),id:uid()}));
         }
     }
@@ -424,6 +433,7 @@ function editor(v, rec) {
         }
         if (!builtins[n.kind]) {
             inspector.append(button("Open source copy ↗",() => H.editSource(v,n)));
+            if (n.kind === "workflow") inspector.append(button("Approve for library",() => workflows.approve(n)));
             const replace = async get => {
                 const replacement = await get();
                 if (rec.busy) return;
@@ -721,8 +731,11 @@ function editor(v, rec) {
     async function refresh() {
         if (!g) return;
         saved = await store("getAll");
-        workflows = await H.savedWorkflows(v);
-        if (mode === "Build" && !rec.closed) { drawLibrary(); links(); if (current && !inspector.contains(doc.activeElement)) inspect(); }
+        await workflows.refresh();
+        if (mode === "Build" && !rec.closed) {
+            drawLibrary(); links();
+            if (current && !inspector.contains(doc.activeElement) && !inspector.querySelector(".au-manage")) inspect();
+        }
     }
     safe(async () => {
         if (!g) g = rec.graph = await store("get",rec.key.slice(11));

@@ -53,9 +53,15 @@ Click or drag nodes from the library. Click an output socket, then a matching in
 
 ### Reuse a workflow or document
 
-Choose **Current canvas**, a saved workflow, **Import JSON…** or an entry under **Open documents**. In [Comp](comp.md), [Motion](motion.md) or [3D](3d.md), you can also start with **File → Create automation…**.
+In **Build → Workflows & Apps**, choose **Current canvas** or **Import JSON…** to add a workflow once. To reuse a saved workflow, open **Manage workflows…**, search by filename or folder and click **Approve**. Click or drag the approved entry into any automation. Saving a workflow in ComfyUI or generating one with the Agent never adds it to this list automatically.
+
+To start from an example, expand **Official ComfyUI templates**. Browse a category or search by title, tag or model. The catalogue loads on first expansion. Choosing a template adds a node without running it or approving it. Templates may require additional models, nodes or an API account.
+
+For a Spaces document, choose an entry under **Open documents**. In [Comp](comp.md), [Motion](motion.md) or [3D](3d.md), you can also start with **File → Create automation…**.
 
 Select the new node and open **Expose inputs & outputs**. Expose just what changes between shots. **Lock value** fixes a control and prevents wiring it. Double-click the node header to open a source copy. After editing, return to Automation and choose **Update from canvas** or the matching open document. This replaces the snapshot and resets dependent results. Disconnect changed controls first.
+
+Choose **Approve for library** on a workflow node to keep its current settings and exposed controls. Approvals save a snapshot in this browser for the current ComfyUI user. Later edits to the source file leave the approved version unchanged. **Manage workflows… → Remove** takes the copy out of the library and leaves the original file and existing automations intact. To use a newer version of a saved file, approve it again after removing the old copy.
 
 | Source | Controls and results |
 | --- | --- |

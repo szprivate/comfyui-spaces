@@ -7,12 +7,15 @@ PNG sequence and to a film by the export rule.
 import asyncio
 import gzip
 import importlib
+import json
 import os
+from pathlib import Path
 import shutil
 import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -72,6 +75,28 @@ class CompRoutes(unittest.TestCase):
                           {"id": "Read1", "type": "read", "file": "plate.png", "inputs": []},
                           {"id": "Merge1", "type": "merge", "inputs": ["Constant1", "Read1", None]},
                           {"id": "Output1", "type": "output", "inputs": ["Merge1"]}]}
+
+    def test_automation_bundled_templates(self):
+        async def go(c):
+            route = "/imageviewer/automation"
+            status, groups = await self.j(c, route, {"action": "templates"})
+            self.assertEqual(status, 200)
+            self.assertEqual(groups, [{"title": "Image", "templates": [{"name": "example"}]}])
+            status, graph = await self.j(c, route, {"action": "template", "name": "example"})
+            self.assertEqual(status, 200)
+            self.assertEqual(graph, {"nodes": []})
+            for name in ("missing", "private", "index", "../outside", None):
+                status, _ = await self.j(c, route, {"action": "template", "name": name})
+                self.assertEqual(status, 422)
+
+        module = importlib.import_module(self.pkg + ".automation")
+        with tempfile.TemporaryDirectory() as tmp, patch.object(module, "_OFFICIAL", Path(tmp)):
+            (Path(tmp) / "index.json").write_text(json.dumps([
+                {"title": "Image", "templates": [{"name": "example"}, {"name": "missing"}]},
+                {"moduleName": "custom", "title": "Other", "templates": [{"name": "private"}]}]))
+            (Path(tmp) / "example.json").write_text('{"nodes":[]}')
+            (Path(tmp) / "private.json").write_text('{}')
+            self.run_c(go)
 
     def test_automation_files_and_render(self):
         async def go(c):

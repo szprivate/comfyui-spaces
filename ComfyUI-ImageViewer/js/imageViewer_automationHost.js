@@ -28,6 +28,42 @@ function agent(action, body) {
 export async function savedWorkflows(viewer) {
     return viewer._cpWfSaved();
 }
+
+// ComfyUI serves its own official catalogue as static assets outside /api.
+// Stay on one catalogue for both the index and individual workflows.
+async function templateAsset(name) {
+    const path = "/templates/" + encodeURIComponent(name) + ".json";
+    const response = await fetch(api.fileURL ? api.fileURL(path) : path);
+    if (!response.ok) throw Error("ComfyUI template unavailable · " + name);
+    return response.json();
+}
+
+export async function officialTemplates() {
+    let index, load = templateAsset;
+    try {
+        index = await templateAsset("index");
+        if (!Array.isArray(index) || !index.length) throw Error("No template index");
+    } catch {
+        // A standalone Spaces install also ships a copy of the official library.
+        index = await post("automation",{action:"templates"});
+        load = name => post("automation",{action:"template",name});
+    }
+    const groups = [];
+    for (const group of index) {
+        if (!Array.isArray(group.templates) || (group.moduleName && group.moduleName !== "default")) continue;
+        const items = [];
+        for (const t of group.templates) {
+            if (typeof t.name !== "string" || !/^[\w.-]+$/.test(t.name)) continue;
+            const title = t.title || t.name;
+            items.push({title, name:t.name, search:[title,t.name,t.tags,t.models,group.title].join(" ").toLowerCase(),
+                get:async () => importNode(await load(t.name),title)});
+        }
+        if (items.length) groups.push({title:group.title || group.category || "Workflows", items});
+    }
+    if (!groups.length) throw Error("No official ComfyUI templates found.");
+    return groups;
+}
+
 export async function workflow(path) {
     const ui = path ? await request("/userdata/" + encodeURIComponent("workflows/" + path)) : null;
     if (path) return importNode(ui, path.split("/").pop().replace(/\.json$/i,""));

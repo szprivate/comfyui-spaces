@@ -3715,3 +3715,18 @@ audio.src-media { width: 90%; }
 .au-handoff { padding:14px; border:1px solid #446763; background:#212d30; border-radius:8px; margin-bottom:14px; }
 .au-handoff .au-heading { color:var(--au-accent); margin-top:0; }
 .au-handoff textarea { width:100%; min-height:100px; display:block; user-select:text; resize:vertical; margin-bottom:8px; }
+.au-templates { margin:10px 0; font-size:12px; }
+.au-templates summary { cursor:pointer; padding:5px 0; font-weight:600; color:#cfd6dd; }
+.au-templates summary:hover { color:var(--au-accent); }
+.au-category summary { font-weight:500; }
+.au-category button.au-item { white-space:normal; overflow-wrap:anywhere; border-left-color:#475158; }
+.au-root input.au-library-search { width:100%; margin:5px 0; user-select:text; }
+.au-manage-header { display:flex; align-items:center; justify-content:space-between; gap:4px; margin-bottom:8px; }
+.au-manage-header .au-heading { margin:0; }
+.au-manage .au-library-search { position:sticky; top:0; }
+.au-choice { border-bottom:1px solid #383b42; padding:7px 0; font-size:12px; }
+.au-choice button { display:block; }
+@container (max-width:760px) {
+    .au-templates { margin:0; align-self:center; }
+    .au-templates[open] { width:100%; }
+}

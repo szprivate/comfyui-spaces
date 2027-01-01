@@ -99,6 +99,103 @@ class BrowserTests(unittest.TestCase):
         }"""))
         self.assertEqual(self.errors, [])
 
+    def test_automation_workflow_library(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(5000)
+        pg.evaluate("""async () => {
+            // Start with an existing library from before workflow approval.
+            await new Promise((resolve,reject) => {
+                const req = indexedDB.open("Spaces.Automation.default",1);
+                req.onupgradeneeded = () => req.result.createObjectStore("graphs",{keyPath:"id"})
+                    .put({id:"old",name:"Previous automation",nodes:[{kind:"workflow",name:"Agent draft"}]});
+                req.onsuccess = () => {req.result.close(); resolve()};
+                req.onerror = () => reject(req.error);
+            });
+            window.requests=[];
+            const prev=window.__fetchApi;
+            window.__fetchApi=async (url,...args) => {
+                if (url.startsWith("/userdata?dir=workflows")) {
+                    requests.push("list");
+                    return Response.json([{path:"agent/draft.json"},{path:"team/look.json"}]);
+                }
+                if (url.startsWith("/userdata/")) {
+                    requests.push(decodeURIComponent(url));
+                    return Response.json({
+                        1:{class_type:"LoadImage",inputs:{image:"first.png"}},
+                        2:{class_type:"SaveImage",inputs:{images:["1",0]}}
+                    });
+                }
+                return prev(url,...args);
+            };
+            __panel.newSpaceTab("automation");
+        }""")
+        root = pg.locator(".au-root:visible").first
+        lib = root.locator(".au-lib")
+        lib.get_by_text("Previous automation", exact=True).wait_for()
+        self.assertNotIn("draft", lib.inner_text().lower())
+        self.assertNotIn("look.json", lib.inner_text())
+        self.assertEqual(pg.evaluate("requests"), [])
+        lib.get_by_text("Manage workflows…", exact=True).click()
+        root.get_by_placeholder("Find a workflow").fill("look")
+        row = root.locator(".au-choice", has_text="team/look.json")
+        row.get_by_role("button", name="Approve", exact=True).click()
+        approved = lib.get_by_text("team/look.json", exact=True)
+        approved.wait_for()
+        self.assertEqual(pg.evaluate("requests"), ["list", "/userdata/workflows/team/look.json"])
+        self.assertEqual(root.locator(".au-node").count(), 0)
+        # The source file is no longer available. The approved node still works.
+        pg.reload()
+        pg.wait_for_function("window.__ready")
+        pg.evaluate("()=>__panel.newSpaceTab('automation')")
+        approved.click()
+        root.locator(".au-node").wait_for()
+        self.assertEqual(pg.evaluate("__panel.vtTabsOf('automation')[0].graph.nodes[0].data.graph[1].inputs.image"),
+                         "first.png")
+        lib.get_by_text("Manage workflows…", exact=True).click()
+        row.get_by_role("button", name="Remove").click()
+        approved.wait_for(state="detached")
+        self.assertEqual(root.locator(".au-node").count(), 1)
+        root.locator(".au-manage").get_by_text("Done").click()
+        root.get_by_text("Approve for library", exact=True).click()
+        lib.get_by_text("look", exact=True).wait_for()
+        self.assertEqual(self.errors, [])
+
+    def test_automation_official_templates(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(5000)
+        requests = []
+
+        def template(route):
+            name = route.request.url.split("/")[-1]
+            requests.append(name)
+            if name == "index.json":
+                route.fulfill(json=[
+                    {"moduleName": "default", "title": "Video", "templates": [
+                        {"name": "motion", "title": "Make video", "tags": ["animation"]},
+                        {"name": "upscale", "title": "Upscale"}]},
+                    {"moduleName": "custom", "title": "Extension", "templates": [{"name": "draft"}]}])
+            else:
+                route.fulfill(json={"1": {"class_type": "SaveImage", "inputs": {"images": ["2", 0]}},
+                                    "2": {"class_type": "LoadImage", "inputs": {"image": "frame.png"}}})
+
+        pg.route("**/templates/**", template)
+        pg.evaluate("()=>__panel.newSpaceTab('automation')")
+        root = pg.locator(".au-root:visible").first
+        catalog = root.locator(".au-templates")
+        self.assertFalse(catalog.evaluate("e => e.open"))
+        self.assertEqual(requests, [])
+        catalog.get_by_text("Official ComfyUI templates", exact=True).click()
+        catalog.get_by_text("Video (2)", exact=True).wait_for()
+        self.assertNotIn("Extension", catalog.inner_text())
+        catalog.get_by_placeholder("Find a template").fill("animation")
+        self.assertEqual(catalog.locator(".au-item").all_inner_texts(), ["Make video"])
+        self.assertEqual(requests, ["index.json"])
+        catalog.get_by_text("Make video", exact=True).click()
+        root.locator(".au-node[data-kind=workflow]").wait_for()
+        self.assertEqual(requests, ["index.json", "motion.json"])
+        self.assertNotIn("Make video", root.locator(".au-lib > .au-item").all_inner_texts())
+        self.assertEqual(self.errors, [])
+
     def test_automation_workflow(self):
         pg = self.page("tabs")
         pg.set_default_timeout(4000)

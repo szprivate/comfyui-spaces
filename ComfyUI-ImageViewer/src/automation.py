@@ -1,13 +1,52 @@
 """File boundary for Automation. Never accept a destination from a graph."""
+import json
 import os
+from pathlib import Path
 import shutil
 import uuid
+
+
+_OFFICIAL = (Path(__file__).resolve().parents[2] / "agentY-core" /
+             "comfyui_workflow_templates_official" / "templates")
+
+
+def _official_templates(name=None):
+    """Only indexed official files. Never substitute customized or user workflows."""
+    if not (_OFFICIAL / "index.json").is_file():
+        raise ValueError("The ComfyUI templates package is unavailable.")
+    groups = json.loads((_OFFICIAL / "index.json").read_text(encoding="utf-8"))
+    result = []
+    for group in groups:
+        if group.get("moduleName", "default") != "default":
+            continue
+        items = []
+        for item in group["templates"]:
+            key = item["name"]
+            if name is not None and name != key:
+                continue
+            path = _OFFICIAL / (key + ".json")
+            if path.parent != _OFFICIAL or path.is_symlink() or not path.is_file():
+                continue
+            if name is not None:
+                return json.loads(path.read_text(encoding="utf-8"))
+            items.append({k: item[k] for k in ("name", "title", "tags", "models") if k in item})
+        if items:
+            result.append({"title": group["title"], "templates": items})
+    if name is not None:
+        raise ValueError("Unknown official ComfyUI template")
+    return result
 
 
 def process(body, folders, access):
     if not isinstance(body, dict):
         raise ValueError("Expected an object")
     action = body.get("action")
+    if action == "templates":
+        return _official_templates()
+    if action == "template":
+        if not isinstance(body.get("name"), str):
+            raise ValueError("Missing template name")
+        return _official_templates(body["name"])
     output = folders.get_output_directory()
     token = uuid.uuid4().hex
     if action in ("comp", "motion"):
