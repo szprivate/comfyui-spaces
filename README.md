@@ -21,8 +21,8 @@ Install [Git](https://git-scm.com/downloads) and [Git LFS](https://git-lfs.com/)
 
 ```sh
 git lfs install
-git clone https://github.com/szprivate/comfyui-spaces.git comfyui-spaces
-cd comfyui-spaces
+git clone https://github.com/szprivate/spaces.git
+cd spaces
 ```
 
 ### 2. Open the installer

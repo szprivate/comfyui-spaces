@@ -260,7 +260,7 @@ def canvas_provider_for(thread_id: str, target=None):
 # ── Slash commands (mirrors the frontend popup list) ──────────────────────────
 
 # The /help command points here (GitHub renders the guide with its images inline).
-DOCS_URL = "https://github.com/szprivate/comfyui-spaces/blob/main/docs/index.md"
+DOCS_URL = "https://github.com/szprivate/spaces/blob/main/docs/index.md"
 
 SLASH_COMMANDS = [
     {"name": "/help",            "description": "Open the Spaces manual in a new browser tab"},

@@ -8,8 +8,8 @@ Install [Git](https://git-scm.com/downloads) and [Git LFS](https://git-lfs.com/)
 
 ```sh
 git lfs install
-git clone https://github.com/szprivate/comfyui-spaces.git comfyui-spaces
-cd comfyui-spaces
+git clone https://github.com/szprivate/spaces.git
+cd spaces
 ```
 
 Open `install.command` on macOS, `install.bat` on Windows or run `./install.sh` on Linux. Choose an existing ComfyUI build or install one in setup.

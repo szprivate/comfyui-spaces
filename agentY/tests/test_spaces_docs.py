@@ -39,7 +39,7 @@ class Manual(unittest.TestCase):
                 self.assertTrue(any(hit.page.endswith(page) and words.lower() in hit.text.lower()
                                     for hit in results), [h.heading for h in results])
                 context = docs.turn_context(question)
-                self.assertIn("https://github.com/szprivate/comfyui-spaces/blob/main/docs/", context)
+                self.assertIn("https://github.com/szprivate/spaces/blob/main/docs/", context)
                 self.assertLess(len(context), 4300)
                 self.assertNotIn("\n\n", context.strip())
 

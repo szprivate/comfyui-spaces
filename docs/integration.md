@@ -33,7 +33,7 @@ From a clean ComfyUI source checkout with its Python dependencies and the Spaces
 requirements installed, run the following command on Linux or macOS.
 
 ```sh
-PYTHONPATH=. python /path/to/comfyui-spaces/checks/load_spaces.py
+PYTHONPATH=. python /path/to/spaces/checks/load_spaces.py
 ```
 
 The test uses the real ComfyUI loader and an in-memory aiohttp app. It checks

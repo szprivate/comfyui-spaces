@@ -17,11 +17,11 @@ Open Terminal or PowerShell in the folder where you want to keep Spaces, outside
 
 ```sh
 git lfs install
-git clone https://github.com/szprivate/comfyui-spaces.git comfyui-spaces
-cd comfyui-spaces
+git clone https://github.com/szprivate/spaces.git
+cd spaces
 ```
 
-Run the command for your platform from the `comfyui-spaces` folder. Keep the terminal open until setup opens the installed app.
+Run the command for your platform from the `spaces` folder. Keep the terminal open until setup opens the installed app.
 
 | Platform | Open setup | Launch later |
 | --- | --- | --- |
@@ -128,6 +128,12 @@ Choose **Save and connect**. The folders take effect the next time Spaces starts
 
 Quit Spaces and stop the local Agent. Open a terminal in your existing Spaces clone. Keep the folder in place so the installer can find your settings.
 
+If `git remote get-url origin` shows the old GitHub address for the official repository, update the remote once. The same command works for browser extension installs. Leave fork remotes unchanged.
+
+```sh
+git remote set-url origin https://github.com/szprivate/spaces.git
+```
+
 If your clone tracks `standalone` or `dev`, save any local work and switch to `main` once. For a single-branch clone, first run `git remote set-branches origin main`.
 
 ```sh
@@ -158,13 +164,15 @@ Run the installer for your platform again and click **Install Spaces**. Existing
 
 Use the following steps for a separately started ComfyUI server. Install Git and Git LFS, then run `git lfs install` once. The installer uses extension setup when the clone is directly inside `custom_nodes`.
 
+The extension commands use `comfyui-spaces` as the local folder name. If you already have a clone, [update its remote and branch](#update-spaces-desktop) in place before running the extension installer again.
+
 ### Windows quick start
 
 Stop ComfyUI. Open PowerShell or Command Prompt in `ComfyUI/custom_nodes`.
 Use Git for Windows with Git LFS enabled. Run
 
 ```powershell
-git clone https://github.com/szprivate/comfyui-spaces.git comfyui-spaces
+git clone https://github.com/szprivate/spaces.git comfyui-spaces
 .\comfyui-spaces\install.bat
 ```
 
@@ -193,7 +201,7 @@ Stop ComfyUI. With Git and Git LFS installed, run these commands from
 `ComfyUI/custom_nodes`.
 
 ```sh
-git clone https://github.com/szprivate/comfyui-spaces.git comfyui-spaces
+git clone https://github.com/szprivate/spaces.git comfyui-spaces
 ./comfyui-spaces/install.sh
 ```
 

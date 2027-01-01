@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 _ROOT = Path(__file__).resolve().parents[3]
-_WEB = "https://github.com/szprivate/comfyui-spaces/blob/main/docs/"
+_WEB = "https://github.com/szprivate/spaces/blob/main/docs/"
 # MkDocs navigation also lists internal design proposals. They describe features
 # that may not be implemented and must not be used as product instructions.
 _NAV = re.compile(r"^\s*- [^:\n]+: ([\w./-]+\.md)\s*$", re.M)
