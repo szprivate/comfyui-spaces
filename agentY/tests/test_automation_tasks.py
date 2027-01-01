@@ -52,6 +52,23 @@ class QueueTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             q.submit("me",ident,packet["receipt"],{"scene":scene})
 
+    def test_matchmove_placements_cannot_rewrite_tracks_or_skip_plates(self):
+        task = {"kind":"matchmove","plates":[{"fov":42},{"fov":None}]}
+        first = {"plate":1,"scale":2,"position":[1,2,3],"target":[0,1,0]}
+        second = first | {"plate":2, "fov":30}
+        def validate(rows):
+            scene = {**q._SCENE_EXAMPLE["scene"],"placements":rows}
+            del scene["camera"]
+            return q._validate(task,{"scene":scene})["scene"]
+        for invalid in ([first],[first,first],[first,second | {"scale":0}],[first,second | {"fov":None}],
+                        [first | {"keys":[]},second],[first | {"target":[1,2,3]},second]):
+            with self.assertRaises(ValueError):
+                validate(invalid)
+        self.assertEqual(validate([second,first])["placements"][0]["plate"],2)
+        with self.assertRaises(ValueError):
+            q.enqueue("me",self.job | {"kind":"matchmove","plates":[
+                {"mode":"free","frames":3,"name":"a.mov","images":["invalid","data"]}]})
+
     def test_external_windows_and_scope(self):
         j = self.job
         for _ in range(2):

@@ -1,5 +1,7 @@
 """Exercise Spaces' actual authenticated host and MCP stdio server without an LLM."""
 import asyncio
+import base64
+import io
 import json
 import os
 from pathlib import Path
@@ -54,7 +56,18 @@ class AutomationHandoff(unittest.TestCase):
             layout = task | {"kind":"buildScene","run":"environment","role":"3D artist",
                              "stage":"Build 3D scene","id":"attempt-scene","files":paths[:1]}
             self.assertEqual(client.post(endpoint,json=layout,headers=headers).status_code,200)
+            buf = io.BytesIO()
+            Image.new("RGB",(64,32)).save(buf,"JPEG")
+            jpeg = base64.b64encode(buf.getvalue()).decode()
+            move = task | {"kind":"matchmove", "id":"attempt-matchmove", "run":"plates", "files":[],
+                           "plates":[{"name":"a.mov","mode":"free","frames":48,"fov":38,"images":[jpeg,jpeg]},
+                                     {"name":"b.png","mode":"static","frames":1,"fov":None,"images":[jpeg]}]}
+            self.assertEqual(client.post(endpoint,json=move,headers=headers).status_code,200)
             asyncio.run(self.client_review(url,token))
+            result = client.post(endpoint,headers=headers,json={"action":"status","id":move["id"]}).get_json()
+            first, second = result["result"]["scene"]["placements"]
+            self.assertNotIn("fov",first)
+            self.assertEqual(second["fov"],45)
             scene = client.post(endpoint,headers=headers,json={"action":"status","id":layout["id"]}).get_json()
             self.assertEqual(scene["result"]["scene"]["camera"]["resolution"],[64,32])
             self.assertEqual(scene["result"]["scene"]["objects"][0]["name"],"Station")
@@ -92,6 +105,18 @@ class AutomationHandoff(unittest.TestCase):
             self.assertEqual(packet["kind"],"buildScene")
             result = packet["result_example"]
             result["scene"]["objects"][0]["name"] = "Station"
+            reply = await client.call_tool("automation_submit_result",{"task_id":task["task_id"],
+                                           "receipt":packet["receipt"],"result":result})
+            self.assertTrue(json.loads(reply.content[0].text)["submitted"])
+
+            tasks = await client.call_tool("automation_pending_tasks",{"run":"plates","provider":"codex"})
+            task, = json.loads(tasks.content[0].text)["tasks"]
+            read = await client.call_tool("automation_get_task",{"task_id":task["task_id"]})
+            self.assertEqual([x.type for x in read.content],["text","text","image","text","image","text","image"])
+            self.assertIn("frame 47",read.content[3].text)
+            packet = json.loads(read.content[0].text)
+            self.assertEqual([p["mode"] for p in packet["plates"]],["free","static"])
+            result = packet["result_example"]
             reply = await client.call_tool("automation_submit_result",{"task_id":task["task_id"],
                                            "receipt":packet["receipt"],"result":result})
             self.assertTrue(json.loads(reply.content[0].text)["submitted"])

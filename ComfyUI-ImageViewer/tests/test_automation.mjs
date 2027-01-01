@@ -1,3 +1,5 @@
+import {trackSet,relativeSolve,addCameras} from "../js/imageViewer_automationMatchmove.js";
+import {makeScene,parseScene} from "../js/imageViewer_scene3d.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {blank, make, mediaSource, ports, materialize, connect, invalidate, copy, order} from "../js/imageViewer_automationModel.js";
@@ -429,4 +431,76 @@ test("3D layout preflights the MCP provider and resumes without regenerating the
     assert.equal(await execute(g,host),"Needs attention");
     assert.equal(g.runs[scene.id][0].note,"Image unreadable");
     assert.deepEqual(calls,["concept","claude"]);
+});
+
+test("Matchmove resumes a local job, groups frames and publishes just one MCP scene task",async()=>{
+    const g=blank(), files=mediaSource(["/shot.1001.exr","/shot.1002.exr"]), n=make("matchmove");
+    g.nodes=[files,n]; link(g,files,n);
+    const R=[[0,-1,0],[1,0,0],[0,0,1]];
+    const solved={mode:"free",rms:.2,focal_px:400,frames:{
+        0:{R,t:[2,0,0]},1:{R,t:[1,0,0]}}};
+    const log=[];
+    let pause=false, sent;
+    const services={
+        request:async(url,body)=>{
+            if (url.startsWith("/imageviewer/mm_plate?"))
+                return {kind:"sequence",name:"shot",path:"/shot.####.exr",width:800,height:400,frames:2,fps:24};
+            log.push(url);
+            if (url.endsWith("_track")) return {job:"a"};
+            if (url.endsWith("job=a")) return {state:"done",tracks:[{}]};
+            if (url.endsWith("_solve")) {
+                assert.deepEqual(body.tracks,[{}]);
+                pause=true;
+                return {job:"b"};
+            }
+            if (url.endsWith("job=b")) return {state:"done",result:solved};
+            throw Error(url);
+        },preview:async url=>url,
+    };
+    const host={
+        matchmove:(...args)=>trackSet(...args,services),
+        enqueue:async data=>{sent=data;},
+        collect:async()=>({scene:{placements:[{plate:1,position:[1,2,3],target:[1,2,2],scale:3,roll:2}]}}),
+        saveMatchmove:async(layout,id,solves)=>{
+            const scene=makeScene();
+            const report=addCameras(scene,solves,layout.placements);
+            const cam=parseScene(scene).items.find(x=>x.id===scene.activeCamera);
+            assert.deepEqual(cam.tracks.position[1].v,[3,0,0]);
+            assert.deepEqual(cam.tracks.rotation[1].v,[0,0,0]);
+            return {path:"matched.scene.json",report};
+        },
+    };
+    assert.equal(planRun(g)[1].sizes.get(n.id),1);
+    assert.match(await execute(g,host,{test:true}),/skipped/);
+    assert.equal(log.length,0);
+    assert.equal(await execute(g,host,{stop:()=>pause}),"Paused");
+    assert.equal(sent,undefined);
+    assert.equal(g.runs[n.id][0].job.active.id,"b");
+    pause=false;
+    assert.equal(await execute(g,host),"Complete");
+    assert.deepEqual(log,["/imageviewer/mm_track","/imageviewer/mm_job?job=a","/imageviewer/mm_solve","/imageviewer/mm_job?job=b"]);
+    assert.equal(sent.plates.length,1);
+    assert.equal(sent.files,undefined);
+    assert.equal(sent.plates[0].images.length,2);
+    assert.deepEqual(sent.plates[0].end.position,[1,0,0]);
+    assert.match(g.runs[n.id][0].note,/0.20 px RMS/);
+    invalidate(g,files.id,1);
+    assert.equal(g.runs[n.id],undefined);
+});
+
+test("Matchmove requires complete solves and one shared timebase and brief",async()=>{
+    const pose={R:[1,0,0,0,1,0,0,0,1],t:[0,0,0]};
+    assert.throws(()=>relativeSolve({frames:2},{rms:.5,focal_px:100,frames:{0:pose}}),/Missing solve at frame 1/);
+    const job={solves:[{frames:5,fps:24,path:"a.mov"}]};
+    await assert.rejects(trackSet(["b.mov"],{},job,()=>{},()=>false,{
+        request:async()=>({name:"b",path:"b.mov",frames:5,width:300,height:200,fps:25}),
+    }),/frame rate/);
+    const g=blank(), files=mediaSource(["a","b"]), n=make("matchmove"), briefs=make("variants");
+    briefs.values.lines="x\ny";
+    g.nodes=[files,n,briefs]; link(g,files,n); link(g,briefs,n,"brief");
+    assert.throws(()=>planRun(g),/shared brief/);
+    g.wires.pop();
+    const host={matchmove:async()=>{throw Error("no camera solution");},enqueue:()=>assert.fail()};
+    assert.equal(await execute(g,host),"Needs attention");
+    assert.match(g.runs[n.id][0].note,/no camera solution/);
 });

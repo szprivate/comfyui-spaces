@@ -1,4 +1,5 @@
 // Production adapters. Use the same host, auth and document formats as each editor.
+import { trackSet, addCameras } from "./imageViewer_automationMatchmove.js";
 import { api } from "../../scripts/api.js";
 import { makeScene, makePrimitiveItem, makeCameraItem, lookRotation, newId } from "./imageViewer_scene3d.js";
 import { makeLightItem } from "./imageViewer_worldData.js";
@@ -235,11 +236,13 @@ async function render(kind, data, job, checkpoint, name) {
 // layout data only. It never targets an open scene or chooses the save path.
 function environmentScene({camera,objects,lights},concept) {
     const scene = makeScene();
-    const cam = makeCameraItem("Concept camera", {position:camera.position, fov:camera.fov,
-        resolution:camera.resolution, rotation:lookRotation(camera.position,camera.target),
-        reference:{src:{path:concept},opacity:0,wipe:1}});
-    scene.items.push(cam);
-    scene.activeCamera = cam.id;
+    if (camera) {
+        const cam = makeCameraItem("Concept camera", {position:camera.position, fov:camera.fov,
+            resolution:camera.resolution, rotation:lookRotation(camera.position,camera.target),
+            reference:{src:{path:concept},opacity:0,wipe:1}});
+        scene.items.push(cam);
+        scene.activeCamera = cam.id;
+    }
     for (const {shape,name,position,rotation,scale,color} of objects) {
         const item = makePrimitiveItem(shape,name);
         delete item.offset; // MCP specifies the centre, not the editor's ground pivot.
@@ -264,7 +267,23 @@ async function conceptImage(turn,reference) {
     return path;
 }
 
+async function preview(url) {
+    const res = await api.fetchApi(url,{cache:"no-store"});
+    if (!res.ok) throw Error("Cannot read plate preview · "+res.status);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    let binary = "";
+    for (let i=0; i<bytes.length; i+=8192) binary += String.fromCharCode(...bytes.subarray(i,i+8192));
+    return btoa(binary);
+}
+
 export const host = {
+    matchmove: (...args) => trackSet(...args,{request,preview,wait}),
+    async saveMatchmove(layout,attempt,solves) {
+        const scene = environmentScene(layout);
+        const report = addCameras(scene,solves,layout.placements);
+        const path = await documentPath("scene",scene,"matchmove_"+attempt.slice(0,12));
+        return {path,report};
+    },
     saveScene: (layout,attempt,concept) => documentPath("scene",environmentScene(layout,concept),"environment_"+attempt.slice(0,12)),
     enqueue: data => agent("tasks", {action:"enqueue", ...data}),
     cancel: ids => agent("tasks", {action:"cancel", ids}),

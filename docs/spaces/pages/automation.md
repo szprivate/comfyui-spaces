@@ -24,6 +24,16 @@ Use **Review a sequence** to check existing media without rendering a grade. Sta
 
 The result is an editable blockout with a camera, lights and coloured primitives. Use it for framing, scale and staging. Detailed modelling and texturing are separate steps. The camera uses the concept image’s resolution. The reference links to that file, so keep it available.
 
+## Matchmove plates in one environment
+
+1. Choose **Matchmove plates** on an empty canvas. Drag the shots from **History** onto the **Plates** Media node. Use up to 16 distinct plates of the same location with overlapping views. Moving shots need a common frame rate.
+2. Select **Matchmove plates**. In the **Inspector**, describe shared landmarks and any known measurements. For example, “The red door is 2.1 m high. Use its threshold as the origin. The columns in A and B are the same pair.” Choose **Auto**, **Free camera** for translation with parallax, or **Tripod** for rotation only.
+3. By default, one frame of a numbered sequence brings in the **whole sequence on disk**. For independent numbered photos, choose **Numbered images → Separate stills**. Each still gets an estimated static camera.
+4. Choose **Run all**. **Test one** skips this group stage. [Matchmove](matchmove.md) tracks and solves moving plates locally. When the request appears, copy the prompt into [Codex](#use-gpt-in-codex-for-one-stage) or your chosen vision-capable MCP client. The local queue holds labelled JPEG previews of the first and last views, camera data and available 3D landmarks. The agent uses them to build one blockout with lights and place each camera.
+5. Click the completed result and choose **3D scene ↗**. Shots start together at frame zero. The timeline spans the longest shot. Look through each camera, enable its **Plate** image plane for comparison and scrub the shot. For stills, raise the camera reference opacity. Adjust the **Placement** group to move or rotate a camera without changing its animation.
+
+The result is a starting point for layout. **RMS** measures how closely the local solve reprojects tracked features within one plate. Check cross-shot alignment and scale against common landmarks yourself. Low parallax, moving foregrounds and unknown lenses can make the match ambiguous. An incomplete solve stops the stage. Check the named plate in Matchmove, then reset the stage and resume. Reset after replacing source files on disk as well.
+
 ## When does a model run?
 
 The graph runner schedules jobs and enforces your review decisions. The **LLM** label identifies stages where the runner asks the Agent for help. **Agent task** starts a turn for each input row. **Shot QA** asks for a verdict on each result. **Sequence QA** reviews the ordered batch in groups. Completed stages reuse their saved results on resume.

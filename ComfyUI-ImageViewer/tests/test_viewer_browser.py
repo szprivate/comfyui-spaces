@@ -704,6 +704,77 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(pg.evaluate("plates"), [["/seq/a.png", "/seq/look.png"]])
         self.assertEqual(self.errors, [])
 
+    def test_automation_matchmove_plates(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(7000)
+        pg.on("dialog",lambda d:d.accept())
+        pg.evaluate("""() => {
+            window.tasks = [];
+            window.saved = [];
+            window.tracks = [];
+            window.agentYViewerBridge = {automation: async (action,body) => {
+                if (action !== "tasks") throw Error("Unexpected call");
+                if (body.action === "enqueue") { tasks.push(body); return {id:body.id}; }
+                return {result:{scene:{placements:[3,2,1].map(plate=>({plate,position:[plate,2,8],
+                    target:[plate,2,0],roll:0,scale:plate*2,fov:55})),
+                    objects:[{name:"Station",shape:"box",position:[0,1,0],rotation:[0,0,0],scale:[6,2,5],color:"#aaaaaa"}],
+                    lights:[{type:"point",name:"Lamp",intensity:90,position:[1,3,1],rotation:[0,0,0],color:"#ff9911"}]}}};
+            }};
+            const fetchApi = window.__fetchApi;
+            window.__fetchApi = async (url, opts) => {
+                if (url.startsWith("/imageviewer/mm_plate?")) {
+                    const path = new URL(url,location.href).searchParams.get("path"), still = path.endsWith("png");
+                    return Response.json({path,name:path.slice(1),kind:still?"still":"video",width:800,height:400,
+                        frames:still?1:2,fps:25});
+                }
+                if (url.startsWith("/imageviewer/mm_frame?")) return new Response("mock");
+                if (url === "/imageviewer/mm_track") {
+                    tracks.push(JSON.parse(opts.body).path);
+                    return Response.json({job:"track"});
+                }
+                if (url === "/imageviewer/mm_job?job=track") return Response.json({state:"done",tracks:[{}]});
+                if (url === "/imageviewer/mm_solve") return Response.json({job:"solve"});
+                if (url === "/imageviewer/mm_job?job=solve") {
+                    const R = [[1,0,0],[0,1,0],[0,0,1]];
+                    return Response.json({state:"done",result:{mode:"free",rms:0.31,focal_px:400,
+                        frames:{0:{R,t:[2,0,0]},1:{R,t:[1,0,0]}},points:[{X:[-2,0,5],error:.2}]}});
+                }
+                if (url === "/imageviewer/scene") {
+                    saved.push(JSON.parse(opts.body));
+                    return Response.json({path:"/out/matchmove.scene.json"});
+                }
+                return fetchApi(url,opts);
+            };
+            __panel.newSpaceTab("automation");
+        }""")
+        root = self.automation_ui(pg)
+        root.locator(".au-empty").get_by_text("Matchmove plates",exact=True).click()
+        root.locator("textarea").fill("/a.mov\n/b.mov\n/c.png")
+        root.locator("[data-kind=matchmove] .au-head").click()
+        self.assertEqual(root.get_by_role("combobox",name="Agent",exact=True).input_value(),"codex")
+        root.get_by_role("combobox",name="Camera motion").select_option("free")
+        root.get_by_text("Run all",exact=True).click()
+        root.get_by_text("Complete",exact=True).wait_for()
+        self.assertEqual(pg.evaluate("tracks"),["/a.mov","/b.mov"])
+        self.assertEqual(pg.evaluate("[tasks.length,tasks[0].kind,saved.length]"),[1,"matchmove",1])
+        self.assertEqual(pg.evaluate("tasks[0].plates.map(p=>p.images.length)"),[2,2,1])
+        self.assertEqual(pg.evaluate("tasks[0].plates[0].landmarks"),[{"uv":[.5,.5],"xyz":[0,0,-5]}])
+        self.assertTrue(pg.evaluate("""async () => {
+            const {parseScene}=await import("/extensions/viewer/imageViewer_scene3d.js");
+            const scene=parseScene(saved[0].scene);
+            const [a,b,c]=scene.items.filter(i=>i.kind==="camera" && i.parent);
+            return scene.length===2 && scene.fps===25 && a.id===scene.activeCamera &&
+                a.tracks.position[1].v[0]===2 && b.tracks.position[1].v[0]===4 &&
+                scene.items.some(i=>i.id===b.parent && i.position[0]===2) &&
+                scene.items.some(i=>i.kind==="primitive" && i.name==="Station") &&
+                scene.items.some(i=>i.parent===b.id && !i.visible && i.src.path==="/b.mov") &&
+                a.fov!==55 && c.fov===55 && !c.tracks.position && c.reference.src.path==="/c.png";
+        }"""))
+        root.locator(".au-state").nth(1).click()
+        root.get_by_text("3D scene ↗",exact=True).wait_for()
+        root.get_by_text("0.31 px RMS",exact=False).wait_for()
+        self.assertEqual(self.errors,[])
+
     def test_automation_environment_scene(self):
         pg = self.page("tabs")
         pg.set_default_timeout(6000)

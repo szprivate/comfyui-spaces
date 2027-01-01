@@ -227,6 +227,17 @@ function editor(v, rec) {
     function wire(from, to, input, output = "result") {
         connect(g,{from:from.id,out:output,to:to.id,in:input});
     }
+    function matchmoveTemplate() {
+        const plates = mediaSource([],"Plates"), scene = make("matchmove");
+        g.name = scene.name;
+        v.vtRelabel(rec.key,g.name);
+        scene.x = 360;
+        g.nodes.push(plates,scene);
+        wire(plates,scene,"file");
+        current = plates;
+        changed(); fit(); focusCanvas();
+        say("Drop the plates from History onto Plates · Set the brief and camera motion in Matchmove plates");
+    }
     function environmentTemplate() {
         const brief = make("text",{},"Environment brief"), concept = make("concept"), scene = make("buildScene");
         g.name = "Environment to 3D";
@@ -344,7 +355,7 @@ function editor(v, rec) {
         section("Logic");
         for (const kind of ["if","merge","for","each"]) entry(builtins[kind][0],() => make(kind));
         section("Process & review");
-        for (const kind of ["agent","concept","buildScene","qa","sequence","approval","edit"]) entry(builtins[kind][0],() => make(kind));
+        for (const kind of ["agent","concept","buildScene","matchmove","qa","sequence","approval","edit"]) entry(builtins[kind][0],() => make(kind));
         if (saved.length) section("Saved automations");
         for (const graph of saved) {
             item(graph.name,() => v.automationOpen(copy(graph)));
@@ -559,7 +570,7 @@ function editor(v, rec) {
             const empty = div("empty");
             empty.append(el("h2",null,"Build an automation"),div("muted","Drag media from History, press Tab or double-click to add a node."),
                 button("Review a sequence",() => template(false)),button("Match a look",() => template(true)),
-                button("Environment to 3D",environmentTemplate));
+                button("Environment to 3D",environmentTemplate),button("Matchmove plates",matchmoveTemplate));
             stage.append(empty);
         }
         for (const n of g.nodes) {
@@ -722,12 +733,18 @@ function editor(v, rec) {
             "The Spaces Agent generates one still from your brief and optional reference. Connect Image to a media input."));
         else if (modelStages.has(n.kind)) {
             const roleOptions = Object.fromEntries(Object.entries(roles).map(([id,name]) => [id,"Role · "+name]));
-            const building = n.kind === "buildScene";
+            const building = n.kind === "buildScene" || n.kind === "matchmove";
             const options = {...providers,...roleOptions};
             if (building) {
                 delete options.spaces;
                 delete options["codex-cli"];
-                inspector.append(div("muted","Build an editable layout with shapes, lights and a camera from the concept image and brief."));
+                if (n.kind === "matchmove") {
+                    inspector.append(div("muted","Track each moving plate locally. The agent aligns the cameras and builds one editable 3D environment. Stills get a static camera."),
+                        choice("Camera motion",{auto:"Auto",free:"Free camera",tripod:"Tripod · rotation only"},
+                            n.data.motion || "auto",value => { n.data.motion = value; changed(n); }),
+                        choice("Numbered images",{sequence:"Group as sequences",single:"Separate stills"},
+                            n.data.images || "sequence",value => { n.data.images = value; changed(n); }));
+                } else inspector.append(div("muted","Build an editable layout with shapes, lights and a camera from the concept image and brief."));
             }
             inspector.append(choice(n.kind === "agent" || building ? "Agent" : "Reviewer",
                 options,n.provider || "spaces",value => {
@@ -744,7 +761,7 @@ function editor(v, rec) {
             else if (provider === "codex-cli") inspector.append(div("muted",
                 "Automatic · needs local ChatGPT sign-in and AGENTY_AUTOMATION_CODEX=1 on the Agent host."));
             else if (provider) inspector.append(div("muted",building ?
-                "Choose a vision model in your MCP client. Copy the prompt from Run when the image is ready." :
+                "Choose a vision model in your MCP client. Copy the prompt from Run when the request is ready." :
                 "Copy the prompt from Run when the request is ready. Choose the model in your MCP client. No API fallback."));
             inspector.append(button("Configure roles…",configureRoles));
         }
@@ -910,7 +927,8 @@ function editor(v, rec) {
             for (const {n,sizes} of plan) {
                 const cell = el("td"), r = g.runs[n.id]?.[i];
                 if (r) {
-                    const state = r.state === "running" && r.job?.queued ? "Waiting for "+providers[r.job.external] : r.state;
+                    const state = r.state !== "running" ? r.state : r.job?.queued ?
+                        "Waiting for "+providers[r.job.external] : r.job?.progress || r.state;
                     const b = button(r.decision ? "Approved" : r.branch || state,() => { current = n; detail(n,i); },"state");
                     b.dataset.state = r.state;
                     cell.append(b);
@@ -1006,7 +1024,9 @@ function editor(v, rec) {
                 if (row?.state === "running" && row.job) checking++;
             }
             const model = modelStages.has(n.kind) ? " · "+providers[resolveProvider(n,mappings)]+
-                (n.kind === "sequence" ? " · overlapping groups" : "") : "";
+                (n.kind === "sequence" ? " · overlapping groups" : n.kind === "matchmove" ?
+                    " · track locally, share previews and solve data"+(n.data.images === "single" ? "" :
+                        " · numbered images include the full sequence on disk") : "") : "";
             if (pending) summary.push(n.name+" × "+pending+model+(n.repair ? " · up to one extra generation per failed shot" : ""));
             if (checking) summary.push(n.name+" · check "+checking+" saved jobs");
         }

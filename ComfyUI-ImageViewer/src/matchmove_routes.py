@@ -129,9 +129,9 @@ def register(add, *, web, path_access, folder_paths=None, resolve=None, export_r
             raise web.HTTPBadRequest(text="the body must be a JSON object")
         return body
 
-    def plate_of(raw):
+    def plate_of(raw, single=False):
         """(Plate, None) or (None, (why, status))."""
-        path = as_sequence(abspath(raw))
+        path = abspath(raw) if single else as_sequence(abspath(raw))
         if not path:
             return None, ("no plate named", 400)
         if os.path.splitext(path)[1].lower() in PHOTO_EXTS:
@@ -224,7 +224,7 @@ def register(add, *, web, path_access, folder_paths=None, resolve=None, export_r
 
     async def plate_route(request):
         """GET ?path= the plate's size, frames, rate and what it says about its camera."""
-        p, why = await off(plate_of, request.query.get("path"))
+        p, why = await off(plate_of, request.query.get("path"), request.query.get("single") == "1")
         if why:
             return err(*why)
         info = dict(p.info)
@@ -278,7 +278,7 @@ def register(add, *, web, path_access, folder_paths=None, resolve=None, export_r
     async def frame_route(request):
         """GET ?path=&frame=&size=&k1=&k2=&cx=&cy= one frame as a JPEG (undistorted when k1 / k2 are given)."""
         q = request.query
-        p, why = await off(plate_of, q.get("path"))
+        p, why = await off(plate_of, q.get("path"), q.get("single") == "1")
         if why:
             return err(*why)
         try:

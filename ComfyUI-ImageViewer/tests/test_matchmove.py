@@ -983,6 +983,12 @@ class Routes(unittest.TestCase):
             d = await (await c.get("/imageviewer/mm_plate", params={"path": one})).json()
             self.assertEqual(d["frames"], 6)
             self.assertTrue(d["path"].endswith("plate.####.png"))
+            one_only = {"path": one, "single": "1"}
+            d = await (await c.get("/imageviewer/mm_plate", params=one_only)).json()
+            self.assertEqual((d["path"], d["frames"]), (one, 1))
+            still = await (await c.get("/imageviewer/mm_frame", params=one_only)).read()
+            frame = await (await c.get("/imageviewer/mm_frame", params={"path": self.seq, "frame": 2})).read()
+            self.assertEqual(still, frame)
         self.run_c(go)
 
     def test_a_matchmove_is_saved_by_the_rule_then_over_itself(self):

@@ -11,15 +11,15 @@ export const roles = {
     director:"Creative Director", continuity:"Continuity Supervisor", technical:"Technical QA",
     production:"Production Assistant", compositing:"Compositing Supervisor",
 };
-export const modelStages = new Set(["agent","qa","sequence","concept","buildScene"]);
+export const modelStages = new Set(["agent","qa","sequence","concept","buildScene","matchmove"]);
 export function resolveProvider(n, mappings = {}) {
     const choice = n.provider || "spaces";
     if (choice !== "spaces" && !modelStages.has(n.kind)) throw Error("Only Agent tasks and QA accept providers");
     const provider = Object.hasOwn(roles,choice) ? mappings[choice] : choice;
     if (!Object.hasOwn(providers,provider)) throw Error("Assign "+(roles[choice] || choice)+" in Roles before running");
     if (n.kind === "concept" && provider !== "spaces") throw Error("Generate concept needs the Spaces Agent");
-    if (n.kind === "buildScene" && !["codex","claude","mcp"].includes(provider))
-        throw Error("Build 3D scene requires a connected MCP client");
+    if (["buildScene","matchmove"].includes(n.kind) && !["codex","claude","mcp"].includes(provider))
+        throw Error(n.name+" requires a connected MCP client");
     return provider;
 }
 
@@ -32,7 +32,8 @@ export function clientPrompt(job) {
     return "Using Spaces MCP, list automation_pending_tasks for run "+job.run+" and provider "+job.external+
         ". For each matching task, use automation_get_task, inspect the brief and attached images yourself, "+
         "then call automation_submit_result with its receipt. For buildScene, reconstruct the environment as editable "+
-        "geometry with a matching camera and lights using the supplied scene schema. For other tasks return "+
+        "geometry with a matching camera and lights using the supplied scene schema. For matchmove, reconstruct one "+
+        "environment and align each plate’s first view using the solve data and shared landmarks. For other tasks return "+
         "the requested reply or findings. Check again for the next stage. "+
         "If evidence is insufficient, report unavailable. Do not call agenty_turn, change files or approve shots.";
 }
@@ -100,12 +101,12 @@ export function planRun(doc, test = false) {
         }
         if (n.kind === "qa" && n.repair && count !== sizes.get(incoming.find(w => w.in === "file").from))
             throw Error("One repairable workflow result is required per shot");
-        if (!test && n.kind === "sequence" && incoming.some(w => w.in !== "file" && sizes.get(w.from) > 1))
-            throw Error("Use one shared brief and reference for sequence review");
+        if (!test && ["sequence","matchmove"].includes(n.kind) && incoming.some(w => w.in !== "file" && sizes.get(w.from) > 1))
+            throw Error("Use one shared brief and reference for "+n.name);
         if (n.kind === "sequence" && count < 2 && !test) throw Error("Sequence QA needs at least two shots");
         const grouped = isBatchStage(n) || incoming.some(w => aggregate.has(w.from));
         if (grouped) aggregate.add(n.id);
-        sizes.set(n.id, n.kind === "edit" ? 1 : count);
+        sizes.set(n.id, ["edit","matchmove"].includes(n.kind) ? 1 : count);
         return { n, count, incoming, grouped, sizes, repeats, items };
     });
 }
@@ -178,9 +179,22 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
                 await save();
             }
             const job = row.job;
+            let plates;
+            if (n.kind === "matchmove") {
+                try {
+                    plates = await host.matchmove(values.files,n.data,job,save,stop);
+                    if (stop()) return "Paused";
+                } catch (e) {
+                    row.state = "error";
+                    row.note = String(e.message || e);
+                    row.finished = Date.now();
+                    await save();
+                    continue;
+                }
+            }
             await host.enqueue({id:row.attempt, run:job.run, name:doc.name, stage:n.name, kind:n.kind,
                 shot:i+1, provider:job.external, role:job.role, brief:values.brief, reference:values.reference,
-                files:values.files || (values.file ? [values.file] : [])});
+                ...(plates ? {plates} : {files:values.files || (values.file ? [values.file] : [])})});
             job.queued = true;
             await save();
         }
@@ -273,6 +287,11 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
                         row.review = r;
                         out = {result:values.file, report:report(r)};
                     }
+                } else if (n.kind === "matchmove") {
+                    if (!delegated?.scene) throw Error(delegated?.summary || "No alignment returned by the MCP client");
+                    const {path,report} = await host.saveMatchmove(delegated.scene,row.attempt,row.job.solves);
+                    row.note = report;
+                    out = {result:path};
                 } else if (n.kind === "buildScene") {
                     if (!delegated?.scene) throw Error(delegated?.summary || "No scene returned by the MCP client");
                     out = {result:await host.saveScene(delegated.scene,row.attempt,values.file)};

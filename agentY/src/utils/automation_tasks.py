@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import base64
 from contextlib import contextmanager
+import hashlib
 import io
 import json
 import os
@@ -42,7 +43,10 @@ _SCENE_EXAMPLE = {"scene": {
 }}
 _SCENE_GUIDE = (
     "Build an editable 3D blockout matching the attached concept and brief. Reconstruct the camera, "
-    "foreground, midground, background, scale, silhouettes, palette and lighting. Use metres, Y up, "
+    "foreground, midground, background, scale, silhouettes, palette and lighting. "
+)
+_LAYOUT_GUIDE = (
+    "Use metres, Y up, "
     "XYZ rotations in degrees, centred unit primitives, horizontal XZ planes and vertical camera FOV. "
     "Return only scene data in the example format. Use 1–256 named objects (box, sphere, plane, "
     "cylinder, cone or torus) and 1–16 lights (point, spot, directional or area). Rotation is optional. "
@@ -51,7 +55,21 @@ _SCENE_GUIDE = (
 )
 
 
-def _scene_result(value):
+_ALIGN_GUIDE = (
+    "Build one editable environment from all the plates. Use shared landmarks, horizon, ground contact "
+    "and known dimensions to place each first view in that world. Check the last view against the move. "
+    "Use the scene schema below with placements in place of camera. Include every plate number once. "
+    "Position and target are in metres, roll is degrees around local +Z, scale is metres per solve unit. "
+    "Each solve has its own origin at frame zero, right +X, up +Y, forward -Z. End pose and landmark xyz "
+    "are in those local axes. Landmark uv is normalised from top left in the first image. Tripod has "
+    "rotation only. Static images have no measured motion. Estimate vertical fov only where null. "
+    "Spaces applies the measured camera paths and known FOV. Never return animation keys. "
+    "For each placement include a short note identifying the landmarks used and any uncertainty. "
+    "If there is too little evidence for a shared layout, return state unavailable and a summary. "
+)
+
+
+def _scene_result(value, plates=None):
     def fields(obj, *keys):
         if not isinstance(obj, dict) or set(obj).difference(keys):
             raise ValueError(f"Expected an object with fields {', '.join(keys)}")
@@ -66,14 +84,38 @@ def _scene_result(value):
             raise ValueError("Provide three XYZ coordinates")
         return [number(x, low) for x in v]
 
-    fields(value, "camera", "objects", "lights")
-    cam = value.get("camera")
-    fields(cam, "position", "target", "fov")
-    camera = {"position": vector(cam.get("position")), "target": vector(cam.get("target")),
-              "fov": number(cam.get("fov"), 1, 175)}
-    if camera["position"] == camera["target"]:
-        raise ValueError("Camera position and target must differ")
-    scene = {"camera": camera, "objects": [], "lights": []}
+    scene = {"objects": [], "lights": []}
+    if plates:
+        fields(value, "placements", "objects", "lights")
+        rows = value.get("placements")
+        if not isinstance(rows, list) or len(rows) != len(plates):
+            raise ValueError("Provide one placement per plate")
+        seen = set()
+        scene["placements"] = []
+        for row in rows:
+            fields(row, "plate", "position", "target", "scale", "roll", "fov", "note")
+            i = row.get("plate")
+            if type(i) is not int or not 1 <= i <= len(plates) or i in seen:
+                raise ValueError("Use each plate number once")
+            seen.add(i)
+            placement = {"plate": i, "position": vector(row.get("position")), "target": vector(row.get("target")),
+                         "roll": number(row.get("roll", 0), -360, 360), "scale": number(row.get("scale"), 0.000001)}
+            if placement["position"] == placement["target"]:
+                raise ValueError("Camera position and target must differ")
+            if "note" in row:
+                placement["note"] = _text(row["note"], "placement note", 600)
+            if plates[i-1]["fov"] is None:
+                placement["fov"] = number(row.get("fov"), 1, 175)
+            scene["placements"].append(placement)
+    else:
+        fields(value, "camera", "objects", "lights")
+        cam = value.get("camera")
+        fields(cam, "position", "target", "fov")
+        camera = {"position": vector(cam.get("position")), "target": vector(cam.get("target")),
+                  "fov": number(cam.get("fov"), 1, 175)}
+        if camera["position"] == camera["target"]:
+            raise ValueError("Camera position and target must differ")
+        scene["camera"] = camera
     for key, limit in (("objects", 256), ("lights", 16)):
         rows = value.get(key)
         if not isinstance(rows, list) or not 1 <= len(rows) <= limit:
@@ -102,6 +144,8 @@ def _validate(task, result):
         raise ValueError("Expected a result object")
     if result.get("state") == "unavailable":
         return {"state": "unavailable", "summary": _text(result.get("summary"), "reason"), "checks": []}
+    if task["kind"] == "matchmove":
+        return _scene_result(result.get("scene"), task["plates"])
     if task["kind"] == "buildScene":
         layout = _scene_result(result.get("scene"))
         layout["scene"]["camera"]["resolution"] = task["resolution"]
@@ -167,8 +211,47 @@ def _media(path):
     return [path, stat.st_size, stat.st_mtime_ns]
 
 
+def _matchmove_packet(plates):
+    # Matchmove has already decoded these views, including sequences and EXR.
+    # Only small JPEG snapshots leave the viewer, never a plate path or video.
+    from PIL import Image
+    if not isinstance(plates, list) or not 1 <= len(plates) <= 16:
+        raise ValueError("Provide 1–16 plates")
+    images, info = [], []
+    for i, plate in enumerate(plates, 1):
+        if not isinstance(plate, dict) or plate.get("mode") not in ("static", "free", "tripod"):
+            raise ValueError("Invalid plate")
+        name = _text(plate.get("name"), "plate name", 512)
+        frames = plate.get("frames")
+        if type(frames) is not int or frames < 1 or (frames == 1) != (plate["mode"] == "static"):
+            raise ValueError("Invalid frame count")
+        samples = plate.get("images")
+        indices = [0] if frames == 1 else [0, frames-1]
+        if not isinstance(samples, list) or len(samples) != len(indices):
+            raise ValueError("Missing plate previews")
+        for frame, jpeg in zip(indices, samples):
+            if not isinstance(jpeg, str) or len(jpeg) > 1024*1024:
+                raise ValueError("Invalid preview size")
+            with Image.open(io.BytesIO(base64.b64decode(jpeg, validate=True)), formats=["JPEG"]) as image:
+                if max(image.size) > 768:
+                    raise ValueError("Plate preview too large")
+                image.load()
+            images.append({"label": f"Plate {i} · {name} · frame {frame}", "jpeg": jpeg})
+        meta = {k: plate.get(k) for k in ("name", "frames", "width", "height", "fps", "mode", "rms",
+                                          "fov", "end", "landmarks")}
+        if len(json.dumps(meta, allow_nan=False)) > 8192:
+            raise ValueError("Too much plate metadata")
+        info.append({"plate": i, **meta})
+    return info, images
+
+
 def _windows(data):
     kind = data["kind"]
+    if kind == "matchmove":
+        plates, images = _matchmove_packet(data.get("plates"))
+        yield {"kind": kind, "brief": data["brief"], "first": 1, "last": len(plates),
+               "refs": [], "files": [], "plates": plates, "images": images}
+        return
     if kind == "buildScene":
         files = data.get("files")
         if not isinstance(files, list) or len(files) != 1 or not isinstance(files[0], str) or not qa.is_image(files[0]):
@@ -220,9 +303,9 @@ def enqueue(owner, body, allow_cli=False):
             raise ValueError("Automatic Codex is off. Enable AGENTY_AUTOMATION_CODEX=1 on the local host or use connected MCP.")
     elif provider not in CLIENTS:
         raise ValueError("Unknown reviewer")
-    if body.get("kind") == "buildScene" and provider not in CLIENTS:
+    if body.get("kind") in ("buildScene", "matchmove") and provider not in CLIENTS:
         raise ValueError("Scene building requires a connected MCP client")
-    if body.get("kind") not in ("qa", "sequence", "agent", "buildScene"):
+    if body.get("kind") not in ("qa", "sequence", "agent", "buildScene", "matchmove"):
         raise ValueError("Unknown Automation task")
     if type(body.get("shot")) is not int or body["shot"] < 1:
         raise ValueError("Invalid shot number")
@@ -230,7 +313,12 @@ def enqueue(owner, body, allow_cli=False):
     data["brief"] = _text(body.get("brief"), "a brief", 64000)
     for k in ("run", "name", "stage", "role"):
         data[k] = _text(body.get(k), k, 300)
+    if data["kind"] == "matchmove":
+        # Keep retries idempotent without copying images into every job header.
+        data["snapshot"] = hashlib.sha256(json.dumps(body.get("plates"), sort_keys=True).encode()).hexdigest()
     request = json.dumps(data)
+    if data["kind"] == "matchmove":
+        data["plates"] = body.get("plates")
     def exists(db):
         old = db.execute("SELECT * FROM jobs WHERE owner=? AND id=?", (owner,key)).fetchone()
         if not old:
@@ -324,7 +412,7 @@ def get_task(owner, ident, automatic=False):
         row = _load(db, owner, ident, automatic)
     task = json.loads(row["payload"])
     try:
-        images = _evidence(task)
+        images = task["images"] if task["kind"] == "matchmove" else _evidence(task)
     except (OSError, ValueError) as exc:
         unavailable(owner, ident, "Evidence unavailable. Check the source files and reset this stage.")
         raise ValueError("Evidence unavailable. Ask the artist to check the source files.") from exc
@@ -334,9 +422,17 @@ def get_task(owner, ident, automatic=False):
         db.execute("UPDATE tasks SET receipt=COALESCE(receipt,?) WHERE owner=? AND id=?",
                    (secrets.token_hex(12),owner,ident))
         receipt = _load(db,owner,ident,automatic)["receipt"]
+    if task["kind"] == "matchmove":
+        placements = [{"plate": p["plate"], "position": [0, 2, 8], "target": [0, 1, 0],
+                       "scale": 1, "roll": 0, "note": "Landmarks and uncertainty", **({"fov": 45} if p["fov"] is None else {})}
+                      for p in task["plates"]]
+        example = {k: _SCENE_EXAMPLE["scene"][k] for k in ("objects", "lights")}
+        return {**_header(row), "receipt": receipt, "brief": task["brief"], "images": images,
+                "plates": task["plates"], "instructions": _ALIGN_GUIDE + _LAYOUT_GUIDE,
+                "result_example": {"scene": {**example, "placements": placements}}}
     if task["kind"] == "buildScene":
         return {**_header(row), "receipt": receipt, "brief": task["brief"], "images": images,
-                "resolution": task["resolution"], "instructions": _SCENE_GUIDE, "result_example": _SCENE_EXAMPLE}
+                "resolution": task["resolution"], "instructions": _SCENE_GUIDE + _LAYOUT_GUIDE, "result_example": _SCENE_EXAMPLE}
     return {**_header(row), "receipt":receipt, "brief":task["brief"], "images":images,
             "measured":task.get("measured", []),
             "result_example": ({"reply":"Your answer"} if task["kind"]=="agent" else {
@@ -384,7 +480,7 @@ def status(owner, key):
         for stamp in task["files"] + task["refs"]:
             if _media(stamp[0]) != stamp:
                 raise ValueError("Media changed before collection. Reset this stage.")
-    if _header(rows[0])["kind"] in ("agent", "buildScene"):
+    if _header(rows[0])["kind"] in ("agent", "buildScene", "matchmove"):
         return {"result":json.loads(rows[0]["result"])}
     windows = []
     for row in rows:
