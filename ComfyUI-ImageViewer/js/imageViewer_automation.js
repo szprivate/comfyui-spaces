@@ -1,3 +1,4 @@
+import { comboChoices, defaultOp, operations, scalarTypes, valueGroups, valueKinds } from "./imageViewer_automationValues.js";
 // Automation is a document tab. The editor never mutates the source graph or
 // the open Comp, Motion or 3D tab. A saved run also owns its pending decisions.
 import { api } from "../../scripts/api.js";
@@ -11,7 +12,10 @@ import { showNodeMenu } from "./imageViewer_automationMenu.js";
 import { frameNodes, panGraph, zoomGraph } from "./imageViewer_graphNavigation.js";
 import { newComp, makeNode, addNode } from "./imageViewer_compModel.js";
 
-const stageLabel = n => modelStages.has(n.kind)
+const stageLabel = n => valueKinds.has(n.kind)
+    ? (Object.hasOwn(operations,n.kind) ? operations[n.kind][n.data.operator ?? defaultOp(n.kind)]+" · " : "") +
+        scalarTypes[builtins[n.kind][2][0].type]
+    : modelStages.has(n.kind)
     ? "LLM · "+(roles[n.provider] || providers[n.provider || "spaces"] || "Unassigned")
     : ({
     for:"Counted loop", each:"For each item", if:"Condition", merge:"Combine branches",
@@ -289,6 +293,10 @@ function editor(v, rec) {
         section("Open documents");
         for (const d of H.openDocuments(v)) entry(d.name,d.get);
         item("Refresh library",refresh);
+        for (const [label,kinds] of Object.entries(valueGroups)) {
+            section(label);
+            for (const kind of kinds) entry(builtins[kind][0],() => make(kind));
+        }
         section("Logic");
         for (const kind of ["if","merge","for","each"]) entry(builtins[kind][0],() => make(kind));
         section("Process & review");
@@ -484,7 +492,8 @@ function editor(v, rec) {
                     highlight();
                 },"socket");
                 b.disabled = rec.busy || (!output && n.locked.includes(p.id));
-                b.title = (output ? "Output" : "Input") + " · " + p.name + " · " + p.type;
+                b.dataset.type = scalarTypes[p.type] || p.type;
+                b.title = (output ? "Output" : "Input") + " · " + p.name + " · " + (scalarTypes[p.type] || p.type);
                 b.setAttribute("aria-label",b.title);
                 b.classList.toggle("wired",connected);
                 sockets.set(JSON.stringify([n.id,p.id,output]),b);
@@ -557,8 +566,14 @@ function editor(v, rec) {
         };
         const setting = (key,label,fallback) => field(label,n.data[key] ?? fallback,
             value => updateValue(n.data,key,value));
+        if (Object.hasOwn(operations,n.kind)) {
+            inspector.append(choice("Operation",operations[n.kind],n.data.operator ?? defaultOp(n.kind),value => {
+                n.data.operator = value;
+                changed(n);
+            }));
+        }
         if (typedLogic.has(n.kind)) {
-            const type = choice("Item type",{media:"Media",text:"Text"},n.data.type || "media",value => {
+            const type = choice("Item type",{media:"Media",text:"Text",int:"Int",float:"Float",boolean:"Boolean",combo:"Combo"},n.data.type || "media",value => {
                 n.data.type = value;
                 changed(n);
             });
@@ -662,7 +677,21 @@ function editor(v, rec) {
                 if (rec.busy || locked) return;
                 updateValue(n.values,p.id,value).catch(e => say(e.message));
             };
-            const input = field(p.name,n.values[p.id] ?? p.value,update,p.type === "text" || n.kind === "each");
+            const value = n.values[p.id] ?? p.value;
+            const options = comboChoices(n,p,globalThis.LiteGraph?.registered_node_types);
+            let input;
+            if (options.length) {
+                if (!options.includes(value)) options.unshift(value);
+                input = choice(p.name,Object.fromEntries(options.map(x => [x,x])),value,update);
+            } else if (p.type === "boolean" && n.kind !== "each") {
+                input = choice(p.name,{true:"True",false:"False"},String(value),x => update(x === "true"));
+            } else {
+                input = field(p.name,value,update,p.type === "text" || n.kind === "each");
+            }
+            if (n.kind !== "each" && (p.type === "int" || p.type === "float")) {
+                input.lastChild.type = "number";
+                input.lastChild.step = p.type === "int" ? "1" : "any";
+            }
             if (locked) input.lastChild.disabled = true;
             inspector.append(input);
             if (!locked && (p.type === "media" || p.id === "files")) {
@@ -746,6 +775,11 @@ function editor(v, rec) {
                     const b = button(r.decision ? "Approved" : r.branch || state,() => { current = n; detail(n,i); },"state");
                     b.dataset.state = r.state;
                     cell.append(b);
+                    if (valueKinds.has(n.kind) && r.out) {
+                        const text = div("filename",String(r.out.result));
+                        text.title = String(r.out.result);
+                        cell.append(text);
+                    }
                     const path = r.out?.[n.kind === "if" && mediaPorts.get(n.id) ? r.branch : mediaPorts.get(n.id)];
                     if (path) {
                         const name = div("filename",path.split(/[\\/]/).pop());
@@ -776,9 +810,9 @@ function editor(v, rec) {
         };
         for (const p of ports(n).outputs) {
             const value = r.out?.[p.id];
-            if (!value || p.id === "report") continue;
-            if (p.type === "text") {
-                inspector.append(div("note",value));
+            if (value == null || p.id === "report") continue;
+            if (Object.hasOwn(scalarTypes,p.type)) {
+                inspector.append(div("note",String(value)));
                 if (n.kind === "agent" && !rec.busy) inspector.append(button("Use lines as variations",() => {
                     const lines = make("variants");
                     lines.values.lines = value;

@@ -1,3 +1,4 @@
+import { evaluateValue, valueKinds } from "./imageViewer_automationValues.js";
 // File batches are zipped in editorial order. A scalar (e.g. the look reference)
 // broadcasts. Barriers require every upstream shot, including on resume.
 import { cast, order, ports, uid, invalidate } from "./imageViewer_automationModel.js";
@@ -33,7 +34,7 @@ export function clientPrompt(job) {
 
 const shots = s => s.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
 const barrier = n => n.kind === "sequence" || n.kind === "edit";
-const localStages = new Set(["files","variants","image","text","approval","for","each","if","merge"]);
+const localStages = new Set([...valueKinds,"files","variants","image","text","approval","for","each","if","merge"]);
 const skip = Symbol("inactive branch");
 function matches(op, value, target) {
     switch (op) {
@@ -81,7 +82,7 @@ export function planRun(doc, test = false) {
         if (n.kind === "each" || n.kind === "for") {
             repeats = cast("number",n.data.count ?? (n.kind === "for" ? 3 : 1));
             if (n.kind === "each" && !incoming.length) {
-                items = shots(n.values.item);
+                items = shots(String(n.values.item)).map(x => cast(n.data.type,x));
                 count = items.length;
             }
             if (!Number.isInteger(repeats) || repeats < 1 || repeats * count > 10000)
@@ -128,7 +129,7 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
             const sourceIndex = Math.floor(i/repeats);
             for (const p of inputs) {
                 const w = incoming.find(w => w.in === p.id);
-                if (!w) values[p.id] = cast(p.type, n.values[p.id] ?? p.value);
+                if (!w) values[p.id] = items ? items[sourceIndex] : cast(p.type, n.values[p.id] ?? p.value);
                 else {
                     const row = doc.runs[w.from]?.[sizes.get(w.from) === 1 ? 0 : sourceIndex];
                     if (row?.state === "skipped" || (row?.branch && row.branch !== w.out)) {
@@ -209,15 +210,16 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
             }
             try {
                 let out;
-                if (n.kind === "files" || n.kind === "variants") out = {result:shots(values.files || values.lines)[i]};
+                if (valueKinds.has(n.kind)) out = {result:evaluateValue(n,values)};
+                else if (n.kind === "files" || n.kind === "variants") out = {result:shots(values.files || values.lines)[i]};
                 else if (n.kind === "for") {
-                    out = {result:String(Number(n.data.start ?? 1)+i*Number(n.data.step ?? 1)),index:String(i+1)};
+                    out = {result:Number(n.data.start ?? 1)+i*Number(n.data.step ?? 1),index:i+1};
                 } else if (n.kind === "each") {
                     const j = Math.floor(i/repeats);
-                    out = {result:items ? items[j] : values.item,index:String(j+1),repeat:String(i%repeats+1)};
+                    out = {result:values.item,index:j+1,repeat:i%repeats+1};
                 } else if (n.kind === "if") {
                     const testValue = incoming.some(w => w.in === "test") ? values.test : values.test || values.item;
-                    row.branch = matches(n.data.operator ?? "equals",testValue,String(n.data.target ?? "")) ? "then" : "else";
+                    row.branch = matches(n.data.operator ?? "equals",String(testValue),String(n.data.target ?? "")) ? "then" : "else";
                     out = {[row.branch]:values.item};
                 } else if (n.kind === "merge") {
                     if (Object.keys(values).length !== 1) throw Error("Merge expects exactly one active branch per row");

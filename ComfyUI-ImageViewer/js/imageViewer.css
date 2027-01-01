@@ -3752,3 +3752,10 @@ audio.src-media { width: 90%; }
 }
 .au-marquee { position:absolute; z-index:4; pointer-events:none; border:1px solid var(--au-accent); background:#65d8d124; }
 .au-node:is([data-kind=for],[data-kind=each],[data-kind=if],[data-kind=merge]) .au-head { background:#43395c; }
+.au-root .au-socket[data-type=INT] { --socket:#83c990; }
+.au-root .au-socket[data-type=FLOAT] { --socket:#7db2ed; }
+.au-root .au-socket[data-type=BOOLEAN] { --socket:#ef929a; }
+.au-root .au-socket[data-type=STRING] { --socket:#e6c576; }
+.au-root .au-socket[data-type=COMBO] { --socket:#bf9be1; }
+.au-root button.au-socket[data-type] { border-color:var(--socket,#85cdd0); }
+.au-root button.au-socket[data-type].wired:not(:hover,.picked) { background:var(--socket,#85cdd0); }

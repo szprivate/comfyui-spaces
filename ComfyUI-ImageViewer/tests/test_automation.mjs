@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {blank, make, ports, materialize, connect, invalidate, copy, order} from "../js/imageViewer_automationModel.js";
+import {comboChoices} from "../js/imageViewer_automationValues.js";
 import {execute, approve, planRun} from "../js/imageViewer_automationRun.js";
 
 const link = (g,a,b,input="file",output="result") => connect(g,{from:a.id,to:b.id,in:input,out:output});
@@ -234,7 +235,7 @@ test("For and For Each expand in order, resume after test one and reject unbound
     assert.deepEqual(calls,["5"]);
     assert.equal(await execute(g,host),"Complete");
     assert.deepEqual(calls,["5","5","3","3","1","1"]);
-    assert.equal(g.runs[each.id][3].out.repeat,"2");
+    assert.equal(g.runs[each.id][3].out.repeat,2);
     assert.equal(await execute(g,host),"Complete");
     assert.equal(calls.length,6);
     for(const count of [0,-1,0.5,10001]) {
@@ -300,4 +301,65 @@ test("An entirely inactive sequence is skipped, including its external requests"
     link(g,list,gate,"item"); link(g,gate,review,"file","else");
     assert.equal(await execute(g,{}),"Complete");
     assert.deepEqual(Object.values(g.runs[review.id]).map(r=>r.state),["skipped","skipped"]);
+});
+
+test("ComfyUI definitions distinguish integer, float, combo, string and Boolean widgets",()=>{
+    const old = globalThis.LiteGraph;
+    globalThis.LiteGraph={registered_node_types:{Sample:{nodeData:{input:{
+        required:{seed:["INT"],strength:["FLOAT"],mode:[["A","B"]],flag:["BOOLEAN"]},
+        optional:{model:["COMBO",{options:["M"]}]}
+    }}}}};
+    try {
+        const node=make("workflow",{ui:{nodes:[{id:1,inputs:[{name:"label",type:"STRING"}]}]},
+            graph:{1:{class_type:"Sample",inputs:{seed:0,strength:1,mode:"A",flag:false,model:"M",label:""}}}});
+        node.exposed=Object.keys(node.data.graph[1].inputs).map(k=>JSON.stringify(["1",k]));
+        const p=ports(node).inputs;
+        assert.deepEqual(p.map(x=>x.type),["int","float","combo","boolean","combo","text"]);
+        assert.deepEqual(comboChoices(node,p[2],globalThis.LiteGraph.registered_node_types),["A","B"]);
+        assert.deepEqual(comboChoices(node,p[4],globalThis.LiteGraph.registered_node_types),["M"]);
+        assert.throws(()=>materialize(node,{[p[0].id]:2.5}),/integer/);
+        const g=blank(), real=make("float"), integer=make("int");
+        g.nodes=[real,integer,node];
+        assert.throws(()=>link(g,real,node,p[0].id),/Round to Int/);
+        link(g,integer,node,p[1].id);
+        assert.equal(materialize(node,{[p[1].id]:"0.25"}).graph[1].inputs.strength,0.25);
+    } finally {globalThis.LiteGraph=old;}
+});
+
+test("Typed values feed comparisons, conditional routing and arithmetic without a host",async ()=>{
+    const g=blank(), each=make("each",{type:"float"}), compare=make("compare",{operator:"greater"});
+    each.values.item="0\n1.5\n-2";
+    const gate=make("if",{type:"float",target:"true"}), math=make("math",{operator:"multiply"});
+    math.values.b=3;
+    const merge=make("merge",{type:"float"}), round=make("round");
+    g.nodes=[each,compare,gate,math,merge,round];
+    link(g,each,compare,"a"); link(g,compare,gate,"test"); link(g,each,gate,"item");
+    link(g,gate,math,"a","then"); link(g,math,merge,"then"); link(g,gate,merge,"else","else");
+    link(g,merge,round,"value");
+    assert.equal(await execute(g,{}),"Complete");
+    const results=n=>Object.values(g.runs[n.id]).map(r=>r.out.result);
+    assert.deepEqual(results(compare),[false,true,false]);
+    assert.deepEqual(results(merge),[0,4.5,-2]);
+    assert.deepEqual(results(round),[0,5,-2]);
+});
+
+test("Local string and Boolean operations, combo selection and invalid values",async ()=>{
+    const g=blank(), combo=make("combo"), join=make("join"), replace=make("replace"), length=make("stringLength");
+    combo.values={lines:"A\nB",index:2};
+    join.values={separator:"-",b:"day"};
+    replace.values={find:"day",replacement:"night"};
+    const flag=make("boolean"), negated=make("not"), logic=make("logic",{operator:"xor"});
+    g.nodes=[combo,join,replace,length,flag,negated,logic];
+    link(g,combo,join,"a"); link(g,join,replace,"string"); link(g,replace,length,"string");
+    link(g,flag,negated,"value"); link(g,negated,logic,"a");
+    assert.equal(await execute(g,{}),"Complete");
+    assert.equal(g.runs[replace.id][0].out.result,"B-night");
+    assert.equal(g.runs[length.id][0].out.result,7);
+    assert.equal(g.runs[logic.id][0].out.result,true);
+    const bad=make("int"); bad.values.value=1.5;
+    assert.throws(()=>planRun({...blank(),nodes:[bad]}),/integer/);
+    const div=make("math",{operator:"divide"});
+    g.nodes.push(div);
+    assert.equal(await execute(g,{}),"Needs attention");
+    assert.equal(g.runs[div.id][0].state,"error");
 });

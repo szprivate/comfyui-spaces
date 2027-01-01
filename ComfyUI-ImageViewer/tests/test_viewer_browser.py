@@ -239,6 +239,32 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(view()[2], original[2], "Adding from the library preserves manual zoom")
         self.assertEqual(self.errors, [])
 
+    def test_automation_typed_values(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(5000)
+        pg.on("dialog", lambda d: d.accept())
+        pg.evaluate("()=>__panel.newSpaceTab('automation')")
+        root = pg.locator(".au-root:visible").first
+        lib = root.locator(".au-lib")
+        for label in ("Int", "String", "Compare", "Combo", "Boolean Logic", "Join Strings"):
+            lib.get_by_text(label,exact=True).wait_for()
+        lib.get_by_text("Float",exact=True).click()
+        value = root.locator(".au-inspector input[type=number]")
+        value.fill("2.5")
+        value.blur()
+        lib.get_by_text("Math",exact=True).click()
+        root.get_by_role("combobox",name="Operation").select_option("multiply")
+        root.locator("[data-kind=float] .au-out button").click()
+        root.locator("[data-kind=math] .au-in button").first.click()
+        value.fill("4")
+        value.blur()
+        lib.get_by_text("Boolean",exact=True).click()
+        root.get_by_role("combobox",name="Value").select_option("false")
+        root.get_by_text("Run all", exact=True).click()
+        root.get_by_text("Complete", exact=True).wait_for()
+        self.assertEqual(root.locator(".au-runs .au-filename").all_inner_texts(), ["2.5","10","false"])
+        self.assertEqual(self.errors, [])
+
     def test_automation_logic_and_marquee(self):
         pg = self.page("tabs")
         pg.set_default_timeout(5000)

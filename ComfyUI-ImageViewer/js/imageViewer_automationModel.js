@@ -1,3 +1,4 @@
+import { scalarTypes, valueSpecs, workflowTypes } from "./imageViewer_automationValues.js";
 // A stage owns a snapshot. Ports are derived from that snapshot, never arbitrary
 // property paths supplied by an automation file. Edges address stable port keys.
 export const copy = value => JSON.parse(JSON.stringify(value));
@@ -16,8 +17,9 @@ export const branchTests = {
 };
 export const typedLogic = new Set(["each","if","merge"]);
 export const builtins = {
-    for: ["For", [], [out("result","Value","text"),out("index","Iteration","text")]],
-    each: ["For Each", [input("item","Item","media")], [out("result","Item"),out("index","Item number","text"),out("repeat","Iteration","text")]],
+    ...valueSpecs(input,out),
+    for: ["For", [], [out("result","Value","int"),out("index","Iteration","int")]],
+    each: ["For Each", [input("item","Item","media")], [out("result","Item"),out("index","Item number","int"),out("repeat","Iteration","int")]],
     if: ["If / Else", [input("item","Item","media"),input("test","Test instead of item","text")],
         [out("then","Then"),out("else","Else")]],
     merge: ["Merge", [input("then","Then","media"),input("else","Else","media")], [result]],
@@ -47,8 +49,8 @@ export function describe(kind, data = {}) {
     if (Object.hasOwn(builtins, kind)) {
         const [name, inputs, outputs] = builtins[kind];
         const spec = {name, inputs:copy(inputs), outputs:copy(outputs)};
-        if (typedLogic.has(kind) && data.type === "text") {
-            for (const p of [...spec.inputs,...spec.outputs]) p.type = "text";
+        if (typedLogic.has(kind) && Object.hasOwn(scalarTypes,data.type)) {
+            for (const p of [...spec.inputs,...spec.outputs]) if (p.type === "media") p.type = data.type;
         }
         return spec;
     }
@@ -77,7 +79,9 @@ export function describe(kind, data = {}) {
                     (!Object.hasOwn(data.graph,p.id) && id.endsWith(":" + p.id) &&
                     Object.keys(data.graph).filter(key => key.endsWith(":" + p.id)).length === 1)));
                 const media = /^(image|video|audio|mask|file|path)$/i.test(k) && /load/i.test(node.class_type);
-                const type = media ? "media" : typeof v === "string" ? "text" : typeof v;
+                const declared = data.types?.[JSON.stringify([id,k])];
+                const type = media ? "media" : Object.hasOwn(scalarTypes,declared) ? declared :
+                    typeof v === "string" ? "text" : typeof v;
                 const show = chosen.length ? !!pick : media || /^(text|prompt|seed|denoise|strength)$/.test(k);
                 inputs.push({ ...input(JSON.stringify([id, k]), pick?.label || name + " · " + k, type, v, show),
                     path: ["graph", id, "inputs", k] });
@@ -122,6 +126,8 @@ export function describe(kind, data = {}) {
 }
 
 export function make(kind, data = {}, name) {
+    if (kind === "workflow" && !data.types)
+        data = {...data,types:workflowTypes(data.graph,data.ui,globalThis.LiteGraph?.registered_node_types)};
     const spec = describe(kind, data);
     return { id: uid(), kind, name: name || spec.name, data: copy(data), values: {}, locked: [], modes: {},
         exposed: spec.inputs.filter(p => p.show).map(p => p.id), outputs: spec.outputs.map(p => p.id),
@@ -138,8 +144,9 @@ export function ports(node) {
 }
 
 export function cast(type, v) {
-    if (type === "number") {
+    if (["number","float","int"].includes(type)) {
         if (String(v).trim() === "" || !Number.isFinite(Number(v))) throw Error("Expected a number");
+        if (type === "int" && !Number.isSafeInteger(Number(v))) throw Error("Expected a safe integer");
         return Number(v);
     }
     if (type === "boolean") {
@@ -178,8 +185,14 @@ export function order(doc, complete = true) {
             const a = prev && ports(prev).outputs.find(p => p.id === w.out);
             const b = inputs.find(p => p.id === w.in);
             if (!a || !b || used.has(w.in) || n.locked.includes(w.in)) throw Error(n.name + " has an invalid or locked connection");
-            if (a.type !== b.type && !(a.type === "text" && ["number","boolean"].includes(b.type)))
-                throw Error("Cannot connect " + a.type + " to " + b.type);
+            const numeric = ["number","float","int"];
+            const scalar = type => type === "number" || Object.hasOwn(scalarTypes,type);
+            const compatible = a.type === b.type ||
+                (scalar(a.type) && ["text","combo"].includes(b.type)) ||
+                (a.type === "text" && scalar(b.type)) ||
+                (numeric.includes(a.type) && numeric.includes(b.type) && b.type !== "int");
+            if (!compatible) throw Error("Cannot connect " + a.type + " to " + b.type +
+                (b.type === "int" ? ". Use Round to Int for fractional values." : ""));
             used.add(w.in);
             visit(prev);
         }
@@ -195,8 +208,9 @@ export function order(doc, complete = true) {
                 throw Error("Run hooks in ComfyUI or import the baked processing graph. Hook execution would be skipped here.");
             for (const p of inputs) {
                 if (used.has(p.id)) continue;
-                const v = cast(p.type, n.values[p.id] ?? p.value);
-                if ((["brief","file","files","lines","item"].includes(p.id) || (p.type === "media" && n.kind === "workflow")) && !v.trim()) throw Error(n.name + " needs " + p.name);
+                const raw = n.values[p.id] ?? p.value;
+                const v = n.kind === "each" ? raw : cast(p.type,raw);
+                if ((["brief","file","files","lines","item"].includes(p.id) || (p.type === "media" && n.kind === "workflow")) && !String(v).trim()) throw Error(n.name + " needs " + p.name);
                 if (n.kind === "edit" && v <= 0) throw Error("Cut length and FPS must be positive");
             }
         }

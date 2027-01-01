@@ -59,6 +59,22 @@ Select one or more nodes and press **Delete** or **Backspace**, or choose **Remo
 - **Agent task** takes a brief and an optional reference. Its reply is text. To storyboard a scene, ask for one self-contained image prompt per line in edit order. Open the reply, choose **Use lines as variations**, check the shot list and wire it to the prompt of an image workflow. Answer any follow-up questions in the Agent panel.
 - Send the boards through **Sequence QA** and **Artist approval** to **Assemble cut**. Choose seconds per shot and FPS. Open the resulting OTIO in [Edit](edit.md) to refine timing and cuts.
 
+### Values and operations
+
+Press **Tab** to search for a node by name or category. Hover over a socket for its type. These nodes run locally without a model call.
+
+| Category | Nodes | Example |
+| --- | --- | --- |
+| Values | Int, Float, Boolean, String, Combo | Set a seed, strength, switch, prompt or list choice. Combo selects a line by number, starting at 1. |
+| Math & comparison | Math, Round to Int, Compare, Boolean Logic, Not | Multiply a width by a scale factor, then round the result before connecting it to an integer input. |
+| Strings | Join Strings, Replace String, String Length, String Case | Combine a shared style with a shot description and replace a placeholder in a prompt. |
+
+For a conditional variation, connect **For → Value** to **Compare → A**, set the operation to **>** and B to 3. Wire the Boolean result to **If / Else → Test instead of item**. Choose **Equals** and enter `true` in **Compare with**. Connect the items to be routed to **Item**.
+
+When adding a workflow, Spaces reads ComfyUI’s registered input definitions and saved socket types. **INT** accepts safe whole numbers, **FLOAT** accepts finite numbers, **BOOLEAN** accepts true or false, and **STRING** carries text. **COMBO** uses the installed choices where available. An integer can feed a float. Use **Round to Int** for the reverse. Without type metadata, numeric widgets retain the generic number type. Reimport older workflow snapshots to pick up the new types.
+
+Media passes between workflow nodes as files. Keep in-memory objects such as MODEL, CLIP, VAE, CONDITIONING and LATENT inside a ComfyUI workflow.
+
 ### Logic and loops
 
 Press **Tab** and search for **Logic**. These nodes run locally. A loop produces an ordered batch for the connected nodes. Each iteration has its own checkpoint. Keep the graph flowing forward without wiring an output back to an earlier node.
