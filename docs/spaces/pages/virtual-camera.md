@@ -8,7 +8,7 @@ Use a phone or Quest as a camera in Image Viewer’s 3D space. Each take is an i
 
 Open **Window → Virtual Camera** in 3D. Choose a perspective camera under **Start from**, or use the current view. **Camera rig** creates a moving platform. **Lens** controls the shot and **Tracking** controls smoothing, scale, horizon and axis locks. While paired, the connection and recording controls stay at the top. Expand **Takes** to open a saved camera.
 
-For a Quest, set up **Quest scene** before pairing. Use **Quest USB** with a data cable or **Pair device · Wi-Fi** with trusted HTTPS. In Quest Browser, choose a tracking source and camera view. **Enter AR** opens Passthrough with the frame visible. **Enter VR** opens an immersive workspace.
+For a Quest, set up **Quest scene** before pairing. Use **Quest USB** with a data cable or **Pair phone** for Wi-Fi with trusted HTTPS. In Quest Browser, choose a tracking source and camera view. **Enter AR** opens Passthrough with the frame visible. **Enter VR** opens an immersive workspace.
 
 ![Quest camera setup with desktop streaming selected](../images/quest-start.png)
 
@@ -162,7 +162,7 @@ On subsequent sessions start at step 3. For the following commands substitute th
 2. Connect both devices to the same trusted Wi-Fi. On the computer, open ComfyUI on its own loopback address, for example [localhost on port 8188](http://127.0.0.1:8188/). Leave ComfyUI bound to loopback.
 3. Open a 3D scene, choose one perspective view, then **Window → Virtual Camera**. Start from the current view or a perspective camera without a look-at target. Set the playhead to the first frame of the take.
 4. Choose **Quest scene → Send** before pairing. Choose **Monitor only** to keep geometry on the computer. Leave **Allow object moves** off unless you want to move items.
-5. Click **Pair device · Wi-Fi**. If prompted, select the computer’s Wi-Fi IP. Allow the local network connection in the host firewall. Bookmark the displayed address on Quest and enter the six-digit code, or scan the QR or use **Copy pairing link**. Pair within three minutes. Five incorrect attempts disable code entry for that session. Disconnect and pair again to get a new code. Keep the link and code private. One device can connect per session.
+5. Click **Pair phone**. If prompted, select the computer’s Wi-Fi IP. Allow the local network connection in the host firewall. Bookmark the displayed address on Quest and enter the six-digit code, or scan the QR or use **Copy pairing link**. Pair within three minutes. Five incorrect attempts disable code entry for that session. Disconnect and pair again to get a new code. Keep the link and code private. One device can connect per session.
 6. Hold your device where you want the shot to start and press **Recenter**. Try **Save pose** for one camera, or **Record take** and **Stop & save** for animation. Stay on this 3D tab until the take is saved. Disconnect before switching projects or rendering.
 
 **iPhone with the ARKit app** works with the automatically generated certificate. **Browser motion and Quest WebXR** need an HTTPS origin trusted by the device. See the browser setup below before using those modes.
@@ -200,7 +200,7 @@ Drag the **Move** and **Look** sticks together to travel and turn. Release eithe
 Tap **⛶** for full screen. If Safari restricts page fullscreen, use its Home Screen web app mode.
 
 1. With the controller open in Safari, tap **Share → Add to Home Screen**. Enable **Open as Web App** if offered and tap **Add**.
-2. Finish any recording. In Image Viewer click **Disconnect**, then **Pair device · Wi-Fi**.
+2. Finish any recording. In Image Viewer click **Disconnect**, then **Pair phone**.
 3. Open **Virtual Camera** from the Home Screen and enter the new six-digit code. Pair on the Mac before opening the icon each time.
 
 The icon opens the controller address without the previous pairing token. Keep the same host and port. If the address changes, add the current page again. Web app mode still needs a trusted HTTPS connection for Motion.

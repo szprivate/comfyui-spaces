@@ -78,7 +78,7 @@ export function initVirtualCamera(panel) {
     const bar=add(body,"div","","vc-bar");
     bar.append(status);
     const controls=add(bar,"div","","vc-controls");
-    const pair=button(controls,"Pair device · Wi-Fi",()=>connect(false));
+    const pair=button(controls,"Pair phone",()=>connect(false));
     pair.title="Pair a phone or Quest over Wi-Fi";
     const quest=button(controls,"Quest USB",()=>connect(true));
     quest.classList.add("vc-primary");

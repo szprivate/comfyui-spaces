@@ -391,6 +391,7 @@ class DockSplitTests(unittest.TestCase):
             window.input=data=>socket.onmessage({data:JSON.stringify({event:'input',data})});
         }""")
         body = pg.locator("#vcam-panel .vc-body:visible")
+        self.assertTrue(body.get_by_role("button", name="Pair phone", exact=True).is_visible())
         bypass = body.get_by_label("Bypass size limits")
         self.assertFalse(bypass.is_checked())
         mode = body.get_by_label("Send")
