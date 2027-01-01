@@ -99,6 +99,188 @@ class BrowserTests(unittest.TestCase):
         }"""))
         self.assertEqual(self.errors, [])
 
+    def test_automation_canvas_picker(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(4500)
+        pg.evaluate("()=>__panel.newSpaceTab('automation')")
+        root = pg.locator(".au-root:visible").first
+        canvas = root.locator(".au-stage")
+        search = canvas.get_by_role("combobox", name="Search nodes")
+        options = canvas.get_by_role("option")
+        pg.keyboard.press("Tab")
+        search.wait_for()
+        self.assertTrue(search.evaluate("e => e.matches(':focus')"))
+        self.assertNotIn("Manage workflows…", options.all_inner_texts())
+        pg.keyboard.type("missing")
+        pg.keyboard.press("Enter")
+        canvas.get_by_text("No matching nodes").wait_for()
+        pg.keyboard.press("Escape")
+        search.wait_for(state="detached")
+        self.assertEqual(canvas.locator(".au-node").count(), 0)
+
+        # Zoom before placing the first node, including over the empty-state hint.
+        canvas.hover(position={"x": 45, "y": 45})
+        pg.mouse.wheel(0, 250)
+        pg.wait_for_function("""() => __panel.vtTabsOf('automation')[0].el.querySelector('.au-world')
+            .style.transform.indexOf('scale(1)') === -1""")
+        transform = canvas.locator(".au-world").evaluate("e => e.style.transform")
+        canvas.dblclick(position={"x": 70, "y": 255})
+        search.fill("shots")
+        canvas.get_by_role("option", name="Shots", exact=True).click()
+        node = canvas.locator('[data-kind="files"]')
+        node.wait_for()
+        self.assertEqual(canvas.locator(".au-world").evaluate("e => e.style.transform"), transform)
+        for axis, pos in (("x", 70), ("y", 255)):
+            self.assertAlmostEqual(node.bounding_box()[axis] - canvas.bounding_box()[axis], pos, delta=1)
+
+        canvas.hover(position={"x": 330, "y": 95})
+        pg.keyboard.press("Tab")
+        pg.keyboard.type("qa")
+        self.assertEqual(options.all_inner_texts(), ["Shot QA", "Sequence QA"])
+        pg.keyboard.press("ArrowDown")
+        pg.keyboard.press("Enter")
+        review = canvas.locator('[data-kind="sequence"]')
+        review.wait_for()
+        self.assertAlmostEqual(review.bounding_box()["x"] - canvas.bounding_box()["x"], 330, delta=1)
+        review.locator(".au-head").dblclick()
+        self.assertEqual(search.count(), 0)
+        root.get_by_text("+ Add node", exact=True).click()
+        search.wait_for()
+        canvas.click(position={"x": 30, "y": 30})
+        search.wait_for(state="detached")
+        self.assertEqual(canvas.locator(".au-node").count(), 2)
+        self.assertEqual(self.errors, [])
+
+    def test_automation_picker_placement(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(4500)
+        pg.evaluate("()=>__panel.newSpaceTab('automation')")
+        root = pg.locator(".au-root:visible").first
+        canvas = root.locator(".au-stage")
+        root.get_by_text("+ Add node", exact=True).click()
+        pg.keyboard.press("Enter")
+        pg.keyboard.press("Tab")
+        pg.keyboard.type("reference")
+        pg.keyboard.press("Enter")
+        shots = canvas.locator('[data-kind="files"]').bounding_box()
+        ref = canvas.locator('[data-kind="image"]').bounding_box()
+        self.assertGreater(ref["y"], shots["y"] + shots["height"])
+
+        # A menu and the resulting node should both be reachable at the bottom right.
+        box = canvas.bounding_box()
+        canvas.dblclick(position={"x": box["width"] - 4, "y": box["height"] - 4})
+        menu = canvas.locator(".au-node-menu").bounding_box()
+        pg.keyboard.type("approval")
+        pg.keyboard.press("Enter")
+        node = canvas.locator('[data-kind="approval"]').bounding_box()
+        for item in (menu, node):
+            self.assertLessEqual(item["x"] + item["width"], box["x"] + box["width"])
+            self.assertLessEqual(item["y"] + item["height"], box["y"] + box["height"])
+        self.assertEqual(self.errors, [])
+
+    def test_automation_pan_zoom_and_frame(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(4500)
+        pg.evaluate("()=>__panel.newSpaceTab('automation')")
+        root = pg.locator(".au-root:visible").first
+        canvas = root.locator(".au-stage")
+        root.get_by_text("Review a sequence", exact=True).click()
+
+        def view():
+            return canvas.evaluate("""e => {
+                const m = new DOMMatrix(getComputedStyle(e.querySelector('.au-world')).transform);
+                return [m.e,m.f,m.a];
+            }""")
+
+        def drag(x, y, button="left"):
+            pg.mouse.move(x, y)
+            pg.mouse.down(button=button)
+            pg.mouse.move(x + 32, y + 24, steps=5)
+            pg.mouse.up(button=button)
+
+        original = view()
+        r = canvas.bounding_box()
+        x, y = r["x"] + 20, r["y"] + 20
+        drag(x, y)
+        pg.keyboard.down("Alt")
+        drag(x, y)
+        pg.keyboard.up("Alt")
+        # A middle-button pan can start even on a different node's header.
+        header = root.locator(".au-head", has_text="Reference").bounding_box()
+        drag(header["x"]+10, header["y"]+10, "middle")
+        before = view()
+        self.assertAlmostEqual(before[0]-original[0], 96, delta=1)
+        self.assertAlmostEqual(before[1]-original[1], 72, delta=1)
+        self.assertEqual(root.locator(".au-node.selected").get_attribute("data-kind"), "files")
+        canvas.hover(position={"x": 180, "y": 120})
+        pg.mouse.wheel(0, -300)
+        pg.wait_for_function("""s => {
+            const world = __panel.vtTabsOf('automation')[0].el.querySelector('.au-world');
+            return new DOMMatrix(getComputedStyle(world).transform).a > s;
+        }""", arg=before[2])
+        after = view()
+        self.assertAlmostEqual(after[2]/before[2], 1.568312, places=4)  # Comp's exp(0.45)
+        for i, pointer in enumerate((180, 120)):
+            self.assertAlmostEqual((pointer-before[i])/before[2], (pointer-after[i])/after[2], delta=1)
+        # Wheel scrolling the node list leaves the graph alone.
+        pg.keyboard.press("Tab")
+        canvas.locator(".au-node-list").hover()
+        pg.mouse.wheel(0, 250)
+        pg.wait_for_function("""() => __panel.vtTabsOf('automation')[0].el.querySelector('.au-node-list').scrollTop > 0""")
+        self.assertEqual(view(), after)
+        pg.keyboard.press("Escape")
+        pg.keyboard.press("f")
+        self.assertEqual(view(), original)
+        self.assertEqual(root.locator(".au-node.selected").get_attribute("data-kind"), "files")
+        canvas.click(position={"x": 10, "y": 10})
+        self.assertEqual(root.locator(".au-node.selected").count(), 0)
+        drag(x, y)
+        root.locator(".au-lib").get_by_text("Variations", exact=True).click()
+        self.assertEqual(view()[2], original[2], "Adding from the library preserves manual zoom")
+        self.assertEqual(self.errors, [])
+
+    def test_automation_canvas_delete(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(4500)
+        pg.evaluate("()=>__panel.newSpaceTab('automation')")
+        root = pg.locator(".au-root:visible").first
+        root.get_by_text("Review a sequence", exact=True).click()
+        nodes = root.locator(".au-node")
+        self.assertEqual(nodes.count(), 4)
+        # Typing in inspector fields and the menu must never remove graph nodes.
+        field = root.locator("textarea")
+        field.fill("test")
+        field.press("Backspace")
+        self.assertEqual(field.input_value(), "tes")
+        field.press("Tab")
+        self.assertEqual(root.locator(".au-node-menu").count(), 0)
+        root.locator(".au-head", has_text="Sequence QA").click()
+        pg.keyboard.press("Tab")
+        pg.keyboard.press("Delete")
+        pg.keyboard.press("Escape")
+        self.assertEqual(nodes.count(), 4)
+        # The QA node has two inputs and two outputs. Only downstream runs expire.
+        pg.evaluate("""() => {
+            const g = __panel.vtTabsOf("automation")[0].graph;
+            for (const n of g.nodes) g.runs[n.id] = {0:{state:"done"}};
+        }""")
+        pg.keyboard.press("Delete")
+        self.assertEqual(nodes.count(), 3)
+        self.assertEqual(root.locator(".au-world path").count(), 0)
+        self.assertEqual(pg.evaluate("""() => {
+            const g = __panel.vtTabsOf("automation")[0].graph;
+            return g.nodes.filter(n => n.id in g.runs).map(n => n.kind);
+        }"""), ["files", "image"])
+        root.locator(".au-head", has_text="Reference").click()
+        pg.keyboard.press("Backspace")
+        self.assertEqual(nodes.count(), 2)
+        root.get_by_text("Run", exact=True).click()
+        pg.keyboard.press("Tab")
+        self.assertEqual(root.locator(".au-node-menu").count(), 0)
+        root.get_by_text("Build", exact=True).click()
+        self.assertEqual(nodes.count(), 2)
+        self.assertEqual(self.errors, [])
+
     def test_automation_workflow_library(self):
         pg = self.page("tabs")
         pg.set_default_timeout(5000)
@@ -134,6 +316,11 @@ class BrowserTests(unittest.TestCase):
         lib.get_by_text("Previous automation", exact=True).wait_for()
         self.assertNotIn("draft", lib.inner_text().lower())
         self.assertNotIn("look.json", lib.inner_text())
+        pg.keyboard.press("Tab")
+        menu = root.locator(".au-node-menu")
+        self.assertNotIn("draft", menu.inner_text().lower())
+        self.assertNotIn("look.json", menu.inner_text())
+        pg.keyboard.press("Escape")
         self.assertEqual(pg.evaluate("requests"), [])
         lib.get_by_text("Manage workflows…", exact=True).click()
         root.get_by_placeholder("Find a workflow").fill("look")
@@ -147,7 +334,9 @@ class BrowserTests(unittest.TestCase):
         pg.reload()
         pg.wait_for_function("window.__ready")
         pg.evaluate("()=>__panel.newSpaceTab('automation')")
-        approved.click()
+        approved.wait_for()
+        pg.keyboard.press("Tab")
+        menu.get_by_text("team/look.json", exact=True).click()
         root.locator(".au-node").wait_for()
         self.assertEqual(pg.evaluate("__panel.vtTabsOf('automation')[0].graph.nodes[0].data.graph[1].inputs.image"),
                          "first.png")

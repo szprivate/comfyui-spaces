@@ -7,6 +7,8 @@ import { execute, planRun, approve, retry, repairTargets, providers, roles, mode
     resolveProvider, externalJobs, clientPrompt } from "./imageViewer_automationRun.js";
 import * as H from "./imageViewer_automationHost.js";
 import { workflowLibrary } from "./imageViewer_automationLibrary.js";
+import { showNodeMenu } from "./imageViewer_automationMenu.js";
+import { frameNodes, panGraph, zoomGraph } from "./imageViewer_graphNavigation.js";
 import { newComp, makeNode, addNode } from "./imageViewer_compModel.js";
 
 const stageLabel = n => modelStages.has(n.kind)
@@ -57,7 +59,7 @@ export const AutomationMixin = {
     _automationTabKind() {
         return {
             build: rec => { rec.ui = editor(this,rec); },
-            shown: rec => rec.ui.refresh(),
+            shown: rec => rec.ui.shown(),
             isDirty: rec => !!(rec.busy || rec.dirty),
             dirtyText: rec => rec.busy ? "Stop after the current job and close this automation?" : "Close without saving the latest changes?",
             dispose: rec => { rec.stop = true; rec.closed = true; },
@@ -79,11 +81,16 @@ function editor(v, rec) {
     const title = el("input","title");
     title.setAttribute("aria-label","Automation name");
     status.setAttribute("role","status");
+    stage.tabIndex = 0;
+    stage.setAttribute("aria-label","Automation canvas");
+    stage.setAttribute("aria-keyshortcuts","Tab Delete Backspace F");
+    const focusCanvas = () => stage.focus({preventScroll:true});
     stage.append(world);
     main.append(library,stage,runs,inspector);
     root.append(bar,main,status);
     rec.el.append(root);
-    let g = rec.graph, current, picked, mode = "Build", offset = [28,42], zoom = 1, saved = [];
+    let g = rec.graph, current, picked, mode = "Build", saved = [];
+    const view = {x:28,y:42,s:1,manual:false};
     let writes = Promise.resolve(), revision = 0;
     const roleKey = "Spaces.Automation.roles." + (api.user || "default");
     const roleMap = () => JSON.parse(localStorage.getItem(roleKey) || "{}");
@@ -130,21 +137,26 @@ function editor(v, rec) {
         persist().catch(e => say("Could not save · " + e.message));
     }
     function transform() {
-        world.style.transform = "translate(" + offset.join("px,") + "px) scale(" + zoom + ")";
-        stage.style.backgroundPosition = offset.join("px ")+"px";
-        stage.style.backgroundSize = (22*zoom)+"px "+(22*zoom)+"px";
+        const {x,y,s} = view;
+        world.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+        stage.style.backgroundPosition = `${x}px ${y}px`;
+        stage.style.backgroundSize = `${22*s}px ${22*s}px`;
     }
     function fit() {
         if (!g?.nodes.length || !stage.clientWidth) return;
-        const x = Math.min(...g.nodes.map(n => n.x)), y = Math.min(...g.nodes.map(n => n.y));
-        const w = Math.max(...g.nodes.map(n => n.x+224))-x;
-        const h = Math.max(...g.nodes.map(n => n.y+cards.get(n.id).offsetHeight))-y;
-        zoom = Math.max(.18,Math.min(1,(stage.clientWidth-48)/w,(stage.clientHeight-48)/h));
-        offset = [(stage.clientWidth-w*zoom)/2-x*zoom,(stage.clientHeight-h*zoom)/2-y*zoom];
+        view.manual = false;
+        Object.assign(view,frameNodes(stage,g.nodes,n => {
+            const card = cards.get(n.id);
+            return [card.offsetWidth,card.offsetHeight];
+        }));
         transform();
     }
-    function add(n, x, y) {
-        if (!n || rec.busy) return;
+    function moveView() {
+        view.manual = true;
+        transform();
+    }
+    function add(n, x, y, keepView = view.manual) {
+        if (!n || rec.busy || rec.closed) return;
         mode = "Build";
         n.x = x ?? (g.nodes.length ? Math.max(...g.nodes.map(a => a.x))+290 : 0);
         n.y = y ?? 0;
@@ -152,7 +164,28 @@ function editor(v, rec) {
         current = n;
         picked = null;
         changed();
-        fit();
+        if (keepView) {
+            // Pan only as far as needed to see the new node. A tall workflow
+            // still needs its header in reach even if its ports don't all fit.
+            const card = cards.get(n.id);
+            const reveal = (pos, size, viewport) =>
+                Math.max(12,Math.min(pos,viewport-size*view.s-12))-pos;
+            view.x += reveal(n.x*view.s+view.x,card.offsetWidth,stage.clientWidth);
+            view.y += reveal(n.y*view.s+view.y,card.offsetHeight,stage.clientHeight);
+            transform();
+        } else fit();
+        focusCanvas();
+    }
+    function removeNode(n) {
+        if (!n || rec.busy || rec.closed || mode !== "Build") return;
+        // Follow outgoing wires before removing them so downstream reviews expire too.
+        invalidate(g,n.id);
+        g.nodes = g.nodes.filter(a => a !== n);
+        g.wires = g.wires.filter(w => w.from !== n.id && w.to !== n.id);
+        current = picked = null;
+        changed();
+        focusCanvas();
+        say("Removed " + n.name);
     }
     function wire(from, to, input, output = "result") {
         connect(g,{from:from.id,out:output,to:to.id,in:input});
@@ -190,7 +223,7 @@ function editor(v, rec) {
         wire(qa,human,"file");
         wire(qa,human,"note","report");
         current = shots;
-        changed(); fit();
+        changed(); fit(); focusCanvas();
     }
     function exportFile() {
         const a = el("a");
@@ -199,11 +232,11 @@ function editor(v, rec) {
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href),3000);
     }
-    async function importFile() {
+    async function browseNode() {
         const file = await v._cpWfBrowse();
         if (!file || rec.busy) return;
         const data = file.json;
-        if (data.automation !== 1) return add(await H.importNode(data,file.name));
+        if (data.automation !== 1) return H.importNode(data,file.name);
         const graph = {...data,id:uid(),runId:undefined,runs:{}};
         if (!graph.nodes.every(n => /^[a-z0-9-]+$/i.test(n.id) && !Object.hasOwn(Object.prototype,n.id) &&
             Number.isFinite(n.x) && Number.isFinite(n.y))) throw Error("Invalid node");
@@ -212,35 +245,41 @@ function editor(v, rec) {
     }
     const workflows = workflowLibrary({v, rec, el, div, button, say, inspector, inspect, drawLibrary,
         store:(method,arg) => store(method,arg,"approved")});
+    let nodeChoices = [];
     function drawLibrary() {
         library.replaceChildren();
-        const section = name => library.append(div("heading",name));
+        nodeChoices = [];
+        let group;
+        const section = name => { group = name; library.append(div("heading",name)); };
         const item = (name,fn) => {
             const b = button(name,fn,"item");
             b.disabled = rec.busy;
             b.title = name;
             library.append(b);
         };
-        function entry(name,get,parent = library) {
+        function entry(name,get,parent = library,draggable = true) {
+            // Only node factories belong in the picker. Keep management actions,
+            // whole automations and the separately loaded template catalogue out.
+            if (parent === library) nodeChoices.push({name,group,get});
             const b = button(name, async () => add(await get()),"item");
             b.title = name;
             b.disabled = rec.busy;
-            b.draggable = !rec.busy;
+            b.draggable = draggable && !rec.busy;
             b.ondragstart = e => { dragSource = get; e.dataTransfer.setData("text/plain",name); };
             b.ondragend = () => { dragSource = null; };
             parent.append(b);
             return b;
         }
         section("Sources");
-        item("Use selection",async () => {
+        for (const kind of ["files","image","text","variants"]) entry(builtins[kind][0],() => make(kind));
+        entry("Use selection",async () => {
             const list = (await H.selected(v)).filter(Boolean);
             if (!list.length) throw Error("Select media in History or Edit first.");
-            const n = make("files"); n.values.files = list.join("\n"); add(n);
+            const n = make("files"); n.values.files = list.join("\n"); return n;
         });
-        for (const kind of ["files","image","text","variants"]) entry(builtins[kind][0],() => make(kind));
         section("Workflows & Apps");
         entry("Current canvas",() => H.workflow());
-        item("Import JSON…",importFile);
+        entry("Import JSON…",browseNode,library,false);
         item("Manage workflows…",workflows.manage);
         workflows.draw(library,entry);
         section("Open documents");
@@ -255,44 +294,87 @@ function editor(v, rec) {
                 entry("↳ " + n.name,() => ({...copy(n),id:uid()}));
         }
     }
-    let dragSource;
-    stage.ondragover = e => { if (dragSource) e.preventDefault(); };
-    stage.ondrop = safe(async e => {
-        if (!dragSource) return;
-        e.preventDefault();
+    let dragSource, pointer;
+    const editable = () => g && mode === "Build" && !rec.busy && !rec.closed;
+    function stagePoint(e) {
         const r = stage.getBoundingClientRect();
-        add(await dragSource(),(e.clientX-r.left-offset[0])/zoom,(e.clientY-r.top-offset[1])/zoom);
-    });
-    function pan(e, n) {
-        if (e.button !== 0 || (n && rec.busy)) return;
-        const start = n ? [n.x,n.y] : offset;
+        return [e.clientX-r.left,e.clientY-r.top];
+    }
+    function insertAt([x,y]) {
+        // Capture the graph coordinates before waiting for a file or workflow.
+        const left = (x-view.x)/view.s, top = (y-view.y)/view.s;
+        return safe(async get => {
+            const n = await get();
+            if (!n || !editable()) return;
+            // Repeated keyboard additions at one spot stack below the previous card.
+            let y = top;
+            for (const card of [...g.nodes].sort((a,b) => a.y-b.y)) {
+                const el = cards.get(card.id);
+                if (left >= card.x && left < card.x+el.offsetWidth &&
+                    y >= card.y && y < card.y+el.offsetHeight) y = card.y+el.offsetHeight+24;
+            }
+            add(n,left,y,true);
+        });
+    }
+    function openMenu(point) {
+        if (!editable()) return;
+        const [x,y] = point || [stage.clientWidth/2,stage.clientHeight/2];
+        showNodeMenu({stage,el,x,y,entries:nodeChoices,choose:insertAt([x,y])});
+    }
+    stage.addEventListener("pointermove",e => { pointer = stagePoint(e); });
+    stage.onpointerleave = () => { pointer = null; };
+    stage.ondblclick = e => {
+        if (e.target === stage) openMenu(stagePoint(e));
+    };
+    stage.onkeydown = e => {
+        if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing) return;
+        if (e.target !== stage && !e.target.closest(".au-node")) return;
+        if (!["Tab","Delete","Backspace","f","F"].includes(e.key)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.key.toLowerCase() === "f") return fit();
+        if (e.repeat || !editable()) return;
+        if (e.key === "Tab") openMenu(pointer);
+        else removeNode(current);
+    };
+    stage.ondragover = e => { if (dragSource) e.preventDefault(); };
+    stage.ondrop = e => {
+        if (!dragSource || !editable()) return;
+        e.preventDefault();
+        insertAt(stagePoint(e))(dragSource);
+    };
+    function dragNode(e, n) {
+        if (e.button !== 0 || rec.busy) return;
+        const start = [n.x,n.y];
         const target = e.currentTarget;
         target.setPointerCapture(e.pointerId);
         target.onpointermove = a => {
             const x = a.clientX-e.clientX, y = a.clientY-e.clientY;
-            if (n) {
-                n.x = start[0]+x/zoom; n.y = start[1]+y/zoom;
-                place(n); links();
-            } else { offset = [start[0]+x,start[1]+y]; transform(); }
+            n.x = start[0]+x/view.s; n.y = start[1]+y/view.s;
+            place(n); links();
         };
         target.onlostpointercapture = () => {
             target.onpointermove = null;
-            if (n) persist().catch(e => say(e.message));
+            persist().catch(e => say(e.message));
         };
     }
     stage.onpointerdown = e => {
-        if (e.target !== stage) return;
-        picked = current = null;
-        highlight(); inspect();
-        pan(e);
+        if (e.target.closest(".au-node-menu")) return;
+        if (e.button === 1 || (e.button === 0 && e.altKey && e.target === stage)) {
+            focusCanvas();
+            return panGraph(e,view,moveView);
+        }
+        if (e.button !== 0 || e.target !== stage || e.shiftKey) return;
+        focusCanvas();
+        panGraph(e,view,moveView,() => {
+            picked = current = null;
+            highlight(); inspect();
+        });
     };
-    stage.onwheel = e => {
-        e.preventDefault();
-        const r = stage.getBoundingClientRect();
-        const next = Math.min(1.8,Math.max(.15,zoom*Math.exp(-e.deltaY*.001)));
-        offset = [e.clientX-r.left,e.clientY-r.top].map((p,i) => p-(p-offset[i])*next/zoom);
-        zoom = next; transform();
-    };
+    stage.addEventListener("wheel",e => {
+        zoomGraph(e,view);
+        moveView();
+    },{passive:false});
     const cards = new Map(), sockets = new Map();
     const svg = tag => doc.createElementNS("http://www.w3.org/2000/svg",tag);
     const paths = svg("svg");
@@ -301,7 +383,7 @@ function editor(v, rec) {
         const origin = world.getBoundingClientRect();
         function point(node,id,output) {
             const b = sockets.get(JSON.stringify([node,id,output])).getBoundingClientRect();
-            return [(b.left+b.width/2-origin.left)/zoom,(b.top+b.height/2-origin.top)/zoom];
+            return [(b.left+b.width/2-origin.left)/view.s,(b.top+b.height/2-origin.top)/view.s];
         }
         for (const w of g.wires) {
             const [x,y] = point(w.from,w.out,true), [u,t] = point(w.to,w.in,false);
@@ -318,12 +400,13 @@ function editor(v, rec) {
         for (const b of sockets.values()) b.classList.toggle("picked",b === picked?.b);
     }
     function graph() {
+        if (world.querySelector(":focus")) focusCanvas();
         world.replaceChildren(paths);
         cards.clear(); sockets.clear();
         stage.querySelector(".au-empty")?.remove();
         if (!g.nodes.length) {
             const empty = div("empty");
-            empty.append(el("h2",null,"Build an automation"),div("muted","Add a node from the library or start with a template."),
+            empty.append(el("h2",null,"Build an automation"),div("muted","Press Tab or double-click the canvas to add a node."),
                 button("Review a sequence",() => template(false)),button("Match a look",() => template(true)));
             stage.append(empty);
         }
@@ -331,8 +414,11 @@ function editor(v, rec) {
             const card = div("node");
             const header = div("head",n.name);
             card.dataset.kind = n.kind;
-            header.onpointerdown = e => pan(e,n);
-            card.onpointerdown = () => { current = n; highlight(); inspect(); };
+            header.onpointerdown = e => dragNode(e,n);
+            card.onpointerdown = e => {
+                if (e.button !== 0) return;
+                focusCanvas(); current = n; highlight(); inspect();
+            };
             header.ondblclick = safe(() => !builtins[n.kind] && H.editSource(v,n));
             const done = Object.values(g.runs[n.id] || {}).filter(r => r.state === "done").length;
             card.append(header,div("sub",stageLabel(n) + (g.runs[n.id] ? "   ·   "+done+" done" : "")));
@@ -532,12 +618,7 @@ function editor(v, rec) {
         }
         const actions = div("actions");
         actions.append(button("Duplicate",() => add({...copy(n),id:uid()},n.x+20,n.y+cards.get(n.id).offsetHeight+25)),
-            button("Remove",() => {
-                invalidate(g,n.id);
-                g.nodes = g.nodes.filter(a => a !== n);
-                g.wires = g.wires.filter(w => w.from !== n.id && w.to !== n.id);
-                current = picked = null; changed();
-            }));
+            button("Remove",() => removeNode(n)));
         inspector.append(actions);
         if (rec.busy) for (const b of inspector.querySelectorAll("button")) b.disabled = true;
     }
@@ -703,10 +784,19 @@ function editor(v, rec) {
         });
         bar.replaceChildren(title);
         for (const name of ["Build","Run"]) {
-            const b = button(name,() => { mode = name; picked = null; draw(); });
+            const b = button(name,() => { mode = name; picked = null; draw(); if (mode === "Build") focusCanvas(); });
             b.setAttribute("aria-pressed",mode === name); bar.append(b);
         }
-        if (mode === "Build") bar.append(button("Fit",fit));
+        if (editable()) {
+            const addButton = button("+ Add node",() => openMenu());
+            addButton.title = "Add node (Tab)";
+            bar.append(addButton);
+        }
+        if (mode === "Build") {
+            const frame = button("Fit",() => { fit(); focusCanvas(); });
+            frame.title = "Frame all nodes (F)";
+            bar.append(frame);
+        }
         if (mode === "Build" && !rec.busy) bar.append(button("Roles",configureRoles));
         const spacer = div("spacer");
         bar.append(spacer);
@@ -743,9 +833,15 @@ function editor(v, rec) {
         current = g.nodes[0];
         draw();
         if (g.nodes.length) fit();
-        say("Build · autosaved locally · connect an output to an input");
+        say("Autosaved locally · Tab to add · Delete to remove · Drag to pan · Wheel to zoom · F to frame all");
         if (g.nodes.length) await persist();
         await refresh();
     })();
-    return {refresh:safe(refresh),fit,importFile:safe(importFile),exportFile:safe(exportFile)};
+    return {
+        shown: safe(async () => {
+            if (mode === "Build") focusCanvas();
+            await refresh();
+        }),
+        refresh:safe(refresh),fit,importFile:safe(async () => add(await browseNode())),exportFile:safe(exportFile),
+    };
 }

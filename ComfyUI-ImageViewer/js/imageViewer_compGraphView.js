@@ -6,6 +6,7 @@
 // clicking selects in both; the eye shows a node in the picture. Wiring new connections stays with the first
 // graph, which has the port drags and the Tab menu.
 import * as C from "./imageViewer_compModel.js";
+import { frameNodes, graphTarget, panGraph, zoomGraph } from "./imageViewer_graphNavigation.js";
 import { CAT_COLOR } from "./imageViewer_compEditor.js";
 
 const G = C.G;
@@ -52,7 +53,7 @@ export function createCompGraphView(host, editor, saved) {
     const wires = svgEl(doc, "svg", { class: "cp-wires" });
     world.append(wires);
     const crumbs = el(doc, "div", "cp-crumbs");
-    const hint = el(doc, "div", "cp-hint", "Tab or right-click: add a node · drag: pan · Shift+drag: select · wheel: zoom · drag a node: move it · double-click: show it in the picture (a group: go inside) · F: frame all");
+    const hint = el(doc, "div", "cp-hint", "Tab, double-click empty space or right-click: add a node · drag: pan · Shift+drag: select · wheel: zoom · drag a node: move it · double-click a node: view it or enter a group · F: frame all");
     graph.append(world, hint);
     // The bar the first graph has: Add, grid, snap, align — the editor's own menus, opened here.
     const gbar = el(doc, "div", "cp-gbar");
@@ -107,12 +108,7 @@ export function createCompGraphView(host, editor, saved) {
     function frameAll() {
         const ns = gc().nodes;
         if (!ns.length) return;
-        const xs = ns.map((n) => n.x), ys = ns.map((n) => n.y);
-        const x0 = Math.min(...xs) - 30, x1 = Math.max(...ns.map((n) => n.x + C.nodeSize(n)[0])) + 30;
-        const y0 = Math.min(...ys) - 40, y1 = Math.max(...ns.map((n) => n.y + C.nodeSize(n)[1])) + 40;
-        const W = graph.clientWidth || 400, H = graph.clientHeight || 300;
-        const s = Math.max(0.2, Math.min(1.5, Math.min(W / (x1 - x0), H / (y1 - y0))));
-        gv.s = s; gv.x = (W - (x1 - x0) * s) / 2 - x0 * s; gv.y = (H - (y1 - y0) * s) / 2 - y0 * s; gv.fitted = true; gv.didFit = true;
+        Object.assign(gv, frameNodes(graph, ns, C.nodeSize), { fitted:true, didFit:true });
         placeWorld();
     }
 
@@ -231,13 +227,8 @@ export function createCompGraphView(host, editor, saved) {
     // ── Looking around ───────────────────────────────────────────────────────
 
     graph.addEventListener("wheel", (e) => {
-        e.preventDefault(); e.stopPropagation();
-        const r = graph.getBoundingClientRect();
-        const px = e.clientX - r.left, py = e.clientY - r.top;
-        const k = Math.exp(-e.deltaY * 0.0015);
-        const s = Math.max(0.15, Math.min(3, gv.s * k));
-        const kk = s / gv.s;
-        gv.x = px - (px - gv.x) * kk; gv.y = py - (py - gv.y) * kk; gv.s = s; gv.fitted = false;
+        zoomGraph(e, gv);
+        gv.fitted = false;
         placeWorld();
     }, { passive: false });
 
@@ -247,12 +238,14 @@ export function createCompGraphView(host, editor, saved) {
     };
 
     graph.addEventListener("pointerdown", (e) => {
-        if (e.button !== 0) return;
+        if (e.button !== 0 && e.button !== 1) return;
         // A held: the layout gesture; Y held: the wire cut - the first graph's, drawn here. Read before the focus
         // moves here (the first graph letting go of the focus lets go of a held key).
         const held = editor.graphMenus.held();
         graph.focus({ preventScroll: true });
         editor.graphMenus.close();
+        const pan = () => { gv.fitted = false; placeWorld(); };
+        if (e.button === 1 || (e.altKey && e.target === graph)) return panGraph(e, gv, pan);
         if (held === "y" && !e.altKey) { e.stopPropagation(); editor.graphMenus.cutDrag(e, graph, gxy, wires); return; }
         if (held === "a" && !e.altKey && editor.graphMenus.layoutDrag(e, graph, gxy)) { e.stopPropagation(); return; }
         const eye = e.target.closest && e.target.closest(".cp-eye");
@@ -305,27 +298,13 @@ export function createCompGraphView(host, editor, saved) {
         }
         // Blank: Shift + drag draws a box (the first graph's), a plain drag pans - in every Node Graph panel alike.
         if (e.shiftKey) { editor.graphMenus.marquee(e, graph, gxy); return; }
-        const ox = gv.x, oy = gv.y;
-        try { graph.setPointerCapture(e.pointerId); } catch (_) { /* synthetic event */ }
-        const move = (ev) => {
-            if (Math.abs(ev.clientX - cx) + Math.abs(ev.clientY - cy) > 3) moved = true;
-            gv.x = ox + ev.clientX - cx; gv.y = oy + ev.clientY - cy; gv.fitted = false;
-            placeWorld();
-        };
-        const up = () => {
-            graph.removeEventListener("pointermove", move);
-            graph.removeEventListener("pointerup", up);
-            graph.removeEventListener("pointercancel", up);
-            if (!moved) editor.select([]);
-        };
-        graph.addEventListener("pointermove", move);
-        graph.addEventListener("pointerup", up);
-        graph.addEventListener("pointercancel", up);
-        e.stopPropagation();
+        panGraph(e, gv, pan, () => editor.select([]));
     });
 
     graph.addEventListener("dblclick", (e) => {
-        const box = e.target.closest && e.target.closest(".cp-node");
+        const target = graphTarget(e);
+        if (target === graph || target === world) return editor.graphMenus.addMenuAt(e, graph, gxy);
+        const box = target.closest?.(".cp-node");
         if (!box) return;
         e.stopPropagation();
         const n = node(box.dataset.id);

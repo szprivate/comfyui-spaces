@@ -44,7 +44,13 @@ Select **Codex CLI · automatic** to run a separate local `codex exec` job for e
 
 ## Build a graph
 
-Click or drag nodes from the library. Click an output socket, then a matching input. Click a wired input to disconnect it. Drag the header to move a node, drag empty space to pan and scroll to zoom. **Fit** brings the graph back into view.
+In **Build**, double-click empty canvas or press **Tab** with the canvas focused to add a node at the pointer. Type to filter the menu. Click a result or use **↑** and **↓** followed by **Enter**. **Esc** dismisses the menu. You can also use **+ Add node** in the toolbar or drag a node from the library.
+
+Click an output socket, then a matching input. Click a wired input to disconnect it. Drag a node by its header.
+
+Navigation matches the [Comp node graph](comp-reference.md#the-node-graph). Drag empty space to pan, or hold **Alt** and drag empty space. A middle-button drag pans even over a node. Scroll to zoom around the pointer. Press **F** or click **Fit** to frame all nodes. Panning keeps your selection. Clicking empty space clears it.
+
+Click a node and press **Delete** or **Backspace**, or choose **Remove** in its inspector. This removes its wires and clears results that depend on it. The original source files and approved library copies stay intact.
 
 - **Shots** takes full file paths. Right-click a History selection or selected Edit clips to create an automation from them. Edit supplies whole source files in cut order. Trims, retimes and transitions stay in the original cut.
 - **Variations** supplies one value per line, such as a prompt, title or number. Lists of equal length pair by position. A single value, such as a **Reference** or **Text / brief**, applies to every row.

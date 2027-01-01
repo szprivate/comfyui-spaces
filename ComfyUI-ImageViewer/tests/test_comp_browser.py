@@ -92,8 +92,11 @@ class CompBrowserTests(unittest.TestCase):
         started.wait(10)
         cls.pw = sync_playwright().start()
         cls.browser = None
-        for channel in ("msedge", "chrome", None):
+        for channel in ("msedge", "chrome", None, "chromium"):
             try:
+                if channel == "chromium" and shutil.which("chromium"):
+                    cls.browser = cls.pw.chromium.launch(executable_path=shutil.which("chromium"), headless=True)
+                    break
                 cls.browser = (cls.pw.chromium.launch(channel=channel, headless=True) if channel
                                else cls.pw.chromium.launch(headless=True))
                 break
@@ -380,6 +383,40 @@ class CompBrowserTests(unittest.TestCase):
             pg.keyboard.type("blur")
             os.makedirs(SHOTS, exist_ok=True)
             pg.screenshot(path=os.path.join(SHOTS, "comp-node-menu.png"))
+        self.assertEqual(self.errors, [])
+
+    def test_double_click_empty_space_in_each_graph_adds_a_node_here(self):
+        pg = self.page()
+        pg.set_default_timeout(4500)
+        self.new_comp(pg)
+        pg.evaluate("() => __panel.setPanelDocked('compGraph', true)")
+        pg.evaluate("() => __panel.dockPanelUnder('compGraph', 'compGraph')")
+        pg.wait_for_timeout(400)
+        for root, name in (("__panel.compGraphPanel", "Blur"), ("__panel._dockPanelEl('compGraph@2')", "Defocus")):
+            graph = pg.evaluate_handle(f"() => {root}.querySelector('.cp-graph')")
+            # Use a blank point in this particular view, away from its bar and nodes.
+            point = graph.evaluate("""g => {
+                const r = g.getBoundingClientRect();
+                for (let x = r.left + 75; x < r.right - 50; x += 35) {
+                    const y = r.top + r.height * .6;
+                    if (g.getRootNode().elementFromPoint(x,y) === g) return [x,y];
+                }
+            }""")
+            self.assertIsNotNone(point, root)
+            pg.mouse.dblclick(*point)
+            self.assertTrue(graph.evaluate("g => g.querySelector('.cp-tabmenu input')?.matches(':focus')"), root)
+            pg.keyboard.type(name)
+            pg.keyboard.press("Enter")
+            self.assertFalse(graph.evaluate("g => !!g.querySelector('.cp-tabmenu')"))
+            created = graph.evaluate("""(g, name) => {
+                const n = [...g.querySelectorAll('.cp-node')].find(el => el.dataset.id.startsWith(name));
+                const r = n.getBoundingClientRect();
+                return [r.left+r.width/2, r.top+r.height/2];
+            }""", name)
+            for a, b in zip(created, point):
+                self.assertAlmostEqual(a, b, delta=16, msg=root)
+            pg.mouse.dblclick(*created)
+            self.assertFalse(graph.evaluate("g => !!g.querySelector('.cp-tabmenu')"), root)
         self.assertEqual(self.errors, [])
 
     def test_the_graph_has_a_grid_nodes_snap_and_align_to_it(self):

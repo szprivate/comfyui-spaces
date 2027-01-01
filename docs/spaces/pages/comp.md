@@ -10,7 +10,7 @@ Combine images and effects in a node graph. Open **Spaces → Comp** at the top 
 
 | Control | What to do here |
 | --- | --- |
-| **Node Graph** | Build the image from top to bottom. Press **Tab** to search for a node. |
+| **Node Graph** | Build the image from top to bottom. Press **Tab** or double-click empty space to search for a node. |
 | **Viewer** | Select a node and press **1** to see its output. |
 | **Inspector** | Adjust the selected node at the current frame. |
 | **Layers** | Inspect and arrange layer operations. |

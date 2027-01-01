@@ -78,6 +78,9 @@ export const UIMixin = {
         // The shader graph owns its shortcuts, including F to frame its nodes.
         if (path.some(el => el.classList?.contains("shader-dock"))) return;
         const target = path[0];
+        // Let the focused Automation graph frame its nodes before the viewer takes F.
+        if (target.closest?.(".au-stage") && e.key.toLowerCase() === "f" &&
+            !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) return;
         const isTyping = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT'
             || target.isContentEditable;
         if ((!isTyping || target === this.shadowRoot.getElementById("timeline")) &&

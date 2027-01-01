@@ -15,10 +15,11 @@ The graph flows from top to bottom: inputs on the top edge of a node, the output
 
 | Action | Input |
 |---|---|
-| Add a node | <kbd>Tab</kbd>, **Add** or right-click, then type to search |
+| Add a node | Double-click empty space to place a node there, or use <kbd>Tab</kbd>, **Add** or right-click. Type to search and press <kbd>Enter</kbd> to add it. |
 | Drop a common node | One key, see *Single-key node hotkeys* below |
 | Connect / disconnect | Drag from an output to an input / drag an input away |
 | Pan the graph | Drag on empty graph (the middle button or <kbd>Alt</kbd>+drag work too), in every Node Graph panel |
+| Zoom the graph | Scroll to zoom around the pointer |
 | Select with a box | <kbd>Shift</kbd>+drag on empty graph; hold <kbd>Ctrl</kbd> as well to add to the selection. A click on empty graph clears the selection |
 | Insert into a connection | Drop a free node onto the wire |
 | Cut connections | Hold <kbd>Y</kbd> and drag across wires |

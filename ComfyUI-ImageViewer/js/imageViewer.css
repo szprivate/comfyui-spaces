@@ -3677,12 +3677,30 @@ audio.src-media { width: 90%; }
 .au-stage { overflow:hidden; touch-action:none; background-image:radial-gradient(#393c41 1px,transparent 1.3px); }
 .au-world { position:absolute; width:0; height:0; transform-origin:0 0; }
 .au-world>svg { position:absolute; overflow:visible; width:1px; height:1px; pointer-events:none; fill:none; stroke:#79b8bf; stroke-width:2px; }
-.au-empty { position:absolute; top:45%; transform:translateY(-50%); width:100%; text-align:center; padding:10px; }
+.au-stage:focus-visible { outline:1px solid #518888; outline-offset:-1px; }
+.au-empty { position:absolute; top:45%; transform:translateY(-50%); width:100%; text-align:center; padding:10px; pointer-events:none; }
+.au-empty button { pointer-events:auto; }
 .au-empty h2 { font-size:19px; margin:0; }
 .au-empty button,.au-inspector button { margin:4px 4px 4px 0; }
 .au-muted { color:#b5bdc8; margin:8px 0; font-size:12px; }
 .au-node { position:absolute; width:224px; background:#292d33; border-radius:9px; border:1px solid #474f57; padding:0 0 10px; box-shadow:0 6px 12px #0003; }
 .au-node.selected { border-color:var(--au-accent); z-index:2; }
+.au-node-menu {
+    position:absolute; z-index:3; display:flex; flex-direction:column; padding:8px;
+    width:min(285px,100% - 12px); max-height:min(385px,100% - 12px);
+    background:#24272c; border:1px solid #505961; border-radius:9px; box-shadow:0 10px 24px #0007;
+}
+.au-node-menu input { flex:none; width:100%; user-select:text; }
+.au-root .au-node-menu input:focus { outline:none; border-color:var(--au-accent); }
+.au-node-list { overflow:auto; overscroll-behavior:contain; touch-action:pan-y; margin:7px 0; }
+.au-node-list .au-heading { margin:10px 8px 4px; }
+.au-node-list .au-heading:first-child { margin-top:3px; }
+.au-node-menu button.au-node-option {
+    display:block; width:100%; text-align:left; overflow-wrap:anywhere; background:transparent;
+    border-color:transparent; color:inherit;
+}
+.au-node-menu button.au-node-option[aria-selected=true] { background:#294849; color:var(--au-accent); }
+.au-node-help { font-size:11px; color:#acb6c4; padding:6px 3px 0; border-top:1px solid #40454c; white-space:pre-wrap; }
 .au-head { font-size:14px; font-weight:600; background:#394452; padding:10px 12px; cursor:move; border-radius:8px 8px 0 0; }
 .au-node:is([data-kind=qa],[data-kind=sequence],[data-kind=approval]) .au-head { background:#524335; }
 .au-node:is([data-kind=comp],[data-kind=motion],[data-kind=workflow],[data-kind=scene]) .au-head { background:#254a49; }

@@ -24,6 +24,7 @@
 //   relink(), localise(), farm()   the Save menu's pipeline dialogs (the panel's)
 //   notify(text, severity)
 import * as C from "./imageViewer_compModel.js";
+import { frameNodes, graphTarget, panGraph, zoomGraph } from "./imageViewer_graphNavigation.js";
 import * as CI from "./imageViewer_compCamImport.js";
 import * as O from "./imageViewer_compOps.js";
 import * as CK from "./imageViewer_compColor.js";
@@ -741,7 +742,7 @@ export function createCompEditor(host, opts = {}) {
     const world = el(doc, "div", "cp-world");
     const wires = svgEl(doc, "svg", { class: "cp-wires" });
     world.append(wires);
-    graph.append(world, el(doc, "div", "cp-hint", "Tab or right-click: add a node · drag: pan · Shift+drag: select · 1 or 👁: show it in the picture · D: disable · Del: delete · F: frame all · Ctrl+G: group · M, C, G, B, T…: drop a node · ?: all keys"));
+    graph.append(world, el(doc, "div", "cp-hint", "Tab, double-click empty space or right-click: add a node · drag: pan · Shift+drag: select · 1 or 👁: show it in the picture · D: disable · Del: delete · F: frame all · Ctrl+G: group · M, C, G, B, T…: drop a node · ?: all keys"));
     // In and out of a panel are buttons at its top left (Add here): the list Tab opens.
     const gbar = el(doc, "div", "cp-gbar");
     const addBtn = el(doc, "button", "mg-btn cp-add");
@@ -2001,11 +2002,7 @@ export function createCompEditor(host, opts = {}) {
     function frameAll() {
         const ns = gc().nodes;
         if (!ns.length) return;
-        const xs = ns.map((n) => n.x), ys = ns.map((n) => n.y);
-        const x0 = Math.min(...xs) - 30, x1 = Math.max(...ns.map((n) => n.x + C.nodeSize(n)[0])) + 30, y0 = Math.min(...ys) - 40, y1 = Math.max(...ns.map((n) => n.y + C.nodeSize(n)[1])) + 40;
-        const W = graph.clientWidth || 400, H = graph.clientHeight || 300;
-        const s = Math.max(0.2, Math.min(1.5, Math.min(W / (x1 - x0), H / (y1 - y0))));
-        st.graph = { s, x: (W - (x1 - x0) * s) / 2 - x0 * s, y: (H - (y1 - y0) * s) / 2 - y0 * s, fitted: true };
+        st.graph = { ...frameNodes(graph, ns, C.nodeSize), fitted: true };
         placeWorld();
     }
     const portX = (n, i) => C.portX(n, i);
@@ -2263,13 +2260,7 @@ export function createCompEditor(host, opts = {}) {
     }
     graph.addEventListener("wheel", (e) => {
         if (e.target.closest && e.target.closest(".cp-tabmenu, .mg-ctx")) return;   // a menu scrolls
-        e.preventDefault();
-        const r = graph.getBoundingClientRect();
-        const px = e.clientX - r.left, py = e.clientY - r.top;
-        const k = Math.exp(-e.deltaY * 0.0015);
-        const s = Math.max(0.15, Math.min(3, st.graph.s * k));
-        const kk = s / st.graph.s;
-        st.graph.x = px - (px - st.graph.x) * kk; st.graph.y = py - (py - st.graph.y) * kk; st.graph.s = s;
+        zoomGraph(e, st.graph);
         placeWorld();
     }, { passive: false });
     graph.addEventListener("pointerdown", (e) => {
@@ -2279,7 +2270,7 @@ export function createCompEditor(host, opts = {}) {
         // Alt + drag on a node drags a copy of it (of the selection) away; on empty graph it pans, as the middle button.
         const altBox = e.button === 0 && e.altKey && target.closest ? target.closest(".cp-node, .cp-sticky, .cp-backdrop") : null;
         if (altBox && node(altBox.dataset.id) && !(target.closest("textarea"))) return dragNodes(e, altBox.dataset.id, { dup: true });
-        if (e.button === 1 || (e.button === 0 && e.altKey)) return panGraph(e);
+        if (e.button === 1 || (e.button === 0 && e.altKey)) return panGraph(e, st.graph, placeWorld);
         if (e.button !== 0) return;
         if (st.held === "y") return cutDrag(e);
         if (st.held === "a" && st.sel.filter((id) => node(id)).length >= 2) return layoutDrag(e);
@@ -2302,34 +2293,26 @@ export function createCompEditor(host, opts = {}) {
         if (box) return dragNodes(e, box.dataset.id);
         // Empty graph (Sebastian 2026-11-30, every Node Graph panel alike): a drag pans, Shift + drag draws a box.
         if (e.shiftKey) return marquee(e);
-        return panGraph(e, { click: true });
+        return panGraph(e, st.graph, placeWorld, () => select([]));
     });
     graph.addEventListener("dblclick", (e) => {
-        if (!e.target.closest) return;
-        const note = e.target.closest(".cp-sticky");
+        const target = graphTarget(e);
+        if (target === graph || target === world) return addMenuAt(e, graph, gxy);
+        if (!target.closest) return;
+        const note = target.closest(".cp-sticky");
         if (note) { select([note.dataset.id]); editNote(note.dataset.id); return; }
-        const head = e.target.closest(".cp-bdhead");
+        const head = target.closest(".cp-bdhead");
         if (head) { select([head.dataset.bd]); renameNode(head.dataset.bd); return; }
-        const box = e.target.closest(".cp-node");
+        const box = target.closest(".cp-node");
         if (!box) return;
         const n = node(box.dataset.id);
         if (n && n.type === "group") { openGroup(n.id); return; }
         select([box.dataset.id]); if (o.showProps) o.showProps();
     });
-    /** ``click``: a press on empty graph let go without a move empties the selection. */
-    function panGraph(e, { click = false } = {}) {
-        e.preventDefault(); graph.setPointerCapture(e.pointerId);
-        const sx = e.clientX, sy = e.clientY, ox = st.graph.x, oy = st.graph.y;
-        let moved = false;
-        graph.onpointermove = (ev) => {
-            if (!moved && Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) <= 3) return;
-            moved = true;
-            st.graph.x = ox + ev.clientX - sx; st.graph.y = oy + ev.clientY - sy; placeWorld();
-        };
-        graph.onpointerup = () => {
-            graph.onpointermove = null; graph.onpointerup = null;
-            if (click && !moved) select([]);
-        };
+    function addMenuAt(e, host, gx) {
+        e.preventDefault(); e.stopPropagation();
+        const r = host.getBoundingClientRect();
+        tabMenu({left:e.clientX-r.left, top:e.clientY-r.top}, {place:gx(e), host});
     }
     function dragNodes(e, id, { dup = false } = {}) {
         e.preventDefault(); graph.setPointerCapture(e.pointerId);
@@ -2742,9 +2725,8 @@ export function createCompEditor(host, opts = {}) {
         hostEl.append(m); menuEl = m;
         return m;
     }
-    function tabMenu(at, { place = null, actions = [] } = {}) {
+    function tabMenu(at, { place = null, actions = [], host = menuGraph } = {}) {
         closeMenus();
-        const host = menuGraph;
         const m = el(doc, "div", "cp-tabmenu");
         const inp = el(doc, "input"); inp.placeholder = "Type to find a node…"; inp.spellcheck = false;
         const list = el(doc, "div", "cp-tmlist");
@@ -4979,6 +4961,7 @@ export function createCompEditor(host, opts = {}) {
         removeGraphView(fn) { graphViews.delete(fn); },
         /** The graph's menus and bar actions, opened in another view's element (imageViewer_compGraphView.js). */
         graphMenus: {
+            addMenuAt,
             context(e, gx, hostEl) { menuGraph = hostEl; try { graphContextMenu(e, gx, hostEl); } finally { menuGraph = graph; } },
             add(hostEl, at) { menuGraph = hostEl; try { tabMenu(at || { left: 6, top: 34 }); } finally { menuGraph = graph; } },
             close() { closeMenus(); },
