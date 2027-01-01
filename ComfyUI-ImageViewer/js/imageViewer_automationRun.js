@@ -1,7 +1,7 @@
 import { evaluateValue, valueKinds } from "./imageViewer_automationValues.js";
 // File batches are zipped in editorial order. A scalar (e.g. the look reference)
 // broadcasts. Barriers require every upstream shot, including on resume.
-import { cast, order, ports, uid, invalidate } from "./imageViewer_automationModel.js";
+import { cast, order, ports, uid, invalidate, isLoop, loopCount, maxLoopRows, isBatchStage } from "./imageViewer_automationModel.js";
 
 export const providers = {
     spaces:"Spaces Agent", codex:"Codex via MCP", claude:"Claude via MCP",
@@ -33,7 +33,6 @@ export function clientPrompt(job) {
 }
 
 const shots = s => s.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
-const barrier = n => n.kind === "sequence" || n.kind === "edit";
 const localStages = new Set([...valueKinds,"files","variants","image","text","approval","for","each","if","merge"]);
 const skip = Symbol("inactive branch");
 function matches(op, value, target) {
@@ -79,13 +78,13 @@ export function planRun(doc, test = false) {
             count = test ? 1 : shots(n.values.files || n.values.lines).length;
         }
         let repeats = 1, items;
-        if (n.kind === "each" || n.kind === "for") {
-            repeats = cast("number",n.data.count ?? (n.kind === "for" ? 3 : 1));
+        if (isLoop(n)) {
+            repeats = cast("number",loopCount(n));
             if (n.kind === "each" && !incoming.length) {
                 items = shots(String(n.values.item)).map(x => cast(n.data.type,x));
                 count = items.length;
             }
-            if (!Number.isInteger(repeats) || repeats < 1 || repeats * count > 10000)
+            if (!Number.isInteger(repeats) || repeats < 1 || repeats * count > maxLoopRows)
                 throw Error(n.name+" needs a positive whole count and at most 10,000 output rows");
             if (n.kind === "for") {
                 const start = cast("number",n.data.start ?? 1), step = cast("number",n.data.step ?? 1);
@@ -99,7 +98,7 @@ export function planRun(doc, test = false) {
         if (!test && n.kind === "sequence" && incoming.some(w => w.in !== "file" && sizes.get(w.from) > 1))
             throw Error("Use one shared brief and reference for sequence review");
         if (n.kind === "sequence" && count < 2 && !test) throw Error("Sequence QA needs at least two shots");
-        const grouped = barrier(n) || incoming.some(w => aggregate.has(w.from));
+        const grouped = isBatchStage(n) || incoming.some(w => aggregate.has(w.from));
         if (grouped) aggregate.add(n.id);
         sizes.set(n.id, n.kind === "edit" ? 1 : count);
         return { n, count, incoming, grouped, sizes, repeats, items };
@@ -147,7 +146,7 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
         };
         const inputsFor = i => {
             const values = valuesFor(i);
-            if (values && barrier(n)) {
+            if (values && isBatchStage(n)) {
                 const batch = Array.from({length:count}, (_,j) => valuesFor(j));
                 if (batch.includes(null)) return null;
                 if (batch.every(v => v === skip)) return skip;
@@ -157,7 +156,7 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
             return values;
         };
         const provider = resolveProvider(n,mappings);
-        const jobs = barrier(n) ? 1 : count;
+        const jobs = isBatchStage(n) ? 1 : count;
         // Publish all ready rows before waiting so one client can pick up a
         // whole stage. Reuse an attempt after a disconnect, even if the host
         // received the request but its acknowledgement was lost.

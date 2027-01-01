@@ -84,6 +84,10 @@ Press **Tab** and search for **Logic**. These nodes run locally. A loop produces
 - **If / Else** routes each item to **Then** or **Else**. Compare the item itself or wire a separate text value into **Test instead of item**. Text comparisons are case sensitive. Greater than and Less than compare numbers. Inactive branches show **skipped** and submit no jobs.
 - **Merge** combines two branches in the original order. Connect both inputs. Exactly one branch must supply each row. Failed reviews and pending approvals still block that row. Merge split batches before **Sequence QA** or **Assemble cut**.
 
+**For** and **For Each** draw brackets around the nodes that run per iteration. The brackets follow the wires through both branches of **If / Else** and through **Merge**. They stop before **Sequence QA** and **Assemble cut**, which take the batch together.
+
+Each member has a matching color mark on its header. A node in two loops shows both marks. Hover over the header to see the loop names. To move a loop, click its **For** or **For Each** node, choose **Select loop** in the inspector, then drag a selected header. Unconnected nodes stay in place even if they sit inside the brackets.
+
 For example, connect **Shots** to **If / Else**, choose **Contains** and enter `_night_`. Wire **Then** to a night grade and **Else** to a daylight grade. Feed both results into **Merge**, then check the full sequence with **Sequence QA**. For prompts and other strings, set **Item type** to **Text** before wiring the logic nodes.
 
 ### Reuse a workflow or document

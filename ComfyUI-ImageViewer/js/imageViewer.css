@@ -3679,6 +3679,13 @@ audio.src-media { width: 90%; }
 .au-stage { overflow:hidden; touch-action:none; background-image:radial-gradient(#393c41 1px,transparent 1.3px); }
 .au-world { position:absolute; width:0; height:0; transform-origin:0 0; }
 .au-world>svg { position:absolute; overflow:visible; width:1px; height:1px; pointer-events:none; fill:none; stroke:#79b8bf; stroke-width:2px; }
+.au-loops polygon { fill:currentColor; fill-opacity:.08; stroke:currentColor; stroke-opacity:.58; stroke-width:1px; }
+.au-loops polyline { stroke:currentColor; stroke-width:2.5px; stroke-linejoin:round; stroke-linecap:round; }
+.au-loops :is(polygon,polyline) { vector-effect:non-scaling-stroke; }
+.au-loops text { fill:currentColor; stroke:none; font:600 14px system-ui,sans-serif; }
+.au-loops g.muted { opacity:.48; }
+.au-loop-marks { position:absolute; left:12px; top:-1px; right:12px; display:flex; gap:4px; pointer-events:none; }
+.au-loop-mark { width:32px; height:4px; border-radius:2px; }
 .au-stage:focus-visible { outline:1px solid #518888; outline-offset:-1px; }
 .au-empty { position:absolute; top:45%; transform:translateY(-50%); width:100%; text-align:center; padding:10px; pointer-events:none; }
 .au-empty button { pointer-events:auto; }

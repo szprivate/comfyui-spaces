@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {blank, make, ports, materialize, connect, invalidate, copy, order} from "../js/imageViewer_automationModel.js";
 import {comboChoices} from "../js/imageViewer_automationValues.js";
+import {loopScopes} from "../js/imageViewer_automationLoops.js";
 import {execute, approve, planRun} from "../js/imageViewer_automationRun.js";
 
 const link = (g,a,b,input="file",output="result") => connect(g,{from:a.id,to:b.id,in:input,out:output});
@@ -242,6 +243,34 @@ test("For and For Each expand in order, resume after test one and reject unbound
         range.data.count=count;
         assert.throws(()=>planRun(g),/count/);
     }
+});
+
+test("loop brackets follow both branches and rejoin, excluding shared inputs and batch stages",()=>{
+    const g=blank(), shots=make("files"), each=make("each"), gate=make("if"), ref=make("image");
+    const a=make("qa"), b=make("approval"), merge=make("merge"), seq=make("sequence"), edit=make("edit"), after=make("qa");
+    g.nodes=[after,merge,a,gate,b,ref,each,shots,seq,edit];
+    link(g,shots,each,"item"); link(g,each,gate,"item");
+    link(g,gate,a,"file","then"); link(g,ref,a,"reference"); link(g,gate,b,"file","else");
+    link(g,a,merge,"then"); link(g,b,merge,"else");
+    link(g,merge,seq); link(g,seq,after); link(g,merge,edit);
+    const snapshot=copy(g);
+    const [scope]=loopScopes(g);
+    assert.deepEqual(scope.members,new Set([each.id,gate.id,a.id,b.id,merge.id]));
+    assert.deepEqual(g,snapshot);
+});
+
+test("nested and converging loops have separate brackets even while wiring an incomplete graph",()=>{
+    const g=blank(), outer=make("for"), other=make("for"), inner=make("each",{type:"float"}), sum=make("math");
+    g.nodes=[sum,inner,other,outer];
+    assert.ok(loopScopes(g).every(s=>s.members.size===1));
+    link(g,outer,inner,"item","index");
+    link(g,inner,sum,"a"); link(g,other,sum,"b");
+    const scopes=loopScopes(g), scope=n=>scopes.find(s=>s.root===n);
+    assert.deepEqual(scope(outer).members,new Set([outer.id,inner.id,sum.id]));
+    assert.deepEqual(scope(inner).members,new Set([inner.id,sum.id]));
+    assert.deepEqual(scope(other).members,new Set([other.id,sum.id]));
+    assert.ok(scope(outer).pad > scope(inner).pad);
+    assert.equal(new Set(scopes.map(s=>s.pad)).size,3);
 });
 
 test("If only submits the chosen branch and Merge restores item order",async ()=>{

@@ -16,6 +16,10 @@ export const branchTests = {
     greater:"Greater than", less:"Less than", empty:"Is empty",
 };
 export const typedLogic = new Set(["each","if","merge"]);
+export const isLoop = n => n.kind === "for" || n.kind === "each";
+export const maxLoopRows = 10000;
+export const loopCount = n => n.data.count ?? (n.kind === "for" ? 3 : 1);
+export const isBatchStage = n => n.kind === "sequence" || n.kind === "edit";
 export const builtins = {
     ...valueSpecs(input,out),
     for: ["For", [], [out("result","Value","int"),out("index","Iteration","int")]],
@@ -245,13 +249,13 @@ export function invalidate(doc, id, row) {
         // iterations only, retaining checkpoints for unrelated shots.
         if (key !== id && n?.kind === "each" && !all.has(key) && Number(n.data.count) > 1) {
             const count = Number(n.data.count);
-            if (Number.isSafeInteger(count) && count <= 10000) {
+            if (Number.isSafeInteger(count) && count <= maxLoopRows) {
                 for (let i=0; i<count; i++) invalidate(doc,key,row*count+i);
                 continue;
             }
             all.add(key);
         }
-        if (["sequence","edit"].includes(n?.kind)) all.add(key);
+        if (n && isBatchStage(n)) all.add(key);
         if (all.has(key)) delete doc.runs[key];
         else if (doc.runs[key]) delete doc.runs[key][row];
         for (const w of doc.wires.filter(w => w.from === key)) {

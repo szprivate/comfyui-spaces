@@ -3,7 +3,9 @@ import { comboChoices, defaultOp, operations, scalarTypes, valueGroups, valueKin
 // the open Comp, Motion or 3D tab. A saved run also owns its pending decisions.
 import { api } from "../../scripts/api.js";
 import { openFilePicker } from "./imageViewer_exportUI.js";
-import { branchTests, typedLogic, blank, make, copy, uid, ports, describe, builtins, connect, invalidate, order } from "./imageViewer_automationModel.js";
+import { branchTests, typedLogic, blank, make, copy, uid, ports, describe, builtins, connect, invalidate, order,
+    isBatchStage, loopCount } from "./imageViewer_automationModel.js";
+import { loopOverlay } from "./imageViewer_automationLoops.js";
 import { execute, planRun, approve, retry, repairTargets, providers, roles, modelStages,
     resolveProvider, externalJobs, clientPrompt } from "./imageViewer_automationRun.js";
 import * as H from "./imageViewer_automationHost.js";
@@ -151,10 +153,7 @@ function editor(v, rec) {
     function fit() {
         if (!g?.nodes.length || !stage.clientWidth) return;
         view.manual = false;
-        Object.assign(view,frameNodes(stage,g.nodes,n => {
-            const card = cards.get(n.id);
-            return [card.offsetWidth,card.offsetHeight];
-        }));
+        Object.assign(view,frameNodes(stage,g.nodes.map(loops.bounds),b => [b.w,b.h]));
         transform();
     }
     function moveView() {
@@ -173,11 +172,11 @@ function editor(v, rec) {
         if (keepView) {
             // Pan only as far as needed to see the new node. A tall workflow
             // still needs its header in reach even if its ports don't all fit.
-            const card = cards.get(n.id);
+            const box = loops.bounds(n);
             const reveal = (pos, size, viewport) =>
                 Math.max(12,Math.min(pos,viewport-size*view.s-12))-pos;
-            view.x += reveal(n.x*view.s+view.x,card.offsetWidth,stage.clientWidth);
-            view.y += reveal(n.y*view.s+view.y,card.offsetHeight,stage.clientHeight);
+            view.x += reveal(box.x*view.s+view.x,box.w,stage.clientWidth);
+            view.y += reveal(box.y*view.s+view.y,box.h,stage.clientHeight);
             transform();
         } else fit();
         focusCanvas();
@@ -425,7 +424,9 @@ function editor(v, rec) {
     const cards = new Map(), sockets = new Map();
     const svg = tag => doc.createElementNS("http://www.w3.org/2000/svg",tag);
     const paths = svg("svg");
+    const loops = loopOverlay(svg,div,cards);
     function links() {
+        loops.layout();
         paths.replaceChildren();
         const origin = world.getBoundingClientRect();
         function point(node,id,output) {
@@ -443,12 +444,13 @@ function editor(v, rec) {
         cards.get(n.id).style.transform = "translate("+n.x+"px,"+n.y+"px)";
     }
     function highlight() {
+        loops.highlight(current?.id);
         for (const [id,b] of cards) b.classList.toggle("selected",id === current?.id || selected.has(id));
         for (const b of sockets.values()) b.classList.toggle("picked",b === picked?.b);
     }
     function graph() {
         if (world.querySelector(":focus")) focusCanvas();
-        world.replaceChildren(paths);
+        world.replaceChildren(loops.layer,paths);
         cards.clear(); sockets.clear();
         stage.querySelector(".au-empty")?.remove();
         if (!g.nodes.length) {
@@ -505,6 +507,7 @@ function editor(v, rec) {
             if (n.kind !== "files" && n.kind !== "variants") inputs.forEach(p => port(p,false));
             outputs.forEach(p => port(p,true));
         }
+        loops.build(g);
         highlight(); transform(); links();
     }
 
@@ -547,6 +550,7 @@ function editor(v, rec) {
         inspector.append(div("heading",stageLabel(n)),field("Node name",n.name,value => {
             n.name = value || n.kind;
             cards.get(n.id).firstChild.textContent = n.name;
+            loops.captions();
             return persist();
         }));
         function toggle(label,checked,fn) {
@@ -562,6 +566,8 @@ function editor(v, rec) {
             // Preserve focus and the next socket click when a field loses focus.
             for (const a of g.nodes) if (!g.runs[a.id])
                 cards.get(a.id).querySelector(".au-sub").textContent = stageLabel(a);
+            loops.captions();
+            links();
             return persist();
         };
         const setting = (key,label,fallback) => field(label,n.data[key] ?? fallback,
@@ -583,10 +589,17 @@ function editor(v, rec) {
             }
             inspector.append(type);
         }
-        if (n.kind === "for") inspector.append(setting("start","Start",1),setting("count","Count",3),
+        if (n.kind === "for") inspector.append(setting("start","Start",1),setting("count","Count",loopCount(n)),
             setting("step","Step",1),div("muted","Each value runs the connected nodes once."));
-        if (n.kind === "each") inspector.append(setting("count","Repeats per item",1),
+        if (n.kind === "each") inspector.append(setting("count","Repeats per item",loopCount(n)),
             div("muted","Connect a batch or enter one item per line."));
+        const members = loops.members(n.id);
+        if (members?.size > 1) inspector.append(button("Select loop · "+members.size+" nodes",() => {
+            selected.clear();
+            for (const id of members) selected.add(id);
+            picked = null;
+            highlight(); inspect(); focusCanvas();
+        }));
         if (n.kind === "if") inspector.append(choice("Condition",branchTests,n.data.operator || "equals",value => {
             n.data.operator = value; changed(n);
         }),setting("target","Compare with",""),div("muted","Tests the item unless a separate test value is supplied."));
@@ -858,7 +871,7 @@ function editor(v, rec) {
         const summary = [];
         for (const {n,count,grouped} of plan) {
             if (test && grouped) continue;
-            const jobs = ["sequence","edit"].includes(n.kind) ? 1 : count;
+            const jobs = isBatchStage(n) ? 1 : count;
             let pending = 0, checking = 0;
             for (let i=0; i<jobs; i++) {
                 const row = g.runs[n.id]?.[i];
