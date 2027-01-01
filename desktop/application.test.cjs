@@ -25,6 +25,15 @@ for (const platform of ['linux','win32','darwin']) {
         const toolbar = path.join('ComfyUI-ImageViewer','vcam','timeline.js');
         await fs.mkdir(path.dirname(path.join(source,toolbar)),{recursive:true});
         await fs.writeFile(path.join(source,toolbar),'old toolbar');
+        const mirror = path.join('agentY-core','comfyui_workflow_templates_official','templates');
+        const template = path.join(mirror,'api_bfl_flux_video_upscale.json');
+        const index = path.join(mirror,'index.json');
+        const state = path.join('agentY-core','config','official_templates_sync.json');
+        await fs.mkdir(path.join(source,mirror),{recursive:true});
+        await fs.mkdir(path.dirname(path.join(source,state)),{recursive:true});
+        await fs.writeFile(path.join(source,template),'{"version":1}');
+        await fs.writeFile(path.join(source,index),'["api_bfl_flux_video_upscale"]');
+        await fs.writeFile(path.join(source,state),'{"templates_version":"bundled"}');
         await fs.writeFile(path.join(source,main),'entry');
         await fs.writeFile(path.join(source,'desktop/Spaces.icns'),'icon');
         await fs.writeFile(path.join(source,'.env'),'private');
@@ -57,6 +66,7 @@ for (const platform of ['linux','win32','darwin']) {
         await fs.writeFile(path.join(target.folder,target.resources,'app','spaces-installed'),'Spaces Desktop\n');
         assert.equal(await installedRevision(target),'Revision unavailable');
         await fs.writeFile(path.join(source,main),'updated');
+        await fs.writeFile(path.join(source,template),'{"version":2}');
         const current = await fs.readFile(path.join(__dirname,'..',toolbar),'utf8');
         await fs.writeFile(path.join(source,toolbar),current);
         await exec('git',['-c','user.name=Test','-c','user.email=test@example.com','-c','commit.gpgsign=false',
@@ -64,7 +74,17 @@ for (const platform of ['linux','win32','darwin']) {
         const revision = await sourceRevision(source);
         assert.match(revision,/ · [0-9a-f]{7,}$/);
         assert.equal(await fs.readFile(path.join(target.code,toolbar),'utf8'),'old toolbar');
+        // Agent startup can replace the index and prune tracked templates
+        // that are absent from this user's running ComfyUI build.
+        await fs.unlink(path.join(source,template));
+        await fs.writeFile(path.join(source,index),'[]');
+        await fs.writeFile(path.join(source,state),'{"templates_version":"local"}');
         await installApplication(target,options);
+        assert.equal(await fs.readFile(path.join(target.code,template),'utf8'),'{"version":2}');
+        assert.equal(await fs.readFile(path.join(target.code,index),'utf8'),'["api_bfl_flux_video_upscale"]');
+        assert.equal(await fs.readFile(path.join(target.code,state),'utf8'),'{"templates_version":"bundled"}');
+        await assert.rejects(fs.access(path.join(source,template)),{code:'ENOENT'});
+        assert.equal(await fs.readFile(path.join(source,index),'utf8'),'[]');
         assert.equal(await installedRevision(target),revision);
         assert.equal(await fs.readFile(path.join(target.code,toolbar),'utf8'),current);
         assert.equal(await fs.readFile(env,'utf8'),'kept');

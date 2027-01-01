@@ -48,20 +48,40 @@ async function installedRevision(target) {
     }
 }
 
-async function copySource(source, code, progress, signal) {
+// Agent startup mirrors the running ComfyUI build. It may delete tracked
+// templates and regenerate their indexes. Take the whole bundle from Git
+// so the templates, recipes and sync version agree. Leave the live mirror alone.
+function bundledTemplate(file) {
+    return file.startsWith('agentY-core/comfyui_workflow_templates_official/') ||
+        file === 'agentY-core/config/official_templates_sync.json' ||
+        file === 'agentY-core/config/workflow_recipes.json' ||
+        file === 'agentY-core/config/workflow_recipes_node_knowledge.json' ||
+        file === 'agentY-core/config/workflow_recipes_report.md';
+}
+
+async function copySource(source, code, tmp, progress, signal) {
     const {stdout} = await exec('git',['ls-files','-z'],{cwd:source,maxBuffer:8*1024*1024,windowsHide:true,signal});
-    const files = stdout.split('\0').filter(Boolean);
+    const files = stdout.split('\0').filter(file=>file &&
+        !file.split('/').some(s=>['.env','.git','.venv','node_modules'].includes(s)) &&
+        !file.endsWith('.local.json') && !file.endsWith('.agenty_host.json'));
     if (!files.includes('desktop/main.cjs')) throw Error('Run setup from the Spaces Git checkout.');
+    const bundle = path.resolve(tmp,'templates');
+    const prefix = bundle.split(path.sep).join('/')+'/';
+    const templates = files.filter(bundledTemplate);
+    // Keep each invocation below the Windows command line length limit.
+    for (let i=0; i<templates.length; i+=100) {
+        await exec('git',['checkout-index','--ignore-skip-worktree-bits','--prefix='+prefix,
+            '--',...templates.slice(i,i+100)],{cwd:source,windowsHide:true,signal});
+    }
     await fs.mkdir(code,{recursive:true,mode:0o700});
     // Copy only versioned files. Never clone the developer's .env, venv or Git credentials.
     for (let i=0; i<files.length; i++) {
         signal.throwIfAborted();
         const file = files[i];
-        if (file.split('/').some(s=>['.env','.git','.venv','node_modules'].includes(s)) ||
-            file.endsWith('.local.json') || file.endsWith('.agenty_host.json')) continue;
+        const src = path.join(bundledTemplate(file) ? bundle : source,file);
         const dest = path.join(code,file);
         await fs.mkdir(path.dirname(dest),{recursive:true});
-        await fs.copyFile(path.join(source,file),dest+'.installing',fs.constants.COPYFILE_FICLONE);
+        await fs.copyFile(src,dest+'.installing',fs.constants.COPYFILE_FICLONE);
         await fs.rename(dest+'.installing',dest);
         if (i%64 === 0) progress(25+Math.floor(65*i/files.length),'Installing Spaces files');
     }
@@ -111,7 +131,7 @@ async function installApplication(target, {progress,signal,shell,source=checkout
             await run('/usr/bin/codesign',['--force','--sign','-',stage],{signal});
         }
         progress(25,'Installing Spaces files');
-        await copySource(source,code,progress,signal);
+        await copySource(source,code,tmp,progress,signal);
         signal.throwIfAborted();
         progress(95,'Registering Spaces');
         if (updating) await fs.rename(folder,previous);
