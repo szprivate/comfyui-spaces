@@ -1,6 +1,6 @@
 # ComfyUI Agent
 
-<img src="../logos/agent.svg" width="32" alt="Agent"> Select **Agent** in the ComfyUI sidebar to work with a workflow in plain language. The Agent can explain a graph, change a selection or run a workflow. You choose the model and where it runs.
+<img src="../logos/agent.svg" width="32" alt="Agent"> Select **Agent** on the right in Spaces Desktop or in the ComfyUI sidebar in browser mode to work with a workflow in plain language. The Agent can explain a graph, change a selection or run a workflow. You choose the model and where it runs.
 
 ![Agent sidebar beside the ComfyUI canvas](images/overview.png)
 
@@ -13,12 +13,22 @@
 | History | Select renders to compare or annotate before asking for changes. |
 | Agent settings | Configure authentication, models, execution and MCP tools. |
 
+## Ask about Spaces
+
+Ask in plain language, for example “How do I move the ComfyUI graph to a second monitor?” The Agent can look up features in the installed [Spaces manual](../index.md). Include the space, the exact control or error, and what you want to do. Follow a source link to read the full section on GitHub.
+
+- **Ask a question** for a guided answer. Relevant passages accompany the question to your configured model. The Agent can search again for details and follow-ups.
+- Type **`/docs camera tracking`** for direct excerpts and links without a language model call. Use English search terms. The Agent host must be running.
+- Type **`/help`** to open the manual in your browser. The [field guide](../field-guide.md) covers tasks that span several spaces.
+
+Search runs locally against the installed user guides and references. It needs no embedding service or personal memory. It does not index your chats, credentials, workflows or project files. External links can reflect a newer build. For questions about the current machine, ask the Agent to check the installed models, active graph or connected tools.
+
 ## Connect an OpenAI-compatible endpoint
 
 1. Open **Engine settings → Agent → Authentication → + Add API key → Other service…**.
 2. Enter the service name, API key and base URL, such as `http://localhost:1234/v1` for a local server listening there. Use the base URL your provider specifies.
 3. Enable **OpenAI-compatible LLM provider**. Select **can read images** only if the model supports it. Save the settings.
-4. Under **Application settings → Models**, select the provider and model for the roles you want it to handle. Choose **Save Agent settings** and restart the Agent.
+4. Under **Engine settings → Agent → Models**, select the provider and model for the roles you want it to handle. Choose **Save Agent settings** and restart the Agent.
 
 If you added a built-in provider’s key during installation, start with step 4. Check [execution modes](execution_modes.md) before sharing private media. A remote endpoint may receive your prompt and attached files.
 

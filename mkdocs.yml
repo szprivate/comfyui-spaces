@@ -40,6 +40,7 @@ nav:
       - Install and update: install.md
       - AYON Launcher: ayon.md
       - First workflow: first-run.md
+      - Field guide: field-guide.md
       - Settings: settings.md
       - Troubleshooting: troubleshooting.md
   - Workspace:

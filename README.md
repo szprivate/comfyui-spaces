@@ -46,6 +46,8 @@ The optional setup page offers **API keys**, **MCP servers** and **Options** for
 
 Once a build is running, open [Engine settings](docs/settings.md) with **Cmd+,** or **Ctrl+,** to adjust your workspace, configure the Agent or [edit keyboard shortcuts](docs/spaces/pages/hotkeys.md#rebinding) for Spaces and ComfyUI.
 
+[Ask the Agent about Spaces](docs/agent/using-agentY.md#ask-about-spaces) in plain language, or type `/docs camera tracking` to search the installed manual without a model call. The [field guide](docs/field-guide.md) walks through common tasks across spaces.
+
 Use **ComfyUI Graph** below the Viewer to [compare two images](docs/first-run.md). You can do this without a model or API key.
 
 [Installer screenshots and troubleshooting](docs/install.md#spaces-desktop) · [Set up the Agent](docs/install.md#desktop-agent) · [Update Spaces](docs/install.md#update-spaces-desktop)

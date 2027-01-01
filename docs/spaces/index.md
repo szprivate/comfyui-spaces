@@ -1,6 +1,6 @@
 # Tour the spaces
 
-Open **Spaces** from the ComfyUI sidebar or action bar. The white aperture toggles the workspace. The cyan robot opens **Agent** chat. Open the **Spaces** menu at the top left of the viewer and choose a space to open its tools. Tabs across the top hold your open documents. Switch tabs to return to a cut, canvas or scene.
+In Spaces Desktop, launch a build. In browser mode, open **Spaces** from the ComfyUI sidebar or action bar. The cyan robot opens **Agent** chat. Open the **Spaces** menu at the top left of the viewer and choose a space to open its tools. Tabs across the top hold your open documents. Switch tabs to return to a cut, canvas or scene.
 
 ![Viewer with History on the left and files on the right](images/viewer.jpg)
 
@@ -8,7 +8,7 @@ Open **Spaces** from the ComfyUI sidebar or action bar. The white aperture toggl
 
 - **History** groups results from ComfyUI. Click a thumbnail to view it or right-click for actions.
 - **Files** opens media and saved documents from allowed folders.
-- **Parameters** follows your selection. In 3D it shows the Channel Box.
+- **Inspector** follows your selection. In 3D it shows the Channel Box.
 - **Window** brings back a missing panel. Drag a panel by its title to [dock it](pages/workspace.md#panels). Press **?** over the workspace for shortcuts.
 
 ## Pick an exercise

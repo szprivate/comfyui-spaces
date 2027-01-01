@@ -390,10 +390,9 @@ _MAX_SLACK_FILES = 10
 _orch_partial_cache: dict[str, str] = {}
 
 
-# A per-turn block that says what was on screen / picked (viewer_state.md,
-# history_selection.md): its first line opens "[VIEWER" or "[HISTORY SELECTION",
-# and it runs to the blank line the pin puts after every block.
-_TURN_BLOCK_RE = re.compile(r"(?m)^\[(VIEWER|HISTORY SELECTION)\b.*(?:\n(?!\n).*)*(?:\n\n|\n?\Z)")
+# Per-turn viewer state, selection and manual excerpts run to the blank line
+# the pin puts after each block.
+_TURN_BLOCK_RE = re.compile(r"(?m)^\[(VIEWER|HISTORY SELECTION|SPACES MANUAL)\b.*(?:\n(?!\n).*)*(?:\n\n|\n?\Z)")
 
 
 def _orch_partial(name: str) -> str:
@@ -6653,7 +6652,7 @@ class Pipeline:
 
     @staticmethod
     def _drop_old_turn_blocks(messages, keep_last_viewer: bool = False) -> tuple[int, bool]:
-        """Take the ``[VIEWER]`` and ``[HISTORY SELECTION]`` blocks out of the user
+        """Take the viewer, selection and retrieved manual blocks out of the user
         messages of EARLIER turns (every message there is when a turn starts): each
         said what was on screen / picked for its own turn, and left in place they
         piled up turn after turn. With *keep_last_viewer* the newest ``[VIEWER]``
@@ -6775,7 +6774,7 @@ class Pipeline:
             keep = bool(lines) and lines == getattr(self, "_viewer_last_lines", "")
             dropped, self._viewer_block_kept = self._drop_old_turn_blocks(msgs, keep_last_viewer=keep)
             if dropped and self._verbose:
-                print(f"pipeline: took {dropped} viewer / history-selection block(s) out of earlier turns.")
+                print(f"pipeline: took {dropped} temporary context block(s) out of earlier turns.")
         except Exception:  # noqa: BLE001 - never cost a turn
             self._viewer_block_kept = False
         shrunk = self._shrink_old_catalogs(msgs)
@@ -7673,6 +7672,16 @@ class Pipeline:
                 )
         except Exception:  # noqa: BLE001
             pass
+
+        # Answer product questions from the installed manual, even when the
+        # model skips tools or personal memory is disabled. Skip branch reports.
+        if self._user_opened_turn():
+            try:
+                from src.utils.spaces_docs import turn_context
+                pin += turn_context(user_text)
+            except Exception as exc:  # A damaged manual must never block chat.
+                if self._verbose:
+                    print(f"pipeline: Spaces manual unavailable ({type(exc).__name__})")
 
         # Recall relevant long-term memory (past preferences + failure→fix lessons)
         # and surface it up front, so the orchestrator ALWAYS sees it before building

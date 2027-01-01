@@ -260,10 +260,11 @@ def canvas_provider_for(thread_id: str, target=None):
 # ── Slash commands (mirrors the frontend popup list) ──────────────────────────
 
 # The /help command points here (GitHub renders the guide with its images inline).
-DOCS_URL = "https://github.com/szprivate/agentY/blob/main/docs/using-agentY.md"
+DOCS_URL = "https://github.com/szprivate/comfyui-spaces/blob/standalone/docs/index.md"
 
 SLASH_COMMANDS = [
-    {"name": "/help",            "description": "Open the agentY usage guide in a new browser tab"},
+    {"name": "/help",            "description": "Open the Spaces manual in a new browser tab"},
+    {"name": "/docs",            "description": "Search the installed Spaces manual, e.g. /docs camera tracking"},
     {"name": "/restart",         "description": "Restart the agent pipeline"},
     {"name": "/stop",            "description": "Stop and shut down the agent"},
     {"name": "/unload",          "description": "Unload Ollama models from VRAM"},
@@ -2659,7 +2660,10 @@ def _handle_command(thread_id: str, text: str, canvas_prompt: dict | None = None
     # new tab). This backend branch is the fallback for any client that forwards it —
     # it surfaces the link (and keeps `/help` from ever reaching the LLM).
     if cmd in ("/help", "help", "/docs", "docs", "/guide", "guide"):
-        return [_sys(f"📖 agentY usage guide: [{DOCS_URL}]({DOCS_URL})\n\n"
+        if len(parts) > 1:
+            from src.utils.spaces_docs import search_spaces_docs
+            return [_sys(search_spaces_docs(" ".join(parts[1:])))]
+        return [_sys(f"📖 [Spaces manual]({DOCS_URL})\n\n"
                      "Type `/help` in the chat panel to open it in a new browser tab.")]
 
     if cmd in ("/restart", "restart"):

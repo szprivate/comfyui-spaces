@@ -52,7 +52,7 @@ const EXEC_CLASSES = ["AgentYHook", "AgentYReview", "AgentYLoopStart", "AgentYLo
                       "AgentYJoin", "AgentYEdit"];
 
 // Where /help opens: the GitHub-rendered usage guide (images render inline).
-const DOCS_URL = "https://github.com/szprivate/agentY/blob/main/docs/using-agentY.md";
+const DOCS_URL = "https://github.com/szprivate/comfyui-spaces/blob/standalone/docs/index.md";
 // Remember which conversation was open so switching away from the sidebar tab
 // and back (ComfyUI unmounts/remounts the panel) reopens it instead of a blank
 // new chat.
@@ -397,7 +397,8 @@ function viewerCommand(text) {
 }
 
 const SLASH_FALLBACK = [
-  { name: "/help", description: "Open the agentY usage guide in a new browser tab" },
+  { name: "/help", description: "Open the Spaces manual in a new browser tab" },
+  { name: "/docs", description: "Search the installed Spaces manual, e.g. /docs camera tracking" },
   { name: "/restart", description: "Restart the agent pipeline" },
   { name: "/stop", description: "Stop and shut down the agent" },
   { name: "/unload", description: "Unload Ollama models from VRAM" },
@@ -4342,10 +4343,10 @@ class AgentChat {
     let win = null;
     try { win = window.open(DOCS_URL, "_blank", "noopener"); } catch (_) {}
     if (win) {
-      this._sys(`📖 Opened the [agentY usage guide](${DOCS_URL}) in a new tab.`);
+      this._sys(`📖 Opened the [Spaces manual](${DOCS_URL}) in a new tab.`);
     } else {
       // Popup blocked / unavailable — surface a clickable link instead.
-      this._sys(`📖 agentY usage guide: [${DOCS_URL}](${DOCS_URL})`);
+      this._sys(`📖 Spaces manual: [${DOCS_URL}](${DOCS_URL})`);
     }
   }
 
@@ -6069,7 +6070,7 @@ class AgentChat {
   }
   _hidePop() { this.pop.style.display = "none"; }
   _pickCmd(c) {
-    const needsArg = ["/switch_model", "/add_workflow", "/remove_workflow"].includes(c.name);
+    const needsArg = ["/docs", "/switch_model", "/add_workflow", "/remove_workflow"].includes(c.name);
     this.input.value = c.name + (needsArg ? " " : "");
     this._hidePop();
     this.input.focus();

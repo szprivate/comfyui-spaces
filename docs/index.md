@@ -8,6 +8,8 @@ Spaces is an AI production studio for ComfyUI. It combines a 3D application, a c
 2. [Compare two images](first-run.md) to learn how a node sends results to History.
 3. [Tour the spaces](spaces/index.md) to pick your next task. Each guide starts with a panel map and a short exercise.
 
+For help while you work, [ask the Agent](agent/using-agentY.md#ask-about-spaces) or open the [Spaces field guide](field-guide.md).
+
 ## Follow a shot
 
 - **Live action** — [Track the camera](spaces/pages/matchmove.md), [place a 3D object](spaces/pages/3d.md), then [composite the render](spaces/pages/comp.md).

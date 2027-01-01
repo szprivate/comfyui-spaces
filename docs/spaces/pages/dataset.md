@@ -7,6 +7,10 @@ Open **Window → Dataset** to review training images.
 - **Dataset** shows thumbnails, captions and crop boxes. Exclude unsuitable images before training.
 - **Training** shows the run after approval.
 
+## Train a LoRA with the Agent
+
+Ask the Agent to prepare a LoRA training dataset from your images. Review the examples in **Dataset** before clicking **Approve & train**. Watch steps, loss and sample images in **Training**. For a local run, look for the result in `loras/agentY/`. See the [LoRA training tutorial](../../agent/tutorials.md) and check [execution modes](../../agent/execution_modes.md) before sending images to a hosted trainer.
+
 ## Inspect a training set
 
 Open a dataset’s `manifest.json` in Files. Check a thumbnail against its caption and correct inaccurate words. Drag a crop box to exclude borders. Review the rest of the set before choosing **Approve & train**. Choose **Ask the agent** to request changes instead.
