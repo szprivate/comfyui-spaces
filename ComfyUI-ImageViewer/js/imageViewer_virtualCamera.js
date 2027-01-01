@@ -3,8 +3,8 @@ import {speedFactor} from "./imageViewer_playSpeed.js";
 import {buildRig,bakeCamera,levelPose,presets} from "./imageViewer_cameraRig.js";
 import { api } from "../../scripts/api.js";
 import * as S from "./imageViewer_scene3d.js";
-import { focalOf, fovFromFocal, pictureOnFilm, shiftOf, clipOf } from "./imageViewer_cameraLens.js";
-import { tracker, validPose, makeTake, splitPasses, viewfinderRect, previewMesh, previewTextures } from "./imageViewer_vcamData.js";
+import { FILMBACK_PRESETS, filmbackOf, focalOf, fovFromFocal, pictureOnFilm, shiftOf, clipOf } from "./imageViewer_cameraLens.js";
+import { shotFormat, shotRatios, tracker, validPose, makeTake, splitPasses, viewfinderRect, previewMesh, previewTextures } from "./imageViewer_vcamData.js";
 
 // Optional, bounded stand-in for stereoscopic scouting. The device
 // never receives the scene document, resource paths, scripts or texture files.
@@ -126,6 +126,14 @@ export function initVirtualCamera(panel) {
     };
     share.onchange();
     const lensBox=section("Lens",true);
+    const ratio=row(lensBox,"Aspect ratio","select");
+    const film=row(lensBox,"Film back","select");
+    add(ratio,"option","Use camera");
+    for(const label of shotRatios) add(ratio,"option",label);
+    add(film,"option","Use camera");
+    for(const [label,w,h] of FILMBACK_PRESETS) add(film,"option",label+" · "+w+" × "+h+" mm");
+    ratio.onchange=film.onchange=updateFormat;
+    const formatInfo=add(lensBox,"small");
     const focal=number(lensBox,"Focal length (mm)",5,500,35,.1);
     const focus=number(lensBox,"Focus distance",.01,10000,5,.1);
     const aperture=number(lensBox,"F-stop (0 = off)",0,64,0,.1);
@@ -258,11 +266,13 @@ export function initVirtualCamera(panel) {
         const [w,h]=S.cameraResolution(item);
         const fov=item.kind?S.evaluateIn(scene(),item,panel.currentFrame||0).fov:panel._model3d?.viewTransform().fov;
         focal.value=focalOf(item,fov||35,w/h).toFixed(1);
+        updateFormat();
         ev.value=item.previewEV||0;
         focus.value=item.focusDistance||5; aperture.value=item.fStop||0;
     }
     function refresh() {
         fields.disabled=type.disabled=bake.disabled=!!session;
+        ratio.disabled=film.disabled=!!session?.samples;
         camera.disabled=pair.disabled=quest.disabled=share.disabled=!!session;
         maps.disabled=!!session;
         scope.disabled=!!session?.busy || !!session?.samples;
@@ -315,11 +325,23 @@ export function initVirtualCamera(panel) {
     function constrained(s) {
         return !!s.base.parent || horizon.checked || !translation.checked || !rotation.checked || locks.some(l=>l.checked);
     }
+    function updateFormat() {
+        const base=session?.base || source() || scene()?.items.find(i=>i.id===panel.previzLookingThrough()) || {};
+        const format=shotFormat(base,ratio.selectedIndex,film.selectedIndex);
+        formatInfo.textContent=S.cameraResolution(format).join(" × ")+" px · "+filmbackOf(format).join(" × ")+" mm";
+        if(!session?.paired) return;
+        session.format=format;
+        if(session.pose) {
+            applyShotLens(session,session.pose);
+            session.view.requestRender();
+        }
+        sync();
+    }
     function sync() {
         if (!session?.paired) return;
         timeline(session,true);
-        const {base,view,entry,cam}=session;
-        const [w,h]=S.cameraResolution(base);
+        const {base,format,view,entry,cam}=session;
+        const [w,h]=S.cameraResolution(format);
         // Capture the active viewport in world space, including any rig.
         // Never feed tracked camera changes back into the XR origin.
         if(!session.startCamera || session.standby) {
@@ -329,8 +351,11 @@ export function initVirtualCamera(panel) {
                 q:cam.getWorldQuaternion(new T.Quaternion()).toArray()
             };
         }
-        const aspect=entry || session.roomCamera ? w/h : viewfinderRect(view,null)?.aspect || cam.aspect;
-        send({type:"settings",startCamera:session.startCamera,aspect,ev:+ev.value,smoothing:+smooth.value,constrained:constrained(session),filmHeight:pictureOnFilm(base,w/h)[1],
+        const aspect=(entry || session.roomCamera || ratio.selectedIndex) ? w/h : viewfinderRect(view,null)?.aspect || cam.aspect;
+        send({type:"settings",startCamera:session.startCamera,aspect,ev:+ev.value,smoothing:+smooth.value,constrained:constrained(session),filmHeight:pictureOnFilm(format,w/h)[1],
+            ratioIndex:ratio.selectedIndex,filmIndex:film.selectedIndex,
+            ratios:["Camera",...shotRatios],films:["Camera",...FILMBACK_PRESETS.map(f=>f[0])],
+            resolution:[w,h],filmback:filmbackOf(format),
             shift:shiftOf(base),clip:entry ? clipOf(base) : [cam.near,cam.far],recording:!!session.samples,mm:+focal.value,focus:+focus.value,aperture:+aperture.value,
             scale:+scale.value,edit:edit.checked});
     }
@@ -351,6 +376,12 @@ export function initVirtualCamera(panel) {
         session.tracker.reset(); session.calibrate=true;
         if(session.roomCamera) sync();
     }
+    function restoreFreeView(s) {
+        if(s.freeViewFov==null) return;
+        s.cam.fov=s.freeViewFov;
+        s.cam.updateProjectionMatrix();
+        s.freeViewFov=null;
+    }
     function stop(message="Disconnected") {
         const s=session;
         if (!s) return;
@@ -363,6 +394,7 @@ export function initVirtualCamera(panel) {
         s.finish?.(false);
         s.ws.close();
         s.view._vcamDraw=s.view._vcamStop=s.view._vcamLens=null;
+        restoreFreeView(s);
         if (s.view.controls) s.view.controls.enabled=s.controls;
         if (scene()===s.scene && s.view.scene3d===s.scene) {
             if(s.switched) panel.previzLookThroughHere(s.previous);
@@ -446,7 +478,7 @@ export function initVirtualCamera(panel) {
                     if (view.controls) view.controls.enabled=false;
                     s.calibrate=true;
                     status.textContent="Paired · waiting for motion";
-                    sync();
+                    updateFormat();
                     preview(s);
                 } else if (msg.event==="input" && s.paired) input(s,msg.data);
             } catch(err) {stop(err.message);}
@@ -584,7 +616,8 @@ export function initVirtualCamera(panel) {
             if (session!==s || scene()!==s.scene || busy || s.busy || s.localPreview ||
                 now-last<(s.desktopPreview ? 33 : 100) || s.ws.bufferedAmount>150000 ||
                 (s.inFlight!=null && now-s.inFlight<500) || !src.width || !src.height) return;
-            const frame=s.quest ? viewfinderRect(s.view,s.entry?.item) :
+            const gateItem=s.entry || ratio.selectedIndex ? s.format : null;
+            const frame=s.quest || ratio.selectedIndex ? viewfinderRect(s.view,gateItem) :
                 {x:0,y:0,w:src.width,h:src.height,aspect:src.width/src.height};
             if (!frame) return;
             last=now; busy=true;
@@ -624,6 +657,13 @@ export function initVirtualCamera(panel) {
             if(s.samples) save(false);
             s.quest=true;
             s.standby=d.mode==="standby";
+            if(s.standby) {
+                restoreFreeView(s);
+                if(v._vcamLens && s.entry) {
+                    v._vcamLens=null;
+                    v._applyLens(s.entry,v._renderGateFov(s.base));
+                }
+            }
             s.roomCamera=d.mode==="ar-local";
             s.desktopPreview=d.mode==="desktop";
             s.localPreview=!s.desktopPreview;
@@ -638,6 +678,14 @@ export function initVirtualCamera(panel) {
             return;
         }
         if (d.action==="transport") return transport(s,d);
+        if (d.action==="format") {
+            if(!s.quest || s.samples) return;
+            for(const [key,select] of [["ratioIndex",ratio],["filmIndex",film]]) {
+                const index=d[key];
+                if(Number.isInteger(index) && index>=0 && index<select.options.length) select.selectedIndex=index;
+            }
+            return updateFormat();
+        }
         for(const [key,field] of [["mm",focal],["focus",focus],["aperture",aperture],["ev",ev]]) {
             if (Number.isFinite(d[key])) field.value=Math.min(+field.max,Math.max(+field.min,d[key]));
         }
@@ -670,8 +718,7 @@ export function initVirtualCamera(panel) {
         const localFrame=s.roomCamera && s.localPreview;
         const smoothed=localFrame && !constrained(s) && d.filtered===true;
         const pose=s.tracker.sample(d,+scale.value,smoothed?0:+smooth.value,locks.map((l,i)=>l.checked || !(i<3?translation:rotation).checked),now-s.last||16,!!s.roomCamera,mount);
-        const [w,h]=S.cameraResolution(s.base);
-        pose.fov=fovFromFocal(s.base,+focal.value,w/h);
+
         pose.time=now;
 
         if(horizon.checked) levelPose(v.libs.THREE,pose,mount,s.pose?.rotation);
@@ -684,11 +731,7 @@ export function initVirtualCamera(panel) {
             s.cam.scale.set(1,1,1);
             s.cam.applyMatrix4(mount);
         }
-        if (s.entry) {
-            v._vcamLens={camera:s.cam,fov:pose.fov};
-            v._applyLens(s.entry,pose.fov);
-        }
-        else {s.cam.fov=pose.fov;s.cam.updateProjectionMatrix();}
+        applyShotLens(s,pose);
         s.cam.updateMatrixWorld();v.requestRender();
         if(localFrame && constrained(s) && s.ws.bufferedAmount<4096) {
             send({type:"roomPose",p:s.cam.position.toArray(),q:s.cam.quaternion.toArray()});
@@ -712,6 +755,24 @@ export function initVirtualCamera(panel) {
             if ((!s.loop || s.loop.end-s.first>=18000) && (now-s.samples[0].time)*s.scene.fps>=17999000) save(false);
         }
         status.textContent=s.samples ? "● Recording · "+(s.loop?"Pass "+s.pass+" · ":"")+((now-s.samples[0].time)/1000).toFixed(1)+" s" : "Tracking · "+(typeof d.source==="string"?d.source.slice(0,32):"Device");
+    }
+    function applyShotLens(s,pose) {
+        const [w,h]=S.cameraResolution(s.format);
+        pose.fov=fovFromFocal(s.format,+focal.value,w/h);
+        const v=s.view;
+        if(s.entry) {
+            v._vcamLens={camera:s.cam,fov:pose.fov,source:s.base,item:s.format};
+            v._applyLens(s.entry,pose.fov);
+        } else {
+            // The free view fills its pane. Allow the same overscan as the
+            // streamed crop when an explicit shot shape is selected.
+            const pane=v._paneActiveBox() || {w:v.stage.clientWidth,h:v.stage.clientHeight};
+            const gate=ratio.selectedIndex && pane.w && pane.h && v._paneGateRect(s.format,pane.w,pane.h);
+            if(gate) s.freeViewFov??=s.cam.fov;
+            else s.freeViewFov=null;
+            s.cam.fov=gate ? 360/Math.PI*Math.atan(Math.tan(pose.fov*Math.PI/360)*pane.h/gate.h) : pose.fov;
+            s.cam.updateProjectionMatrix();
+        }
     }
     function toggle() {
         const s=session;
@@ -742,7 +803,7 @@ export function initVirtualCamera(panel) {
         refresh();sync();
     }
     function storeTake(s,samples,first,stillFrame) {
-        const item=makeTake(s.scene,s.base,samples,first,
+        const item=makeTake(s.scene,s.format,samples,first,
             {focusDistance:+focus.value,fStop:+aperture.value,previewEV:+ev.value},stillFrame,s.loop?.end);
         panel.previzSnapshot("Virtual camera");
         item.parent=s.base.parent||null;

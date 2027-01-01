@@ -123,9 +123,25 @@ class ControllerHUD(unittest.TestCase):
                 monitor.visible = false;
                 hud.update([0,0,0,-1],500,settings);
                 hud.dispose();
+                const frame=new T.Group();
+                const lens=createLensHud(T,frame,msg=>changes.push(msg),true);
+                Object.assign(settings,{ratios:["Camera","9:16"],films:["Camera","Super 35"],
+                    ratioIndex:0,filmIndex:0,resolution:[1920,1080],filmback:[36,24]});
+                let t=0;
+                const flick=(x,y)=>{
+                    lens.update([0,0,x,y],t+=10,settings);
+                    lens.update([0,0,x,y],t+=600,settings);
+                    lens.update(null,t+=10,settings);
+                };
+                flick(-1,0);flick(0,-1);
+                flick(-1,0);flick(0,-1);
+                settings.recording=true;
+                flick(0,-1); // Format changes must be ignored during a take.
+                lens.dispose();
                 return {changes,below,highlight:active[1]>active[0] && active[3]===255};
             }""")
-            self.assertEqual(result, {"changes": [{"mm": 36}], "below": True, "highlight": True})
+            self.assertEqual(result, {"changes": [{"mm": 36},{"action":"format","filmIndex":1},
+                                                   {"action":"format","ratioIndex":1}], "below": True, "highlight": True})
             browser.close()
 
     def test_two_hand_xr_renders_without_desktop_frames(self):
@@ -296,11 +312,11 @@ class ControllerHUD(unittest.TestCase):
                 const click=()=>{select("selectstart");select("selectend")};
                 const before=sent.length;
                 receive({type:"timeline",frame:0,start:0,end:10,playing:false,rate:0});
-                aim.set(0,-.26,-1.15);step(210,frame);click();
-                aim.set(0,-.37,-1.15);step(230,frame);click();
-                aim.set(0,-.30,-1.15);step(245,frame);select("selectstart");
+                aim.set(0,-.355,-1.15);step(210,frame);click();
+                aim.set(0,-.465,-1.15);step(230,frame);click();
+                aim.set(0,-.395,-1.15);step(245,frame);select("selectstart");
                 aim.x=.36;step(260,frame);select("selectend");
-                aim.set(.31,-.245,-1.15);step(263,frame);click();
+                aim.set(.31,-.34,-1.15);step(263,frame);click();
                 aim.set(0,0,-1);step(275,frame);
                 const rimX=()=>{
                     const row=new Uint8Array(320*4);
@@ -315,6 +331,8 @@ class ControllerHUD(unittest.TestCase):
                     return edges;
                 };
                 const centred=rimX();
+                window.cameraPixels=[xrPixel(164,129),xrPixel(476,129),xrPixel(164,182)[3],gl.getError()];
+
                 const moved={...frame,getPose:id=>{
                     const pose=frame.getPose(id);
                     if(id!=="ray") pose.transform.position.x+=.09;
@@ -322,14 +340,13 @@ class ControllerHUD(unittest.TestCase):
                 }};
                 step(276,moved);
                 window.outline=[centred,rimX()];
-                window.cameraPixels=[xrPixel(164,129),xrPixel(476,129),xrPixel(164,182)[3],gl.getError()];
                 select("squeezestart");step(285,frame);
                 window.expandedWidth=redWidth();
                 select("squeezeend");step(295,frame);
                 window.normalWidth=redWidth();
                 // Hide and restore the rim without affecting tracking. Roll
                 // the grips 90 degrees and hit REC at its rotated position.
-                aim.set(.25,.25,-1.15);step(300,frame);click();step(310,frame);
+                aim.set(.25,.215,-1.15);step(300,frame);click();step(310,frame);
                 window.hiddenRim=rimX();
                 click();step(320,frame);window.restoredRim=rimX();
                 const rolled={...frame,getPose:id=>{
@@ -339,7 +356,7 @@ class ControllerHUD(unittest.TestCase):
                 }};
                 const left=session.inputSources[0];
                 left.targetRaySpace="ray";
-                aim.set(-.25,-.25,-1.15);step(330,rolled);
+                aim.set(-.28,-.315,-1.15);step(330,rolled);
                 for(const type of ["selectstart","selectend"])
                     session.dispatchEvent(Object.assign(new Event(type),{inputSource:left}));
                 delete left.targetRaySpace;
@@ -351,14 +368,14 @@ class ControllerHUD(unittest.TestCase):
                 step(350,frame);
                 window.travel=sent.at(-1);
                 // Open lens via the middle button, then exit via stick click.
-                aim.set(0,.25,-1.15);step(360,frame);click();
+                aim.set(0,.215,-1.15);step(360,frame);click();
                 pad.axes=[0,0,0,0];step(370,frame);
                 pad.axes[3]=-1;step(380,frame);
                 pad.buttons[3]={pressed:true};step(390,frame);
                 pad.axes[3]=0;step(400,frame);
                 pad.axes[3]=-1;step(410,frame);
                 window.travelAgain=sent.at(-1);
-                aim.set(-.25,.25,-1.15);step(420,frame);click();
+                aim.set(-.25,.215,-1.15);step(420,frame);click();
                 receive({...props,recording:false});
                 pad.axes=[];pad.buttons=[];
                 const events=sent.slice(before);

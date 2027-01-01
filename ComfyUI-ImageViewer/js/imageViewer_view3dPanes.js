@@ -594,6 +594,7 @@ export const View3DPanesMixin = {
 
     /** A camera's gate inside a w x h pane (the shot's shape, as large as fits less the overscan), pane pixels. */
     _paneGateRect(item, w, h) {
+        if(this._vcamLens?.source===item) item=this._vcamLens.item;
         const [rw, rh] = cameraResolution(item);
         const ar = rw / rh;
         const OVERSCAN = 1.15;
@@ -627,7 +628,7 @@ export const View3DPanesMixin = {
             const box = this._paneRects().find((p) => p.slot === Number(slot));
             if (!g || !box) { if (el.gate.style.display !== "none") el.gate.style.display = "none"; continue; }
             const entry = this._entries.get(g.id);
-            const [rw, rh] = cameraResolution(entry.item);
+            const [rw, rh] = cameraResolution(this._vcamLens?.source===entry.item ? this._vcamLens.item : entry.item);
             const text = `${entry.item.name}  ${rw} × ${rh}`;
             const sig = `${g.x - box.x}|${g.y - box.y}|${g.w}|${g.h}|${text}`;
             // Framing Mask "off": no gate in this pane either (Sebastian 2026-11-30).

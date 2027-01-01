@@ -12,7 +12,7 @@ const position=new T.Vector3(), orientation=new T.Quaternion(), bias=new T.Quate
 const move=[0,0], look=[0,0];
 // Drop stale tracking updates under load, but always queue camera controls.
 // A preview switch must precede the first pose in the new coordinate system.
-const controls=new Set(["scene","sceneReady","sceneFailed","preview","record","still","recenter","rebase"]);
+const controls=new Set(["format","scene","sceneReady","sceneFailed","preview","record","still","recenter","rebase"]);
 const send=msg=>{
     if(ws?.readyState===1 && (ws.bufferedAmount<4096 || controls.has(msg.action))) ws.send(JSON.stringify(msg));
 };

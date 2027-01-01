@@ -1,5 +1,24 @@
 // Sensor coordinates are right-handed, Y up, looking down -Z (WebXR and ARKit).
-import { makeCameraItem, uniqueName } from "./imageViewer_scene3d.js";
+import { FILMBACK_PRESETS } from "./imageViewer_cameraLens.js";
+import { cameraResolution, makeCameraItem, uniqueName } from "./imageViewer_scene3d.js";
+
+export const shotRatios=["16:9","2.39:1","2.35:1","2:1","1.85:1","21:9","3:2","4:3","1:1","4:5","9:16"];
+
+// Index zero keeps the source format, including custom camera dimensions.
+// Fit the requested ratio to the long edge without stretching the image.
+export function shotFormat(base,ratioIndex,filmIndex) {
+    const ratio=shotRatios[ratioIndex-1], film=FILMBACK_PRESETS[filmIndex-1];
+    if(!ratio && !film) return base;
+    const item={...base};
+    if(ratio) {
+        const [x,y]=ratio.split(":").map(Number);
+        const edge=Math.max(...cameraResolution(base));
+        const short=Math.max(2,2*Math.round(edge*Math.min(x,y)/Math.max(x,y)/2));
+        item.resolution=x===y ? [edge,edge] : x>y ? [edge,short] : [short,edge];
+    }
+    if(film) item.filmback=film.slice(1);
+    return item;
+}
 
 export function validPose(data) {
     const vector = (a, n, limit) => Array.isArray(a) && a.length === n &&

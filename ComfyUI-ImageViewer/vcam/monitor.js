@@ -66,7 +66,7 @@ export function placeMonitor(T, monitor, head, left, right, aspect, rig=null) {
 }
 
 const gateDistance=1.15;
-const gateHeight=aspect=>Math.min(.48,.76/aspect);
+const gateHeight=aspect=>Math.min(.56,.88/aspect);
 
 // Physical gate size used for stereo optics and the projected outline.
 export function placeFrame(frame,head,aspect,expanded) {
@@ -118,7 +118,10 @@ export function projectBoundary(T,frame,head,shot,gate) {
     const distance=Math.max(.01,-centre.z);
     centre.set(
         T.MathUtils.clamp(centre.x/distance,-.42,.42)*gateDistance,
-        T.MathUtils.clamp(centre.y/distance,-.31,.31)*gateDistance,-gateDistance);
+        T.MathUtils.clamp(centre.y/distance,-.31,.31)*gateDistance,0);
+    // Offset only the guide and the projected image. Keep the saved camera
+    // direction, recorded pose and both native eye transforms unchanged.
+    centre.add(new T.Vector3().subVectors(gate.position,head.position).applyQuaternion(q.clone().invert()));
     const roll=2*Math.atan2(relative.z,relative.w);
     frame.matrixAutoUpdate=false;
     frame.matrix.makeRotationFromQuaternion(q).setPosition(head.position.x,head.position.y,head.position.z)
@@ -353,7 +356,11 @@ const lensFields=[
     {key:"aperture",label:"F-STOP",min:0,max:64,step:.1}
 ];
 
-const frameFields=[...lensFields,{key:"ev",label:"EV",min:-6,max:6,step:.1}];
+const frameFields=[...lensFields,
+    {key:"ev",label:"EXPOSURE",min:-6,max:6,step:.1},
+    {key:"ratioIndex",label:"ASPECT RATIO",options:"ratios"},
+    {key:"filmIndex",label:"FILM BACK",options:"films"}
+];
 
 export function lensStick(fields=lensFields) {
     let selected=0, axis=null, next=0, start=0;
@@ -375,8 +382,15 @@ export function lensStick(fields=lensFields) {
             }
             if (axis!=="adjust" || Math.abs(y)<.5 || time<next) return;
             next=time+(time===start ? 350 : 80);
-            const {key,min,max,step}=fields[selected];
+            const {key,min,max,step,options}=fields[selected];
             const current=settings[key];
+            if(options) {
+                // One preset per flick. A take has one resolution and sensor.
+                axis="select";
+                const count=settings[options]?.length;
+                if(settings.recording || !count || !Number.isInteger(current)) return;
+                return {action:"format",[key]:(current-Math.sign(y)+count)%count};
+            }
             if (!Number.isFinite(current)) return;
             const delta=time-start<1200 ? step : Math.max(step*5,Math.round(current*.05));
             const value=Math.min(max,Math.max(min,+(current-Math.sign(y)*delta).toFixed(2)));
@@ -387,7 +401,7 @@ export function lensStick(fields=lensFields) {
 
 export function createLensHud(T,monitor,send,director=false) {
     const canvas=document.createElement("canvas");
-    canvas.width=960;canvas.height=director?128:180;
+    canvas.width=960;canvas.height=director?232:180;
     const ctx=canvas.getContext("2d"), texture=new T.CanvasTexture(canvas);
     texture.colorSpace=T.SRGBColorSpace;
     const strip=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({
@@ -406,34 +420,41 @@ export function createLensHud(T,monitor,send,director=false) {
         if (!strip.visible) return;
         if (change) {
             send(change);
-            Object.assign(settings,change);
+            if(change.action!=="format") Object.assign(settings,change);
         }
         // Cancel the parent's nonuniform scale to keep text readable in portrait.
         const width=Math.min(director ? .94 : .44,Math.max(director ? .70 : .29,gate.scale.x));
         strip.scale.set(width/gate.scale.x,width*canvas.height/canvas.width/gate.scale.y,1);
         strip.position.y=-.5-strip.scale.y*.56;
         const {mm,focus,aperture,ev=0}=settings;
-        const signature=[stick.selected,mm,focus,aperture,ev,settings.recording].join("/");
+        const {ratios,films,ratioIndex,filmIndex,resolution,filmback}=settings;
+        const signature=[stick.selected,mm,focus,aperture,ev,settings.recording,
+            ratioIndex,filmIndex,resolution,filmback].join("/");
         if (last===signature) return;
         last=signature;
-        ctx.clearRect(0,0,960,180);
+        ctx.clearRect(0,0,canvas.width,canvas.height);
         ctx.textAlign="center";
         const values=[mm+" mm",String(focus),aperture ? "ƒ/"+aperture : "Off"];
         if(director) {
-            ctx.fillStyle="#091014e8";
-            ctx.beginPath();ctx.roundRect(0,0,960,76,15);ctx.fill();
-            ctx.font="600 39px system-ui";
-            values[1]="Focus "+focus;
-            values[2]=aperture ? "ƒ/"+aperture : "DOF off";
-            values.push((ev>0?"+":"")+ev+" EV");
-            values.forEach((value,i)=>{
-                ctx.fillStyle=i===stick.selected ? "#83f0d7" : "#eef4fa";
-                ctx.fillText(value,120+i*240,52,224);
+            const selected=frameFields[stick.selected];
+            const locked=settings.recording && selected.options;
+            values.push((ev>0?"+":"")+ev+" EV",ratios?.[ratioIndex] || "Camera",films?.[filmIndex] || "Camera");
+            frameFields.forEach(({label,options},i)=>{
+                const x=320*(i%3),y=i<3?0:92;
+                const active=stick.selected===i;
+                ctx.fillStyle=active?"#83f0d7":"#091014f5";
+                ctx.beginPath();ctx.roundRect(x+3,y,314,87,14);ctx.fill();
+                ctx.fillStyle=active?"#082720":options && settings.recording?"#91a1ac":"#eef4fa";
+                ctx.font="600 23px system-ui";ctx.fillText(label,x+160,y+28);
+                ctx.font="600 37px system-ui";ctx.fillText(values[i],x+160,y+70,288);
             });
-            ctx.fillStyle="#091014e8";
-            ctx.beginPath();ctx.roundRect(45,80,870,48,13);ctx.fill();
-            ctx.fillStyle="#c6d6de";ctx.font="500 30px system-ui";
-            ctx.fillText("Right stick    ← →  Select lens setting      ↑ ↓  Adjust",480,114,836);
+            const detail=locked ? "Stop recording to change format" :
+                selected.options==="ratios" && resolution ? resolution.join(" × ")+" px" :
+                selected.options==="films" && filmback ? filmback.join(" × ")+" mm" : "";
+            ctx.fillStyle="#091014f5";
+            ctx.beginPath();ctx.roundRect(0,184,960,48,13);ctx.fill();
+            ctx.fillStyle="#c6d6de";ctx.font="500 28px system-ui";
+            ctx.fillText("← →  Select     ↑ ↓  Adjust"+(detail?"      ·      "+detail:""),480,217,922);
             texture.needsUpdate=true;
             return;
         }

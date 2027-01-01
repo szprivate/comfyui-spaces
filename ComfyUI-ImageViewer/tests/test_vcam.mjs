@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as T from "../vendor/three/three.core.js";
-import {makeTake,tracker,validPose,splitPasses} from "../js/imageViewer_vcamData.js";
+import {shotFormat,shotRatios,makeTake,tracker,validPose,splitPasses} from "../js/imageViewer_vcamData.js";
 import {makeScene,parseScene,serializeScene} from "../js/imageViewer_scene3d.js";
 
 const pose=(x,angle=0)=>({p:[x,0,0],q:new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),angle*Math.PI/180).toArray()});
@@ -282,6 +282,10 @@ test("lens controls follow the headset and retain the camera aspect during inspe
         assert.ok(offset().distanceTo(new T.Vector3(0,-.065,-1.15))<1e-6);
         assert.ok(frame.quaternion.equals(head.orientation));
         assert.ok(Math.abs(frame.scale.x/frame.scale.y-aspect)<1e-6);
+        assert.ok(Math.abs(frame.scale.y-Math.min(.56,.88/aspect))<1e-6);
+        const outline=new T.Object3D();
+        const {centre}=projectBoundary(T,outline,head,head,frame);
+        assert.ok(centre.distanceTo(new T.Vector3(0,-.065,-1.15))<1e-6);
         const width=frame.scale.x;
         placeFrame(frame,head,aspect,true);
         assert.ok(offset().distanceTo(new T.Vector3(0,0,-1.15))<1e-6);
@@ -364,4 +368,15 @@ test("canted asymmetric eyes share the frame plane and retain horizontal stereo 
             if(depth!==1.15) assert.ok(disparity*native>0);
         }
     }
+});
+
+test("virtual camera ratios preserve the long edge and leave the source aperture intact",()=>{
+    const source={resolution:[3840,2160],filmback:[31,20],filmFit:"fill"};
+    const portrait=shotFormat(source,shotRatios.indexOf("9:16")+1,2);
+    assert.deepEqual(portrait.resolution,[2160,3840]);
+    assert.deepEqual(portrait.filmback,[24.89,18.66]);
+    assert.equal(portrait.filmFit,"fill");
+    assert.deepEqual(shotFormat(portrait,shotRatios.indexOf("2.39:1")+1,0).resolution,[3840,1606]);
+    assert.equal(shotFormat(source,0,0),source);
+    assert.deepEqual(source,{resolution:[3840,2160],filmback:[31,20],filmFit:"fill"});
 });

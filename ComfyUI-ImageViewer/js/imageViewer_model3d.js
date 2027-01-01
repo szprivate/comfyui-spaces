@@ -2311,6 +2311,7 @@ export class Model3DView {
      * the edges of the shot can be seen — Maya's overscan.
      */
     _gateRect(item) {
+        if(this._vcamLens?.source===item) item=this._vcamLens.item;
         const w = Math.max(1, this.stage ? this.stage.clientWidth : 1);
         const h = Math.max(1, this.stage ? this.stage.clientHeight : 1);
         const [rw, rh] = cameraResolution(item);
@@ -2333,8 +2334,9 @@ export class Model3DView {
     _applyLens(entry, fov, ortho) {
         const cam = entry.camera;
         if (!cam || this._sizeBackup) return;
-        const item = entry.item;
-        const f = fov || 35;
+        const shot = this._vcamLens?.camera === cam ? this._vcamLens : null;
+        const item = shot?.item || entry.item;
+        const f = shot?.fov || fov || 35;
         const active = this._mainThroughId() === item.id;
         // The picture's own lens, for the frustum lines (the view's may be overscanned around the gate).
         {
@@ -2480,7 +2482,7 @@ export class Model3DView {
         const g = this._gateRect(entry.item);
         this._gateTell(g, entry.item);
         this._syncReference(entry, g);
-        const [rw, rh] = cameraResolution(entry.item);
+        const [rw, rh] = cameraResolution(this._vcamLens?.source===entry.item ? this._vcamLens.item : entry.item);
         const px = (v) => `${Math.round(v)}px`;
         // A camera whose Framing Mask is "off" (or a default view camera, whose mask is off unless set)
         // shows no gate at all - no dimmed surround, no frame, no name (Sebastian 2026-11-30).

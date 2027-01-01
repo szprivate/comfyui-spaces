@@ -82,12 +82,20 @@ Placement lasts for this session. It leaves the original scene unchanged.
 
 ### Lens settings
 
+Select **Lens** above the frame or click the right stick. Flick left or right to highlight a field, then move up or down to change it. You can also use **Virtual Camera → Lens** in Spaces.
+
+![Quest lens settings with a 2.39:1 frame and Super 35 film back](../images/quest-lens.png)
+
+Choose the aspect ratio and film back before recording. They stay fixed for the take. Select **Camera** on Quest or **Use camera** on the desktop to restore the source values. Saved takes keep their own format and leave the original camera unchanged.
+
 | Setting | Effect |
 | --- | --- |
 | Focal length | Changes the field of view using the camera’s film back and resolution. |
 | Focus distance | Sets the sharp plane in scene units, even with a miniature model. |
 | F-stop | Choose a low number such as 1.8 for shallow focus. Zero disables blur. |
-| EV | Brightens or darkens the preview only. |
+| Exposure | Brightens or darkens the AR preview in EV. |
+| Aspect ratio | Sets the frame shape. The longer pixel dimension stays the same. For example, 1920 × 1080 becomes 1080 × 1920 at 9:16. |
+| Film back | Sets the camera aperture in millimetres. Choose a sensor such as Super 35 or full frame to change the field of view at the same focal length. |
 
 With **Load scene**, Passthrough estimates depth of field from the virtual scene depth. Transparent objects and fine edges can look different in a final render. The take records motion and field of view over time. Focus distance, f-stop and preview EV are saved as single values when you stop.
 

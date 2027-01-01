@@ -368,7 +368,14 @@ class DockSplitTests(unittest.TestCase):
             window.WebSocket=class {
                 constructor(){this.readyState=1;this.bufferedAmount=0;window.socket=this;}
                 send(x){
-                    if(x instanceof Blob) {window.streamed=x.type;return;}
+                    if(x instanceof Blob) {
+                        window.streamed=x.type;
+                        createImageBitmap(x).then(image=>{
+                            window.streamShape=[image.width,image.height];
+                            image.close();
+                        });
+                        return;
+                    }
                     if(typeof x!=='string') return;
                     const m=JSON.parse(x);
                     messages.push(m);
@@ -396,6 +403,13 @@ class DockSplitTests(unittest.TestCase):
             actual=pg.evaluate("actualStart."+key)
             for a,b in zip(actual,pg.evaluate("expectedStart."+key),strict=True):
                 self.assertAlmostEqual(a,b,places=6)
+        body.get_by_label("Aspect ratio").select_option(label="9:16")
+        pg.evaluate("""() => {
+            input({action:"decoded"});
+            input({p:[0,0,0],q:[0,0,0,1],source:"Passthrough hands"});
+        }""")
+        pg.wait_for_function("window.streamShape?.join('x')==='450x800'",timeout=5000)
+        body.get_by_label("Aspect ratio").select_option(label="Use camera")
         self.assertFalse(pg.evaluate("messages.some(m=>m.type==='beginScene')"))
         pg.evaluate("input({action:'scene'})")
         pg.wait_for_function("messages.some(m=>m.type==='endScene')", timeout=10000)
@@ -435,19 +449,30 @@ class DockSplitTests(unittest.TestCase):
             input({action:"preview",mode:"standby"});
             input({mm:50,focus:2.5,aperture:1.8,ev:-1});
             input({action:"preview",mode:"ar-local"});
+            window.originalFov=__panel._modelView().activeCameraObject().fov;
+            const before=messages.filter(m=>m.type==="settings").at(-1);
+            input({action:"format",ratioIndex:before.ratios.indexOf("9:16"),filmIndex:before.films.indexOf("Super 35")});
+            window.fmt=messages.filter(m=>m.type==="settings").at(-1);
             input({p:[4,3,2],q:[0,0,0,1],source:"Passthrough hands",filtered:true});
         }""")
+        self.assertAlmostEqual(pg.evaluate("fmt.aspect"),9/16)
+        self.assertAlmostEqual(pg.evaluate("fmt.filmHeight"),24.89*16/9)
+        self.assertEqual(body.get_by_label("Aspect ratio").input_value(),"9:16")
         body.get_by_text("Record take",exact=True).click(timeout=5000)
+        self.assertTrue(body.get_by_label("Film back").is_disabled())
         pg.evaluate("""() => {
+            input({action:"format",ratioIndex:0,filmIndex:0});
             input({p:[5,3,2],q:[0,0,0,1],source:"Passthrough hands"});
         }""")
         body.get_by_text("Stop & save",exact=True).click(timeout=5000)
         saved = pg.evaluate("""() => {
             const take=__panel.previzScene().items.at(-1);
             input({action:"preview",mode:"standby"});
-            return [take.kind,take.tracks.position[0].v,take.focusDistance,take.fStop,take.previewEV];
+            return [take.kind,take.tracks.position[0].v,take.focusDistance,take.fStop,take.previewEV,
+                take.resolution,take.filmback];
         }""")
-        self.assertEqual(saved, ["camera",[4,3,2],2.5,1.8,-1])
+        self.assertEqual(saved, ["camera",[4,3,2],2.5,1.8,-1,[1080,1920],[24.89,18.66]])
+        self.assertAlmostEqual(pg.evaluate("__panel._modelView().activeCameraObject().fov"),pg.evaluate("originalFov"))
         self.assertFalse(body.get_by_text("Record take",exact=True).is_visible())
         body.get_by_text("Disconnect",exact=True).click()
         self.assertTrue(body.get_by_text("Quest USB",exact=True).is_visible())
