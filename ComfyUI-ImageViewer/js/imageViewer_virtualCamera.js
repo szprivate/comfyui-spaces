@@ -265,12 +265,13 @@ export function initVirtualCamera(panel) {
         scope.disabled=!!session?.busy || !!session?.samples;
         disconnect.hidden=!session;
         pair.hidden=quest.hidden=!!session;
-        center.hidden=actions.hidden=!session?.paired || !!session?.ar;
+        center.hidden=actions.hidden=!session?.paired || !!session?.placing;
         bar.classList.toggle("live",!!session?.paired);
         start.hidden=!!session?.paired;
         update.hidden=!session?.sceneSent || share.value!=="animated";
         update.disabled=!!session?.busy || !!session?.samples;
-        edit.disabled=!!session?.busy || !!session?.samples || !!session?.ar;
+        edit.disabled=!!session?.busy || !!session?.samples || !!session?.placing || !!session?.roomCamera;
+        scale.disabled=!!session?.roomCamera;
         center.disabled=record.disabled=still.disabled=!session?.pose || !!session?.busy;
         still.disabled ||= !!session?.samples;
         record.textContent=session?.samples?"Stop & save":"Record take";
@@ -321,6 +322,11 @@ export function initVirtualCamera(panel) {
     edit.onchange=sync;
     function recenter() {
         if (!session?.tracker) return;
+        if(session.roomCamera) {
+            session.tracker.reset();
+            send({type:"resetRoomCamera"});
+            return;
+        }
         session.tracker.recenter();
         session.calibrate=true;
         session.centerRequested=true;
@@ -597,27 +603,33 @@ export function initVirtualCamera(panel) {
         }
         if(s.busy && ["record","still","move"].includes(d.action)) return;
         if (d.action==="preview" && s.sceneSent) {
-            s.ar=d.mode==="ar";
-            if(s.ar) {
+            const placing=d.mode==="ar", roomCamera=d.mode==="ar-local" || d.mode==="ar-desktop";
+            if(placing || roomCamera || s.roomCamera || s.placing) {
                 if(s.samples) save(false);
                 s.pose=null;
-                status.textContent="Quest · Passthrough";
-            } else if(d.mode==="browser") status.textContent="Paired · ready";
-            s.localPreview=s.ar || d.mode==="local";
+                s.last=undefined;
+                reset();
+            }
+            s.placing=placing;
+            s.roomCamera=roomCamera;
+            if(placing) status.textContent="Quest · Passthrough · Place";
+            else if(roomCamera) status.textContent="Passthrough · Waiting for camera";
+            else if(d.mode==="browser") status.textContent="Paired · ready";
+            s.localPreview=placing || d.mode==="ar-local" || d.mode==="local";
             refresh();
-            s.desktopPreview=d.mode==="desktop";
+            s.desktopPreview=d.mode==="desktop" || d.mode==="ar-desktop";
             s.inFlight=null;
             v.requestRender();
             return;
         }
         if (d.action==="transport") return transport(s,d);
-        if (s.ar) return;
+        if (s.placing) return;
         if (d.action==="decoded") {s.inFlight=null;return;}
         if (d.action==="recenter") return recenter();
         if (d.action==="rebase") return reset();
         if (d.action==="record" && s.pose && now-(s.toggleTime??-Infinity)>350) {s.toggleTime=now; return toggle();}
         if (d.action==="still" && s.pose && !s.samples && now-(s.stillTime??-Infinity)>1000) {s.stillTime=now;return save(true);}
-        if (d.action==="move" && now-(s.moved??-Infinity)>150 && edit.checked && share.value!=="off" && !s.samples && Number.isInteger(d.id)) {
+        if (d.action==="move" && !s.roomCamera && now-(s.moved??-Infinity)>150 && edit.checked && share.value!=="off" && !s.samples && Number.isInteger(d.id)) {
             const item=s.ids[d.id];
             if (movable(item) && s.scene.items.includes(item) &&
                 Array.isArray(d.delta) && d.delta.length===3 && d.delta.every(n=>Number.isFinite(n)&&Math.abs(n)<1000)) {
@@ -631,11 +643,6 @@ export function initVirtualCamera(panel) {
             if (Number.isFinite(d[key])) field.value=Math.min(+field.max,Math.max(+field.min,d[key]));
         }
         if (!validPose(d) || now-s.last<8) return;
-        const pose=s.tracker.sample(d,+scale.value,+smooth.value,locks.map((l,i)=>l.checked || !(i<3?translation:rotation).checked),now-s.last||16);
-        const [w,h]=S.cameraResolution(s.base);
-        pose.fov=fovFromFocal(s.base,+focal.value,w/h);
-        pose.time=now;
-
         if (s.samples) {
             let frame=s.first+Math.floor((now-s.samples[0].time)*s.scene.fps/1000);
             if (s.loop && frame>s.loop.end) {
@@ -645,6 +652,11 @@ export function initVirtualCamera(panel) {
             if (frame!==panel.currentFrame && frame<s.scene.length) panel.setFrame(frame);
         }
         const mount=s.base.parent?v._parentWorld(s.base):null;
+        const pose=s.tracker.sample(d,+scale.value,+smooth.value,locks.map((l,i)=>l.checked || !(i<3?translation:rotation).checked),now-s.last||16,!!s.roomCamera,mount);
+        const [w,h]=S.cameraResolution(s.base);
+        pose.fov=fovFromFocal(s.base,+focal.value,w/h);
+        pose.time=now;
+
         if(horizon.checked) levelPose(v.libs.THREE,pose,mount,s.pose?.rotation);
         if (!s.pose) {s.pose=pose;refresh();}
         s.pose=pose;s.last=now;
@@ -661,7 +673,7 @@ export function initVirtualCamera(panel) {
         }
         else {s.cam.fov=pose.fov;s.cam.updateProjectionMatrix();}
         s.cam.updateMatrixWorld();v.requestRender();
-        if (s.calibrate || (mount && s.sceneSent && share.value!=="off")) {
+        if (!s.roomCamera && (s.calibrate || (mount && s.sceneSent && share.value!=="off"))) {
             send({type:"origin",p:s.cam.position.toArray(),q:s.cam.quaternion.toArray(),raw:d.p,orientation:d.q});
             s.calibrate=false;
             if (s.centerRequested) {

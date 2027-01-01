@@ -8,7 +8,7 @@ Use a phone or Quest as a camera in Image Viewer’s 3D space. Each take is an i
 
 Open **Window → Virtual Camera** in 3D. Choose a perspective camera under **Start from**, or use the current view. **Camera rig** creates a moving platform. **Lens** controls the shot and **Tracking** controls smoothing, scale, horizon and axis locks. While paired, the connection and recording controls stay at the top. Expand **Takes** to open a saved camera.
 
-For a Quest, set up **Quest scene** before pairing. Use **Quest USB** with a data cable or **Pair device · Wi-Fi** with trusted HTTPS. In Quest Browser, **Enter VR** puts you inside the scene to film it. **Passthrough** places the model in your room.
+For a Quest, set up **Quest scene** before pairing. Use **Quest USB** with a data cable or **Pair device · Wi-Fi** with trusted HTTPS. In Quest Browser, **Enter VR** puts you inside the scene to film it. **Passthrough** lets you place the model in your room and film it from there.
 
 ## Send an animated scene to Quest
 
@@ -26,7 +26,7 @@ For heavy scenes, **Snapshot** shares a static preview of up to 65,000 triangles
 
 ## Control the timeline from Quest
 
-In **Enter VR** or **Passthrough**, point either hand or controller at **Timeline** in the lower left. A mint dot shows where you are pointing. Pinch or pull the trigger to open the controls.
+In **Enter VR** or **Passthrough**, look just above the centre of your view for **Timeline**. Point either hand or controller at it. A mint dot shows where you are pointing. Pinch or pull the trigger to open the controls at eye level. They stay still as you look along the bar and follow you when you turn away or walk away.
 
 ![Expanded Quest timeline with the playback range, scrub bar and frame controls](../images/quest-timeline.png)
 
@@ -46,14 +46,27 @@ During a take the recording controls the clock. Timeline commands become availab
 
 ## Quest 3 Passthrough
 
-Choose **Passthrough** in Quest Browser after the transfer. Allow immersive AR if asked. This button requires WebXR immersive AR support on a secure origin. Start in a clear area with the headset boundary enabled.
+In Quest Browser, choose **Two hands** and **Quest preview** for a handheld monitor. **Head**, **Left grip**, **Right grip** and **Desktop feed** also work. Choose **Passthrough** after the transfer. Allow immersive AR if asked. This button requires WebXR immersive AR support on a secure origin. Start in a clear area with the headset boundary enabled.
+
+### Place the scene
 
 - The model appears about 1.3 metres ahead, scaled to 80 cm along its longest axis. Walk around it or play the animation from Spaces.
 - Hold one trigger or pinch and move your hand to reposition the model. Release to leave it in place.
 - Hold both triggers or pinch with both hands. Spread or close your hands to resize the model and turn the pair to rotate it. Controller users can also turn with the left stick and scale with the right stick.
 - Squeeze a controller grip to bring the model back in front of you. Exit the immersive session to switch back to **Enter VR**.
 
-Placement lasts for this session. It does not record a take, edit the scene, scan your room or automatically snap to real surfaces. The Quest handles the room view locally.
+Placement lasts for this session. It does not edit the scene or snap objects to real surfaces.
+
+### Film the placed scene
+
+![Passthrough toolbar with Timeline and Camera](../images/quest-camera.png)
+
+1. Point at **Camera** beside **Timeline** and pinch or pull a trigger. If the timeline is expanded, select **Hide** first. The model stays fixed while you film.
+2. Hold both hands level and about 32 cm apart. The monitor appears between them. Move it around the model to frame the shot. Use the left trigger or left pinch to level the camera and clear the stick offset.
+3. Point away from the toolbar and use the right trigger or right pinch to start a take. Repeat to stop and save. Squeeze the left grip to save a still camera pose. The left stick moves the virtual camera and the right stick controls the [lens](#quest-3).
+4. Select **Place** to adjust the scene again. While recording, stop and save first.
+
+Spaces converts the camera position and orientation back into scene coordinates, including when you turn the model or scale it down to tabletop size. Model scale sets the camera’s travel distance in Passthrough. **Units per metre** applies in VR. The Quest keeps the room view local. The saved take contains the virtual camera animation, with no passthrough video.
 
 ## Camera rigs
 

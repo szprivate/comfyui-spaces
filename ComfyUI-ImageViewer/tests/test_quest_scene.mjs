@@ -123,7 +123,7 @@ test("chunked resources reassemble after wire serialization and shrink on update
     assert.deepEqual(result,packet);
 });
 
-import {roomPlacement} from "../vcam/scene.js";
+import {roomPlacement,sceneCameraPose} from "../vcam/scene.js";
 
 test("Outliner scope includes descendants and excludes other models and their resources",async()=>{
     const {view,group,mesh,options}=fixture();
@@ -183,4 +183,20 @@ test("HDR environments require explicit texture sharing and stay out of object-o
     world.dispose();
     options.selection=new Set(["house"]);
     assert.equal((await questScene(view,null,options)).header.panorama,undefined);
+});
+
+test("placed camera reverses room rotation, translation and scale without changing the model",()=>{
+    const world=new T.Group();
+    world.position.set(1.7,-.5,-1.3);
+    world.rotation.y=1.2;
+    world.scale.setScalar(.04);
+    world.updateMatrixWorld(true);
+    const eye=new T.Vector3(-3,4,10), aim=new T.Quaternion().setFromEuler(new T.Euler(.1,-.8,.4));
+    const grip={position:eye.clone().applyMatrix4(world.matrixWorld),
+        orientation:world.quaternion.clone().multiply(aim)};
+    const {p,q}=sceneCameraPose(T,world,grip);
+    assert.ok(new T.Vector3().fromArray(p).distanceTo(eye)<1e-8);
+    assert.ok(new T.Quaternion().fromArray(q).angleTo(aim)<1e-6);
+    assert.equal(world.scale.x,.04);
+    assert.equal(world.rotation.y,1.2);
 });

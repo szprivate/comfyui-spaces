@@ -24,17 +24,30 @@ export function tracker(T, start) {
             previous = start.rotation.slice();
             rotation.setFromEuler(new T.Euler(...previous.map(v=>v*radians)));
         },
-        sample(data, scale, smoothing, locks, dt) {
+        sample(data, scale, smoothing, locks, dt, placed=false, mount=null) {
             if (!validPose(data)) return null;
-            if (!origin) {
-                origin = vec(data.p);
+            const target=vec(data.p), facing=q(data.q), first=!origin;
+            if (first) {
+                origin = target.clone();
                 base = pos.clone();
-                align = rotation.clone().multiply(q(data.q).invert());
+                align = rotation.clone().multiply(facing.clone().invert());
             }
-            const target = vec(data.p).sub(origin).applyQuaternion(align).multiplyScalar(scale).add(base);
-            const alpha = smoothing ? 1-Math.exp(-dt/smoothing) : 1;
+            if (placed) {
+                // In Passthrough the headset already mapped metres into the
+                // placed scene. Store parented takes in the rig's local space.
+                if (mount) {
+                    target.applyMatrix4(mount.clone().invert());
+                    const parent=new T.Quaternion();
+                    mount.decompose(new T.Vector3(),parent,new T.Vector3());
+                    facing.premultiply(parent.invert());
+                }
+            } else {
+                target.sub(origin).applyQuaternion(align).multiplyScalar(scale).add(base);
+                facing.premultiply(align);
+            }
+            const alpha = smoothing && !(first && placed) ? 1-Math.exp(-dt/smoothing) : 1;
             pos.lerp(target, alpha);
-            rotation.slerp(align.clone().multiply(q(data.q)), alpha);
+            rotation.slerp(facing, alpha);
             const angles = new T.Euler().setFromQuaternion(rotation, "XYZ").toArray().slice(0,3).map(v=>v/radians);
             // Pick the equivalent XYZ solution closest to the last frame, including across ±90° yaw.
             const options = [angles, [angles[0]+180,180-angles[1],angles[2]+180]].map(a=>a.map(nearest));

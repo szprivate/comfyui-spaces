@@ -1,6 +1,6 @@
 // A headset-only transport. The host owns playback, including the in/out
 // range, looping and speed. Only scrub feedback is predicted locally.
-export function timelineHud(T,send) {
+export function timelineHud(T,send,switchMode) {
     const canvas=document.createElement("canvas");
     const ctx=canvas.getContext("2d");
     const texture=new T.CanvasTexture(canvas);
@@ -15,7 +15,9 @@ export function timelineHud(T,send) {
     const ray=new T.Raycaster(), aim=new T.Vector3();
     const shortcuts=new Map(), hits=new Map();
     const buttons=["start","prev","toggle","next","end"];
-    let open=false, clock, drag, pending, lastSeek, lastSent, previous;
+    let open=false, clock, drag, pending, lastSeek, lastSent, previous, filming;
+    let anchored=false;
+    const forward=new T.Vector3(), bearing=new T.Vector3();
     const command=(command,frame)=>send({action:"transport",command,frame});
     const mint="#83f0d7";
     // Keep the tab clear of the monitor. Aim with either target ray, including
@@ -28,7 +30,7 @@ export function timelineHud(T,send) {
         const hit=ray.intersectObject(mesh,false)[0];
         if(!hit) return;
         const x=hit.uv.x*canvas.width,y=(1-hit.uv.y)*canvas.height;
-        if(!open) return {x,y,id:"open"};
+        if(!open) return {x,y,id:switchMode && x>=316 ? "mode" : "open"};
         const id=y<65 ? (x>646?"close":null) : y<132 ? "seek" :
             buttons[Math.floor(x/154)];
         return {x,y,id};
@@ -47,8 +49,12 @@ export function timelineHud(T,send) {
         // Consume misses while expanded so aiming near the strip never
         // records, recentres, or starts moving the room model.
         if(!hit || drag) return open;
-        if(hit.id==="open" || hit.id==="close") {
+        if(hit.id==="mode") {
+            switchMode();
+            hits.clear();
+        } else if(hit.id==="open" || hit.id==="close") {
             open=!open;
+            anchored=false;
             hits.clear();
         } else if(hit.id==="seek") {
             drag=input;
@@ -66,7 +72,7 @@ export function timelineHud(T,send) {
         const f=pending??clock.frame;
         const points=Array.from(hits.values());
         const hot=id=>points.some(p=>p.id===id);
-        const key=[open,f,clock.start,clock.end,clock.playing,...points.flatMap(p=>[Math.round(p.x),Math.round(p.y)])].join("/");
+        const key=[open,filming,f,clock.start,clock.end,clock.playing,...points.flatMap(p=>[Math.round(p.x),Math.round(p.y)])].join("/");
         if(key===previous) return;
         previous=key;
         const w=canvas.width,h=canvas.height;
@@ -80,8 +86,12 @@ export function timelineHud(T,send) {
             ctx.textAlign="center";ctx.textBaseline="middle";
             ctx.fillText(label,x,y);
         }
-        box(0,0,w,h,22,hot("open")?"#22564f":"#111a24f5");
+        box(0,0,open?w:316,h,22,hot("open")?"#22564f":"#111a24f5");
         if(!open) {
+            if(switchMode) {
+                box(324,0,188,h,22,hot("mode")?"#267769":"#153c3bf5");
+                text(filming?"Place":"Camera",418,44,mint);
+            }
             text("Timeline",86,44,mint);
             if(clock.playing) {
                 ctx.fillStyle=mint;
@@ -110,11 +120,12 @@ export function timelineHud(T,send) {
         }
         texture.needsUpdate=true;
     }
-    function update(head,inputs,frame,space,state,locked) {
+    function update(head,inputs,frame,space,state,locked,cameraActive=false) {
+        filming=cameraActive;
         clock=state;
         hits.clear();
         mesh.visible=!locked && Number.isInteger(clock.start) && Number.isInteger(clock.end);
-        if(!mesh.visible) { open=false;drag=pending=undefined; }
+        if(!mesh.visible) { open=anchored=false;drag=pending=undefined; }
         // xr-standard buttons 4/5 correspond to A/B on the right, X/Y on the left.
         for(const input of shortcuts.keys()) if(!inputs.includes(input)) shortcuts.delete(input);
         for(const input of inputs) {
@@ -128,17 +139,25 @@ export function timelineHud(T,send) {
             command(down&1 ? (right?"toggle":"prev") : (right?"start":"next"));
         }
         if(!mesh.visible) return;
-        const width=open?768:316,height=open?208:88;
+        const width=open?768:switchMode?512:316,height=open?208:88;
         if(canvas.width!==width) {
             // Three.js textures cannot be resized after upload without disposal.
             texture.dispose();
             canvas.width=width;canvas.height=height;
             previous=null;
         }
-        mesh.scale.set(width*.00087,height*.00087,1);
-        mesh.quaternion.copy(head.orientation);
-        mesh.position.set(open?0:-.34,open?-.31:-.425,-.87)
-            .applyQuaternion(mesh.quaternion).add(head.position);
+        // Sit just above the shot, then open at eye level. Keep both layouts
+        // still for small head movements so you can look at each end
+        // without chasing it. Bring them back if you walk away or turn around.
+        mesh.scale.set(width*.00115,height*.00115,1);
+        forward.set(0,0,-1).applyQuaternion(head.orientation);
+        bearing.subVectors(mesh.position,head.position);
+        if(!anchored || bearing.length()<.75 || bearing.length()>1.65 ||
+            bearing.normalize().dot(forward)<(open ? .9 : .95)) {
+            mesh.quaternion.copy(head.orientation);
+            mesh.position.set(0,open?0:.26,-1.2).applyQuaternion(mesh.quaternion).add(head.position);
+            anchored=true;
+        }
         mesh.updateMatrixWorld(true);
         for(const input of inputs) {
             const hit=locate(input,frame,space);

@@ -1,15 +1,20 @@
 import {timelineHud} from "./timeline.js";
-import {sceneReceiver,buildScene,roomPlacement} from "./scene.js";
+import {sceneReceiver,buildScene,roomPlacement,sceneCameraPose} from "./scene.js";
 import {placeMonitor,createLensHud,handCamera,localViewfinder,scoutTexture,scoutObject} from "./monitor.js";
 import * as T from "./three.module.js";
 const $=id=>document.getElementById(id);
 const status=text=>$("status").textContent=text;
 let ws, xr, settings={}, proxy=[], snapshots=[], origin, last=0, motion=false, elevation=0;
 const receiveScene=sceneReceiver();
-let packet, updateWorld, clock={frame:0,rate:0};
+let packet, updateWorld, resetRoomCamera, clock={frame:0,rate:0};
 const position=new T.Vector3(), orientation=new T.Quaternion(), bias=new T.Quaternion();
 const move=[0,0], look=[0,0];
-const send=msg=>{ if(ws?.readyState===1 && ws.bufferedAmount<4096) ws.send(JSON.stringify(msg)); };
+// Drop stale tracking updates under load, but always queue camera controls.
+// A preview switch must precede the first pose in the new coordinate system.
+const controls=new Set(["preview","record","still","recenter","rebase"]);
+const send=msg=>{
+    if(ws?.readyState===1 && (ws.bufferedAmount<4096 || controls.has(msg.action))) ws.send(JSON.stringify(msg));
+};
 const root=document.documentElement;
 const standalone=matchMedia("(display-mode: standalone)");
 function fullState(){
@@ -82,6 +87,7 @@ function connect(token) {
             }
         }
         if(msg.type==="centered") centered();
+        if(msg.type==="resetRoomCamera") resetRoomCamera?.();
         if(msg.type==="origin") origin=msg;
         if(msg.type==="timeline") clock={...msg,time:performance.now()};
         if(msg.type==="sceneError") status(msg.message);
@@ -249,7 +255,7 @@ async function detectVR() {
     const [vr,ar]=await Promise.all([supported("immersive-vr"),supported("immersive-ar")]);
     $("vrControls").hidden=!vr && !ar;
     $("ar").hidden=$("arHelp").hidden=!ar;
-    $("vr").hidden=$("source").hidden=$("feed").hidden=!vr;
+    $("vr").hidden=!vr;
     return vr || ar;
 }
 $("vr").disabled=true;
@@ -275,7 +281,9 @@ async function enterVR(ar) {
     const fill=new T.HemisphereLight(0xffffff,0x989eb0,1.7);
     scene.add(world,fill);
     const placement=ar ? roomPlacement(T,world) : null;
-    scene.background=ar ? null : new T.Color(0x191d22);
+    let placing=ar;
+    const shotBackground=new T.Color(0x191d22);
+    scene.background=ar ? null : shotBackground;
     const textures=snapshots.map(snapshot=>scoutTexture(T,snapshot));
     let objects=proxy.map(obj=>scoutObject(T,obj,textures)), playback, held;
     updateWorld=next=>{
@@ -285,26 +293,28 @@ async function enterVR(ar) {
         playback=nextWorld;
         objects=playback.objects;
         world.add(playback.root);
-        if(next.header.refit) placement?.reset();
+        if(ar && next.header.refit) {
+            placement.reset();
+            if(!placing) switchMode();
+        }
         key.visible=fill.visible=!next.lights.length;
         const sky=next.header.panorama;
         scene.environment=sky?.lighting ? playback.panorama : null;
         scene.environmentIntensity=sky?.environmentIntensity??1;
-        if(!ar) {
-            scene.background=playback.panorama || new T.Color(next.header.background??0x191d22);
-            scene.backgroundIntensity=sky?.backgroundIntensity??1;
-        }
+        shotBackground.setHex(next.header.background??0x191d22);
+        if(!ar) scene.background=playback.panorama || shotBackground;
+        scene.backgroundIntensity=sky?.backgroundIntensity??1;
     };
     if(packet) updateWorld(packet);
     else for (const mesh of objects) world.add(mesh);
     const source=$("source").value, rig=handCamera(T);
-    const local=!ar && $("feed").value==="local" && objects.length ? localViewfinder(T) : null;
+    const local=$("feed").value==="local" && objects.length ? localViewfinder(T) : null;
     const texture=new T.Texture($("image"));
     texture.colorSpace=T.SRGBColorSpace;texture.minFilter=T.LinearFilter;texture.generateMipmaps=false;
     const monitor=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:local?.texture || texture,toneMapped:false}));
     scene.add(monitor);
     const lensHud=createLensHud(T,monitor,send);
-    const transport=timelineHud(T,send);
+    const transport=timelineHud(T,send,ar ? switchMode : null);
     scene.add(transport.mesh);
     const ray=new T.Raycaster(), beam=new T.Line(new T.BufferGeometry().setFromPoints([
         new T.Vector3(),new T.Vector3(0,0,-1)]),new T.LineBasicMaterial({color:0x73f8cc}));
@@ -325,9 +335,26 @@ async function enterVR(ar) {
     const actions=new AbortController();
     const on=(type,handler)=>xr.addEventListener(type,handler,{signal:actions.signal});
     const moving=new Set();
+    function preview() {
+        const feed=local?"local":"desktop";
+        send({action:"preview",mode:placing?"ar":ar?"ar-"+feed:feed});
+    }
+    function resetCamera() {
+        rig.reset();
+        offset.set(0,0,0);
+    }
+    if(ar) resetRoomCamera=resetCamera;
+    function switchMode() {
+        if(settings.recording || moving.size) return;
+        placing=!placing;
+        resetCamera();
+        monitor.visible=hint.visible=false;
+        seenImage=null;
+        preview();
+    }
     on("selectstart",({inputSource:input})=>{
         if(!moving.size && transport.press(input)) return;
-        if(ar) {
+        if(placing) {
             moving.add(input);
             placement.select(input,true);
         } else if(input.handedness==="left") {rig.reset();send({action:"recenter"});}
@@ -339,7 +366,10 @@ async function enterVR(ar) {
     });
     if(ar) {
         monitor.visible=hint.visible=beam.visible=false;
-        on("squeezestart",()=>{moving.clear();placement.reset();});
+        on("squeezestart",({inputSource})=>{
+            if(placing) {moving.clear();placement.reset();}
+            else if(inputSource.handedness==="left") send({action:"still"});
+        });
     } else {
         on("squeezestart",e=>{
             if(e.inputSource.handedness==="left") {send({action:"still"});return;}
@@ -352,7 +382,7 @@ async function enterVR(ar) {
     xr.addEventListener("end",()=>{
         actions.abort();
         renderer.setAnimationLoop(null);
-        updateWorld=null;playback?.dispose();
+        updateWorld=resetRoomCamera=null;playback?.dispose();
         scene.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});lensHud.dispose();texture.dispose();renderer.dispose();
         textures.forEach(map=>map.dispose());
         transport.dispose();
@@ -361,7 +391,7 @@ async function enterVR(ar) {
         xr=null;send({action:"preview",mode:"browser"});send({action:"rebase"});
     },{once:true});
     await renderer.xr.setSession(xr);
-    send({action:"preview",mode:ar?"ar":local?"local":"desktop"});
+    preview();
     origin=null;if(!ar) send({action:"rebase"});
     renderer.setAnimationLoop((t,frame)=>{
         if (!frame || !xr) return;
@@ -372,21 +402,25 @@ async function enterVR(ar) {
             moving.delete(input);
             placement.select(input,false);
         }
-        transport.update(head.transform,inputs,frame,space,clock,settings.recording || !!moving.size || !!held);
+        transport.update(head.transform,inputs,frame,space,clock,settings.recording || !!moving.size || !!held,ar && !placing);
         // The entire motion lives here. Advance between clock messages and
         // settle on the desktop frame during scrubs, holds and dropped links.
         const dtClock=Math.max(0,Math.min(150,performance.now()-clock.time));
         playback?.seek(clock.frame+(clock.rate ? dtClock*clock.rate/1000 : 0));
         const dt=Math.min(.05,(t-lastFrame)/1000);lastFrame=t;
         if(ar) {
-            placement.update(head.transform,inputs,input=>{
+            // Keep the fitted root fixed while both sticks drive the camera.
+            placement.update(head.transform,placing?inputs:[],input=>{
                 const wrist=input.hand?.get("wrist");
                 const pose=wrist ? frame.getJointPose(wrist,space) : frame.getPose(input.gripSpace||input.targetRaySpace,space);
                 return pose?.transform.position;
             },dt);
             scene.environmentRotation.copy(world.rotation);
-            renderer.render(scene,camera);
-            return;
+            scene.backgroundRotation.copy(world.rotation);
+            if(placing) {
+                renderer.render(scene,camera);
+                return;
+            }
         }
         const poseOf=hand=>{
             const input=inputs.find(i=>i.handedness===hand);
@@ -406,12 +440,17 @@ async function enterVR(ar) {
             hint.quaternion.copy(head.transform.orientation);
             hint.position.set(0,-.12,-.9).applyQuaternion(hint.quaternion).add(head.transform.position);
         }
-        if(tracked && t-lastSent>=8) {
+        const cameraPose=tracked && {
+            position:new T.Vector3().copy(tracked.position).add(offset),
+            orientation:new T.Quaternion().copy(tracked.orientation)
+        };
+        if(cameraPose && t-lastSent>=8) {
             lastSent=t;
-            const p=new T.Vector3().copy(tracked.position).add(offset);
-            send({p:p.toArray(),q:new T.Quaternion().copy(tracked.orientation).toArray(),source:"Quest "+source});
+            const pose=ar ? sceneCameraPose(T,world,cameraPose) :
+                {p:cameraPose.position.toArray(),q:cameraPose.orientation.toArray()};
+            send({...pose,source:(ar?"Passthrough ":"Quest ")+source});
         }
-        if(origin) {
+        if(!ar && origin) {
             world.visible=true;
             const ref=origin;
             world.quaternion.fromArray(ref.orientation).multiply(new T.Quaternion().fromArray(ref.q).invert());
@@ -422,7 +461,7 @@ async function enterVR(ar) {
             world.updateMatrixWorld(true);
         }
         const right=inputs.find(i=>i.handedness==="right");
-        const pointer=right && frame.getPose(right.targetRaySpace,space);
+        const pointer=!ar && right?.targetRaySpace && frame.getPose(right.targetRaySpace,space);
         beam.visible=!!pointer && settings.edit;
         if(beam.visible) {
             beam.position.copy(pointer.transform.position);beam.quaternion.copy(pointer.transform.orientation);
@@ -456,8 +495,17 @@ async function enterVR(ar) {
         if (monitor.visible && local) {
             const visible=transport.mesh.visible;
             transport.mesh.visible=false;
-            try {local.draw(renderer,scene,monitor,beam,tracked,settings);}
-            finally {transport.mesh.visible=visible;}
+            // AR has a transparent room view, but the monitor should still
+            // show the shot background and clip planes at the placed scale.
+            const background=scene.background;
+            if(ar) scene.background=playback?.panorama || shotBackground;
+            try {
+                local.draw(renderer,scene,monitor,beam,ar?cameraPose:tracked,
+                    ar ? {...settings,scale:1/world.scale.x} : settings);
+            } finally {
+                scene.background=background;
+                transport.mesh.visible=visible;
+            }
         }
         renderer.render(scene,camera);
     });

@@ -415,6 +415,23 @@ class DockSplitTests(unittest.TestCase):
         body.get_by_text("Update scene",exact=True).click()
         pg.wait_for_function("messages.some(m=>m.type==='endScene')", timeout=10000)
         self.assertFalse(pg.evaluate("messages.some(m=>m.key?.startsWith('geometries/'))"))
+        pg.wait_for_function("messages.some(m=>m.type==='settings' && !m.recording)", timeout=5000)
+        pg.evaluate("""() => {
+            input({action:"preview",mode:"ar-local"});
+            input({p:[4,3,2],q:[0,0,0,1],source:"Passthrough hands"});
+        }""")
+        body.get_by_text("Record take",exact=True).click(timeout=5000)
+        pg.evaluate("""() => {
+            input({p:[5,3,2],q:[0,0,0,1],source:"Passthrough hands"});
+        }""")
+        body.get_by_text("Stop & save",exact=True).click(timeout=5000)
+        saved = pg.evaluate("""() => {
+            const take=__panel.previzScene().items.at(-1);
+            input({action:"preview",mode:"ar"});
+            return [take.kind,take.tracks.position[0].v];
+        }""")
+        self.assertEqual(saved, ["camera",[4,3,2]])
+        self.assertFalse(body.get_by_text("Record take",exact=True).is_visible())
         body.get_by_text("Disconnect",exact=True).click()
         self.assertTrue(body.get_by_text("Quest USB",exact=True).is_visible())
         self.assertEqual(self.errors, [])

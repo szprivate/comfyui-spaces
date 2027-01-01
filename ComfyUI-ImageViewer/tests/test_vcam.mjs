@@ -252,3 +252,21 @@ test("scout snapshot preserves transformed smooth normals, materials, UVs and ve
     assert.equal(blocked.add(new T.Texture({width:8,height:8})),undefined);
     assert.equal(blocked.textures.length,0);
 });
+
+test("passthrough camera starts at its placed pose, follows a parent and retains smoothing and locks",()=>{
+    const track=tracker(T,start);
+    const mount=new T.Matrix4().makeRotationY(Math.PI/2).setPosition(5,2,3);
+    const sample=(x,locks=[])=>track.sample({...pose(x,120),p:[x,2,3]},100,60,locks,16,true,mount);
+    const first=sample(9);
+    assert.ok(new T.Vector3().fromArray(first.position).distanceTo(new T.Vector3(0,0,4))<1e-6);
+    assert.ok(Math.abs(first.rotation[1]-30)<1e-6);
+    const second=sample(11);
+    assert.ok(second.position[2]>4 && second.position[2]<6);
+    track.reset();
+    assert.equal(sample(12,[false,false,true]).position[2],second.position[2]);
+    mount.setPosition(6,2,3);
+    track.reset();
+    assert.ok(Math.abs(sample(9).position[2]-3)<1e-6);
+    track.reset();
+    assert.ok(Math.abs(track.sample(pose(100),1,0,[],16).position[2]-3)<1e-6);
+});

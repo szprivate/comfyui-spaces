@@ -146,6 +146,17 @@ export function buildScene(T,packet,textures) {
     return {root,objects,seek,dispose,panorama};
 }
 
+// Only send the camera in production scene units. The room placement (a
+// translation, yaw and uniform scale) stays on the headset.
+export function sceneCameraPose(T,world,pose) {
+    const inverse=world.quaternion.clone().invert();
+    return {
+        p:new T.Vector3().subVectors(pose.position,world.position)
+            .applyQuaternion(inverse).divideScalar(world.scale.x).toArray(),
+        q:inverse.multiply(pose.orientation).normalize().toArray()
+    };
+}
+
 // In passthrough the scene root is a virtual model in metres. Only this root
 // moves. No transforms, gestures or room data are sent to the desktop.
 export function roomPlacement(T,world) {

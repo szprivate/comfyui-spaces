@@ -257,18 +257,52 @@ class ControllerHUD(unittest.TestCase):
                 const click=()=>{select("selectstart");select("selectend")};
                 const before=sent.length;
                 receive({type:"timeline",frame:0,start:0,end:10,playing:false,rate:0});
-                aim.set(-.34,-.425,-.87);step(210,frame);click();
-                aim.set(0,-.36,-.87);step(230,frame);click();
-                aim.set(0,-.305,-.87);step(245,frame);select("selectstart");
-                aim.x=.31;step(260,frame);select("selectend");
-                receive({type:"settings",recording:true});
+                aim.set(-.11,.26,-1.2);step(210,frame);click();
+                aim.set(0,-.07,-1.2);step(230,frame);
+                // The expanded bar stays in place while looking towards one end.
+                head.orientation.setFromAxisAngle(new T.Vector3(0,1,0),.24);
+                step(235,frame);click();
+                head.orientation.identity();
+                aim.set(0,.01,-1.2);step(245,frame);select("selectstart");
+                aim.x=.40;step(260,frame);select("selectend");
+                // Hide and enable Camera. Both grips should frame the model
+                // without the desktop having sent a VR calibration origin.
+                aim.set(.37,.08,-1.2);step(263,frame);click();
+                socket.bufferedAmount=5000; // Mode changes must survive a busy link.
+                aim.set(.185,.26,-1.2);step(265,frame);click();
+                socket.bufferedAmount=0;
+                aim.set(0,0,-1);step(275,frame);
+                const blank=new Uint8Array(4),screen=new Uint8Array(4);
+                gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,blank);
+                gl.readPixels(171,160,1,1,gl.RGBA,gl.UNSIGNED_BYTE,screen);
+                window.cameraPixels=[blank[3],screen[3],gl.getError()];
+                click();
+                receive({type:"settings",recording:true,aspect:2,mm:200,filmHeight:18,scale:1,clip:[.1,100],shift:[0,0]});
                 input.gamepad.buttons[4].pressed=true;
-                step(280,frame);
+                step(280,frame);click();
+                receive({type:"settings",recording:false,aspect:2,mm:200,filmHeight:18,scale:1,clip:[.1,100],shift:[0,0]});
+                aim.set(.185,.26,-1.2);step(295,frame);click();
+                const count=sent.length;
+                step(310,frame);
+                window.placedAgain=sent.length===count;
+                const events=sent.slice(before);
                 session.end();
-                return sent.slice(before).filter(m=>m.action!=="preview" && m.action!=="rebase");
+                return events;
             }""")
             self.assertEqual(errors, [])
-            self.assertEqual(actions,[{"action":"transport","command":"toggle"},
+            self.assertEqual(page.evaluate("cameraPixels"), [0,255,0])
+            self.assertTrue(page.evaluate("placedAgain"))
+            self.assertEqual([m["mode"] for m in actions if m.get("action")=="preview"], ["ar-local","ar"])
+            self.assertEqual([m["action"] for m in actions if m.get("action")!="transport" and "action" in m],
+                             ["preview","record","record","preview"])
+            poses=[m for m in actions if m.get("source")=="Passthrough hands"]
+            self.assertTrue(poses)
+            # Original triangle is centred at z=-2, scaled by .8/.3 in the room.
+            for pose in poses:
+                for v,expect in zip(pose["p"],[-.2*.3/.8,.35*.3/.8,-2+.8*.3/.8]):
+                    self.assertAlmostEqual(v,expect,places=5)
+            self.assertEqual([m for m in actions if m.get("action")=="transport"],
+                             [{"action":"transport","command":"toggle"},
                                       {"action":"transport","command":"seek","frame":5},
                                       {"action":"transport","command":"seek","frame":10}])
             browser.close()
