@@ -186,8 +186,13 @@ export const StateFileMixin = {
 
     // ── per context ─────────────────────────────────────────────────────────
 
-    /** The context the workflow names now (imageViewer_stateContext.js), or null. */
+    // A pin holds the loaded History, including shared History (null).
+    // Workflow metadata and output routing still belong to each ComfyUI tab.
     _stateContextNow() {
+        return this._contextPin ? this._contextPin.ctx : this._workflowContext();
+    },
+
+    _workflowContext() {
         try {
             const ctx = viewerContext(app.graph);
             if (!this.panelWindows || !ctx?.key.startsWith("agenty:") ||
@@ -216,6 +221,7 @@ export const StateFileMixin = {
         }
         // The workflow watcher polls each second. Match once per context change.
         this._ayonLookup = { key: ctx.key, resolved: matchAyonHistory({ ...ctx, needsLookup: false }, keys) };
+        if (this._contextPin?.ctx === ctx) this._contextPin.ctx = this._ayonLookup.resolved;
     },
 
     /** Start watching the graph's context (init, after the state is restored). */
@@ -302,6 +308,9 @@ export const StateFileMixin = {
 
     /** Leave the current context for `next` (null = the shared state). */
     async _stateContextSwitch(next) {
+        // A pin can be set while a previous workflow's file is in flight.
+        const blocked = () => this._contextPin && !sameCtx(next, this._contextPin.ctx);
+        if (blocked()) return;
         const dirty = this._stateContextDirtyTabs();
         if (dirty.length) {
             const key = next ? next.key : "";
@@ -321,10 +330,12 @@ export const StateFileMixin = {
             this.persistViewerState();
             const prevText = this._lastStateText || null;
             await this._stateFileDrain();
+            if (blocked()) return;
+            const read = await this._stateFileRead(next);
+            if (blocked()) return;
             this._viewerStateRestored = false;          // nothing saved while the tabs come down
             this._stateContext = next || null;
             this._stateFileWritable = false;
-            const read = await this._stateFileRead(this._stateContext);
             this._stateContextClear();
             this._stateFileReady(read);
             try { this.restoreViewerState(read && read.ok ? read.state : null); }

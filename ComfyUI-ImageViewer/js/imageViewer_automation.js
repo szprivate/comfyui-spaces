@@ -78,11 +78,11 @@ export const AutomationMixin = {
     _automationTabKind() {
         return {
             build: rec => { rec.ui = editor(this,rec); },
-            shown: rec => rec.ui.shown(),
-            hidden: rec => rec.ui?.hidden(),
+            shown: rec => { this._automationContext?.(rec,true); rec.ui.shown(); },
+            hidden: rec => { this._automationContext?.(rec,false); rec.ui?.hidden(); },
             isDirty: rec => !!(rec.busy || rec.dirty),
             dirtyText: rec => rec.busy ? "Stop after the current job and close this automation?" : "Close without saving the latest changes?",
-            dispose: rec => { rec.ui?.dispose(); rec.stop = true; rec.closed = true; },
+            dispose: rec => { this._automationContext?.(rec,false); rec.ui?.dispose(); rec.stop = true; rec.closed = true; },
         };
     },
 };
@@ -283,7 +283,7 @@ function editor(v, rec) {
         say("Drop the plates from History onto Plates · Set the brief and camera motion in Matchmove plates");
     }
     function environmentTemplate() {
-        const brief = make("text",{},"Environment brief"), concept = make("concept"), scene = environmentGroup();
+        const brief = make("string",{},"Environment brief"), concept = make("concept"), scene = environmentGroup();
         g.name = "Environment to 3D";
         v.vtRelabel(rec.key,g.name);
         brief.x = 0; brief.y = 220;
@@ -441,13 +441,13 @@ function editor(v, rec) {
             return b;
         }
         section("Sources");
-        for (const kind of ["files","text","variants"]) entry(builtins[kind][0],() => make(kind));
+        for (const kind of ["files","variants"]) entry(builtins[kind][0],() => make(kind));
         entry("Use selection",async () => {
             const list = (await H.selected(v)).filter(Boolean);
             if (!list.length) throw Error("Select media in History or Edit first.");
             return mediaSource(list);
         },category,true,()=>mediaSource([]));
-        section("Workflows & Apps");
+        section("ComfyUI Workflows / Apps");
         entry("ComfyUI Workflow",()=>make("workflow"));
         entry("Current canvas",() => H.workflow(),category,true,null);
         entry("Import JSON…",browseNode,category,false,null);
@@ -527,7 +527,7 @@ function editor(v, rec) {
         if (source?.output && ["media","mask"].includes(source.port.type)) {
             const workflows=Object.entries(placeholders).map(([type,[label]])=>{
                 const node=make("workflow",inputCanvas(type));
-                return {group:"Workflows & Apps",name:"ComfyUI Workflow · "+label,get:()=>node,port:ports(node).inputs[0]};
+                return {group:"ComfyUI Workflows / Apps",name:"ComfyUI Workflow · "+label,get:()=>node,port:ports(node).inputs[0]};
             });
             entries.push(...workflows);
         }
@@ -570,6 +570,11 @@ function editor(v, rec) {
             landing?.classList.add("dropping");
         }
     }
+    stage.ondragenter = e => {
+        if (editable() && v._dragHasHistoryPayload(e)) {
+            e.preventDefault(); e.stopPropagation();
+        }
+    };
     stage.ondragover = e => {
         if (!editable()) return;
         if (v._dragHasHistoryPayload(e)) {

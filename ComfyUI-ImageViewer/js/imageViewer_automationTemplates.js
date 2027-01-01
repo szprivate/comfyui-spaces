@@ -87,7 +87,7 @@ export function backgroundGroup() {
 }
 export function starter(kind) {
     const group=kind==="boards" ? storyboardGroup() : backgroundGroup();
-    const nodes=kind==="boards" ? [make("text",{},"Screenplay")] :
+    const nodes=kind==="boards" ? [make("string",{},"Screenplay")] :
         [mediaSource([],"Background"),mediaSource([],"Plates"),mediaSource([],"Mattes")];
     const g=blank();
     g.name=group.name;

@@ -459,6 +459,29 @@ class ViewerRestoreTests(unittest.TestCase):
         pg.wait_for_function("__panel.history.all?.[0]?.[0]?.filename === 'ai.png'", timeout=6000)
         self.assertEqual(self.errors, [])
 
+    def test_pin_while_next_history_is_loading(self):
+        pg = self.new_page()
+        self.open_viewer(pg)
+        pg.evaluate("""async () => {
+            const {app} = await import('/scripts/app.js');
+            const p = __panel;
+            p._stateContextWatchStop();
+            window.oldHistory = p.history;
+            p._stateFileRead = () => new Promise(resolve => { window.finishRead = resolve; });
+            app.graph.extra = {imageViewerContext:{shot:'other'}};
+            p._stateContextTick(true);
+        }""")
+        pg.wait_for_function("!!window.finishRead")
+        pin = pg.locator("#context-pin")
+        pin.click()
+        pg.evaluate("finishRead({ok:true,state:null})")
+        pg.wait_for_function("!__panel._stateCtxBusy")
+        self.assertTrue(pg.evaluate("__panel.history===oldHistory && __panel.history.all.length===2"))
+        self.assertIsNone(pg.evaluate("__panel._stateContextNow()"))
+        pin.click()
+        self.assertEqual(pg.evaluate("__panel._stateContextNow().parts.shot"), "other")
+        self.assertEqual(self.errors, [])
+
     def test_context_prefix_preview_and_workflow_opt_out(self):
         pg = self.new_page()
         self.open_viewer(pg)

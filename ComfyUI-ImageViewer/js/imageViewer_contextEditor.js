@@ -4,6 +4,7 @@ import { contextPrefix, shotOf } from "./imageViewer_sendGroups.js";
 
 export function installContextEditor(panel, app) {
     const button = panel.container.querySelector("#context-button");
+    const pin = panel.container.querySelector("#context-pin");
     const form = panel.container.querySelector("#context-editor");
     const { base, sequence, shot, task, saved, routeOutputs } = form.elements;
     const destination = form.querySelector("#context-destination");
@@ -100,8 +101,36 @@ export function installContextEditor(panel, app) {
         form.hidden = true;
         button.setAttribute("aria-expanded", "false");
     };
+    function setPin(enabled, owner = null) {
+        const active = panel._stateContext || null;
+        const current = panel._stateContextNow();
+        const ctx = current?.key === active?.key && !current?.needsLookup ? current : active;
+        panel._contextPin = enabled ? {ctx, owner} : null;
+        panel._stateCtxSeen = null;
+        panel._stateCtxHeld = null;
+        panel.refreshContext();
+    }
+    // A manual pin survives tab switches. Only the tab that acquired an
+    // automatic pin may release it, including when a background tab closes.
+    let automation;
+    panel._automationContext = (rec, shown) => {
+        if (shown && automation !== rec) {
+            automation = rec;
+            if (!panel._contextPin) setPin(true, rec);
+        } else if (!shown && automation === rec) {
+            automation = null;
+            if (panel._contextPin?.owner === rec) setPin(false);
+        }
+    };
+    pin.onpointerdown = pin.onmousedown = e => e.stopPropagation();
+    pin.onclick = () => setPin(!panel._contextPin);
     panel.refreshContext = () => {
         const ctx = panel._stateContextNow();
+        pin.setAttribute("aria-pressed", String(!!panel._contextPin));
+        pin.title = panel._contextPin
+            ? (panel._contextPin.owner ? "Pinned by Automation" : "Pinned") + " · " +
+                (ctx?.label || "Shared History") + " · Click to follow the current workflow"
+            : "Pin the current History and tabs when changing ComfyUI workflows";
         const label = ctx ? [ctx.parts.base, ctx.label].filter(Boolean).join(" / ") : "Set context";
         const pending = panel._stateCtxBusy || ctx?.key !== panel._stateContext?.key;
         const held = pending && panel._stateCtxHeld === (ctx?.key || "");
@@ -121,7 +150,7 @@ export function installContextEditor(panel, app) {
             historySource.textContent = [status, restored + " · " + location.host, panel._stateFileName].filter(Boolean).join("\n");
         }
         recovery.hidden = !panel._recoveryKey || pending;
-        if (!form.hidden && (editing !== app.graph || origin !== ctx?.key)) close();
+        if (!form.hidden && (editing !== app.graph || origin !== panel._workflowContext()?.key)) close();
     };
     panel.refreshContext();
     button.onpointerdown = button.onmousedown = e => e.stopPropagation();
@@ -129,7 +158,9 @@ export function installContextEditor(panel, app) {
         if (!form.hidden) return close();
         editing = app.graph;
         if (!editing) return;
-        const ctx = panel._stateContextNow();
+        // The form edits the active workflow. Opening a different workflow
+        // while pinned must never copy the held shot into its save settings.
+        const ctx = panel._workflowContext();
         origin = ctx?.key;
         live = savedAyon(ctx?.liveKey);
         source.textContent = live ? "Shot from AYON" : "Shot context";
@@ -140,6 +171,8 @@ export function installContextEditor(panel, app) {
         sequence.readOnly = shot.readOnly = !!live;
         if (launcher) source.textContent = "AYON Launcher · " + ctx.parts.project;
         else loadHistories(ctx);
+        if (panel._contextPin && origin !== panel._contextPin.ctx?.key)
+            source.textContent += " · Apply to change the pinned History";
         form.hidden = false;
         button.setAttribute("aria-expanded", "true");
         (launcher ? base : live ? task : sequence).focus();
@@ -197,6 +230,7 @@ export function installContextEditor(panel, app) {
         else tracker?.checkState?.();
         close();
         panel._ayonLookup = null;
+        if (panel._contextPin) panel._contextPin.ctx = panel._workflowContext();
         panel.refreshContext();
         panel._stateContextTick(!!panel.panelWindows);
     };

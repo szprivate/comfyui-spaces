@@ -106,6 +106,9 @@ class BrowserTests(unittest.TestCase):
         lib = root.locator(".au-lib")
         self.assertGreater(lib.locator(".au-section").count(), 10)
         self.assertEqual(lib.locator("details[open]").count(), 0)
+        self.assertNotIn("Text / brief", lib.text_content())
+        self.assertEqual(lib.get_by_text("String", exact=True).count(), 1)
+        self.assertTrue(lib.get_by_text("ComfyUI Workflows / Apps", exact=True).is_visible())
         self.assertFalse(lib.get_by_text("Media", exact=True).is_visible())
         self.expand_library(root, "Sources", "Logic")
         lib.get_by_text("Media", exact=True).click()
@@ -248,6 +251,7 @@ class BrowserTests(unittest.TestCase):
             .style.transform.indexOf('scale(1)') === -1""")
         thumbs.first.drag_to(canvas, target_position={"x": 85, "y": 98})
         source = canvas.locator(".au-media-source")
+        self.assertEqual(pg.locator("#viewport.imageviewer-drop-hover").count(), 0)
         self.assertEqual(source.locator(".au-sub").text_content(), "3 files")
         self.assertEqual(root.locator("textarea").input_value(), "/seq/a.png\n/seq/b.png\n/seq/c.png")
         self.assertIn("a.png", source.locator(".au-media-thumb").get_attribute("src"))
@@ -267,6 +271,70 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(canvas.locator(".au-node").count(), 2)
         self.assertEqual(canvas.locator(".au-world path").count(), 1)
         self.assertEqual(pg.evaluate("()=>__panel.vtTabsOf('automation')[0].graph.runs"), {})
+        self.assertEqual(self.errors, [])
+
+    def test_automation_drop_hint_cleanup(self):
+        pg = self.page("tabs")
+        pg.evaluate("()=>__panel.newSpaceTab('automation')")
+        self.assertTrue(pg.evaluate("""()=>{
+            const vp=__panel.viewport, stage=vp.querySelector('.au-stage');
+            const dt=new DataTransfer();
+            dt.setData('application/x-imageviewer-history','{}');
+            const drag=(target,type)=>target.dispatchEvent(new DragEvent(type,{
+                dataTransfer:dt, bubbles:true, cancelable:true, composed:true}));
+            const visible=()=>vp.classList.contains('imageviewer-drop-hover');
+            drag(vp,'dragenter');
+            if (!visible()) return false;
+            stage.addEventListener('drop',e=>e.stopImmediatePropagation(),{capture:true,once:true});
+            drag(stage,'drop');
+            if (visible()) return false;
+            drag(vp,'dragover');
+            if (!visible()) return false;
+            drag(__panel.container,'dragend');
+            return !visible();
+        }"""))
+        self.assertEqual(self.errors, [])
+
+    def test_automation_context_pin(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(5000)
+        pg.evaluate("""async()=>{
+            const {app}=await import('/scripts/app.js');
+            const p=__panel;
+            p._stateContextWatchStop();
+            window.changeShot=shot=>{
+                app.graph.extra={imageViewerContext:{shot}};
+                for(let i=0;i<4;i++) p._stateContextTick(true);
+            };
+            app.loadGraphData=async()=>{ changeShot('other'); };
+            p.pushHistorySnapshot('viewer:shot',[{filename:'plate.png',type:'output'}]);
+            window.beforeHistory=p.history;
+            p.newSpaceTab('automation');
+            window.automationKey=p.activeTab;
+        }""")
+        pin = pg.locator("#context-pin:visible")
+        self.assertEqual(pin.get_attribute("aria-pressed"), "true")
+        root = self.automation_ui(pg)
+        self.expand_library(root,"ComfyUI Workflows / Apps").get_by_text("ComfyUI Workflow",exact=True).click()
+        root.locator("[data-kind=workflow]").dblclick()
+        root.get_by_text("Apply workflow", exact=True).wait_for()
+        self.assertTrue(pg.evaluate("""()=>!__panel._stateCtxBusy && __panel.history===beforeHistory &&
+            __panel.activeTab===automationKey && __panel._stateContextNow()===null"""))
+        pg.evaluate("()=>__panel.newSpaceTab('viewer')")
+        self.assertEqual(pin.get_attribute("aria-pressed"), "false")
+        pg.evaluate("()=>__panel.switchTab(automationKey)")
+        self.assertEqual(pin.get_attribute("aria-pressed"), "true")
+        pin.click()
+        self.assertEqual(pin.get_attribute("aria-pressed"), "false")
+        self.assertEqual(pg.evaluate("__panel._stateContextNow().parts.shot"), "other")
+        pg.evaluate("()=>changeShot('')")
+        pin.click()
+        pg.evaluate("()=>{__panel.newSpaceTab('viewer');changeShot('next')}")
+        self.assertEqual(pin.get_attribute("aria-pressed"), "true")
+        self.assertTrue(pg.evaluate("__panel.history===beforeHistory && !__panel._stateCtxBusy"))
+        pin.click()
+        pg.evaluate("()=>changeShot('next')")
+        pg.wait_for_function("__panel._stateContext?.parts.shot==='next' && !__panel._stateCtxBusy")
         self.assertEqual(self.errors, [])
 
     def test_automation_history_resolve(self):
@@ -662,7 +730,7 @@ class BrowserTests(unittest.TestCase):
         self.assertNotIn("look.json", menu.inner_text())
         pg.keyboard.press("Escape")
         self.assertEqual(pg.evaluate("requests"), [])
-        self.expand_library(root, "Workflows & Apps")
+        self.expand_library(root, "ComfyUI Workflows / Apps")
         lib.get_by_text("Manage workflows…", exact=True).click()
         root.get_by_placeholder("Find a workflow").fill("look")
         row = root.locator(".au-choice", has_text="team/look.json")
@@ -675,7 +743,7 @@ class BrowserTests(unittest.TestCase):
         pg.reload()
         pg.wait_for_function("window.__ready")
         pg.evaluate("()=>__panel.newSpaceTab('automation')")
-        self.expand_library(root, "Workflows & Apps")
+        self.expand_library(root, "ComfyUI Workflows / Apps")
         approved.wait_for()
         root.locator(".au-stage").focus()
         pg.keyboard.press("Tab")
@@ -716,7 +784,7 @@ class BrowserTests(unittest.TestCase):
         catalog = root.locator(".au-templates")
         self.assertFalse(catalog.evaluate("e => e.open"))
         self.assertEqual(requests, [])
-        self.expand_library(root, "Workflows & Apps")
+        self.expand_library(root, "ComfyUI Workflows / Apps")
         catalog.get_by_text("Official ComfyUI templates", exact=True).click()
         catalog.get_by_text("Video (2)", exact=True).wait_for()
         self.assertNotIn("Extension", catalog.inner_text())
@@ -968,7 +1036,7 @@ class BrowserTests(unittest.TestCase):
             __panel.newSpaceTab('automation');
         }""")
         root = self.automation_ui(pg)
-        self.expand_library(root, "Sources", "Workflows & Apps")
+        self.expand_library(root, "Sources", "ComfyUI Workflows / Apps")
         root.get_by_text("Variations", exact=True).click()
         root.locator("textarea").fill("one\ntwo")
         root.locator("textarea").blur()

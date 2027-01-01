@@ -50,7 +50,8 @@ export const builtins = {
     files: ["Media", [input("files", "Paths · one per line", "text")], [out("result", "Media")]],
     // Older graphs can have a Reference with an incoming media wire.
     image: ["Reference", [source], [result]],
-    text: ["Text / brief", [input("text", "Text", "text")], [out("result", "Text", "text")]],
+    // Legacy text sockets keep their original IDs for saved graphs and subgraphs.
+    text: ["String", [input("text", "Text", "text")], [out("result", "Text", "text")]],
     variants: ["Variations", [input("lines", "Values · one per line", "text")], [out("result", "Value", "text")]],
     concept: ["Generate concept", [brief, reference], [out("result","Image")]],
     matchmove: ["Matchmove plates", [input("file","Plates","media"),

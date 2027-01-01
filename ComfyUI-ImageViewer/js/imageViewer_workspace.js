@@ -65,7 +65,7 @@ export const WorkspaceMixin = {
         const top = q(".tab-buttons");
         const actions = el(top, "div", "ws-actions");
         if (this.engineBadge) actions.append(this.engineBadge);
-        q("#context-button").after(actions);
+        q("#context-pin").after(actions);
         button(actions, "search", "Search commands", () => this.openCommands());
         actions.append(q(".layout-picker-wrap"), q("#fullscreen-btn"));
         button(actions, "sliders", "Workspace options", b => popup(this, b, this.workspaceOptions()));

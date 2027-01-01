@@ -35,7 +35,7 @@ export function workflowLibrary({v, rec, el, div, button, say, inspector, inspec
         const header = div("manage-header");
         header.append(div("heading","Manage workflows"),button("Done",inspect));
         panel.append(header,div("muted",
-            "Approve a copy for Workflows & Apps. Removing a copy leaves your source and existing graphs intact."),
+            "Approve a copy for ComfyUI Workflows / Apps. Removing a copy leaves your source and existing graphs intact."),
             filter,list);
         inspector.replaceChildren(panel);
         filter.focus();
@@ -56,7 +56,7 @@ export function workflowLibrary({v, rec, el, div, button, say, inspector, inspec
                     await refresh();
                     drawLibrary();
                     render();
-                    say("Removed from Workflows & Apps · "+label);
+                    say("Removed from ComfyUI Workflows / Apps · "+label);
                 }));
                 list.append(row);
             }

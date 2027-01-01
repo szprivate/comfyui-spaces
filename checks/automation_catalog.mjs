@@ -9,7 +9,7 @@ import {viewerOperations} from "../ComfyUI-ImageViewer/js/imageViewer_automation
 const viewer=viewerOperations({});
 const nodes={};
 for (const [id,[name,inputs,outputs]] of Object.entries(builtins)) {
-    if (["image","group","buildScene","matchmove"].includes(id)) continue;
+    if (["image","text","group","buildScene","matchmove"].includes(id)) continue;
     const def=registry[id];
     if (def?.execution==="viewer" && !viewer[id]) throw Error("No viewer adapter for "+id);
     if (def?.execution==="local" && !operations[id] && !def.spread) throw Error("No executor for "+id);

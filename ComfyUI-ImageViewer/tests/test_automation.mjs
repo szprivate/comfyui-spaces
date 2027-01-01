@@ -31,6 +31,15 @@ test("App controls, typed ports, locked values and snapshot isolation",()=>{
     assert.throws(()=>make("workflow",{graph:{1:{class_type:"Provider",inputs:{api_key:"do not export"}}}}),/credentials/);
 });
 
+test("Legacy Text / brief inputs still feed String nodes",async()=>{
+    const source=make("text"),target=make("string"),g=blank();
+    source.values.text="a\nb";
+    g.nodes=[source,target];
+    link(g,source,target,"value");
+    assert.equal(await execute(g,{}),"Complete");
+    assert.equal(g.runs[target.id][0].out.result,"a\nb");
+});
+
 test("Comp, Motion and 3D expose editable document values",()=>{
     for (const [kind,data,expected] of [
         ["scene",{activeCamera:"c",items:[{id:"l",light:{intensity:3}}]},["text","number"]],

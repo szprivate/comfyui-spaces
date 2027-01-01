@@ -110,7 +110,7 @@ test("A typed task authorises only selected capabilities and bounded retries use
 });
 
 test("Storyboard asks before expanding extra generation calls and resumes without another plan",async()=>{
-    const g=starter("boards");g.nodes[0].values.text="Screenplay";
+    const g=starter("boards");g.nodes[0].values.value="Screenplay";
     let calls=0,plans=0,reviews=0;
     const host={enqueue:async data=>{plans++;assert.equal(data.contract.inputs.source,"Screenplay");},
         collect:async()=>({values:{result:["One","Two"]}}),confirmBatch:()=>false,

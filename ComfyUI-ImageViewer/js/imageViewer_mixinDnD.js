@@ -61,26 +61,48 @@ export const DnDMixin = {
             catch (_) { return false; }
         };
         const wanted = (e) => hasFiles(e) || this._dragHasHistoryPayload(e);
-        const hint = (on) => { try { vp.classList.toggle("imageviewer-drop-hover", on); } catch (_) {} };
+        // Nested canvases can consume the drop before it bubbles to the
+        // viewport. Listen in capture only while the prompt is visible.
+        let tracking, timeout;
+        const clear = () => {
+            if (!tracking) return;
+            tracking.abort();
+            tracking = null;
+            clearTimeout(timeout);
+            vp.classList.remove("imageviewer-drop-hover");
+        };
+        const hint = () => {
+            if (!tracking) {
+                tracking = new AbortController();
+                const win = vp.ownerDocument.defaultView;
+                for (const type of ["drop", "dragend", "blur", "pointerdown"])
+                    win.addEventListener(type, clear, { capture: type !== "blur", signal: tracking.signal });
+                vp.classList.add("imageviewer-drop-hover");
+            }
+            // Native file drags can leave the window without a final event.
+            clearTimeout(timeout);
+            timeout = setTimeout(clear, 1200);
+        };
 
         vp.addEventListener("dragenter", (e) => {
             if (!wanted(e)) return;
-            e.preventDefault(); e.stopPropagation(); hint(true);
+            e.preventDefault(); e.stopPropagation(); hint();
         });
         vp.addEventListener("dragover", (e) => {
             if (!wanted(e)) return;
             e.preventDefault(); e.stopPropagation();
             try { e.dataTransfer.dropEffect = "copy"; } catch (_) {}
-            hint(true);
+            hint();
         });
         vp.addEventListener("dragleave", (e) => {
             // Only clear when the pointer actually leaves the viewport, not when
             // it crosses onto a child element inside it.
-            if (!e.relatedTarget || !vp.contains(e.relatedTarget)) hint(false);
+            if (!e.relatedTarget || !vp.contains(e.relatedTarget)) clear();
         });
         vp.addEventListener("drop", (e) => {
+            clear();
             if (!wanted(e)) return;
-            e.preventDefault(); e.stopPropagation(); hint(false);
+            e.preventDefault(); e.stopPropagation();
 
             if (hasFiles(e)) {
                 const files = Array.from(e.dataTransfer.files || []);

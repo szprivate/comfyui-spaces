@@ -131,7 +131,7 @@ Navigation matches the [Comp node graph](comp-reference.md#the-node-graph). Drag
 Select one or more nodes and press **Delete** or **Backspace**, or choose **Remove** in its inspector. This removes its wires and clears results that depend on it. The original source files and approved library copies stay intact.
 
 - Right-click a History selection or selected Edit clips to create an automation from them. Edit supplies whole source files in cut order. Trims, retimes and transitions stay in the original cut.
-- **Variations** supplies one value per line, such as a prompt, title or number. Lists of equal length pair by position. A single value, such as one file or a **Text / brief**, applies to every row.
+- **Variations** supplies one value per line, such as a prompt, title or number. Lists of equal length pair by position. A single value, such as one file or a **String**, applies to every row.
 - **Agent task** takes a brief and an optional reference. Its reply is text. To storyboard a scene, ask for one self-contained image prompt per line in edit order. Open the reply, choose **Use lines as variations**, check the shot list and wire it to the prompt of an image workflow. Answer any follow-up questions in the Agent panel.
 - Send the boards through **Sequence QA** and **Artist approval** to **Assemble cut**. Choose seconds per shot and FPS. Open the resulting OTIO in [Edit](edit.md) to refine timing and cuts.
 
@@ -186,6 +186,8 @@ For example, connect **Media** to **If / Else**, choose **Contains** and enter `
 
 ### Build a ComfyUI workflow inside Automation
 
+Automation switches on **Pin** beside the context selector. Opening a ComfyUI working copy keeps your [History](history.md) and open tabs in place. Leaving Automation releases the automatic pin. Click **Pin** to override it.
+
 1. Press **Tab** and choose **ComfyUI Workflow**. Double-click the node to open a working copy in the **ComfyUI Graph** panel.
 2. Select **+ Image**, **+ Video**, **+ Audio** or **+ Mask** in the Automation Inspector. You can also find these inputs in ComfyUI under **Spaces → Automation**. Give each a name such as *Plate* or *Background*. Each name becomes an input socket. **Image** provides both image and mask outputs. **Mask** reads the red channel of a grayscale matte.
 3. Wire the placeholders into the ComfyUI graph. Finish with a save or preview node that returns one file per item. While that ComfyUI tab is active, choose **Apply workflow** in the Inspector. Apply again after editing to update the Automation snapshot.
@@ -197,7 +199,7 @@ Run graphs with placeholders from **Automation**. ComfyUI’s own Run button has
 
 ### Reuse a workflow or document
 
-In **Build → Workflows & Apps**, choose **Current canvas** or **Import JSON…** to add a workflow once. To reuse a saved workflow, open **Manage workflows…**, search by filename or folder and click **Approve**. Click or drag the approved entry into any automation. Saving a workflow in ComfyUI or generating one with the Agent never adds it to this list automatically.
+In **Build → ComfyUI Workflows / Apps**, choose **Current canvas** or **Import JSON…** to add a workflow once. To reuse a saved workflow, open **Manage workflows…**, search by filename or folder and click **Approve**. Click or drag the approved entry into any automation. Saving a workflow in ComfyUI or generating one with the Agent never adds it to this list automatically.
 
 To start from an example, expand **Official ComfyUI templates**. Browse a category or search by title, tag or model. The catalogue loads on first expansion. Choosing a template adds a node without running it or approving it. Templates may require additional models, nodes or an API account.
 
