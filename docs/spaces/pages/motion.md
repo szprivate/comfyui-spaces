@@ -2,7 +2,7 @@
 
 [All spaces](../index.md)
 
-Animate text, shapes and media. Choose **Spaces → Motion** at the top left of the viewer to open a scene, or double-click a `.mgscene.json` file.
+Motion is temporarily hidden from the Spaces menu. Double-click an existing `.mgscene.json` file in **Files** to open an agent-authored scene.
 
 ## Panels and tools
 

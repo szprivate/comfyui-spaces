@@ -235,7 +235,8 @@ export const BarGroupsMixin = {
         menu.setAttribute("aria-label", "Open a space in a new tab");
         trigger.popoverTargetElement = menu;
         this.container.append(menu);
-        this._barGroups = GROUPS.map((group) => {
+        // Keep Motion documents and their panels available while creation is agent-only.
+        this._barGroups = GROUPS.filter(group => group.id !== "motion").map((group) => {
             const b = doc.createElement("button");
             b.type = "button";
             b.className = "bar-group";

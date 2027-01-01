@@ -606,10 +606,10 @@ class ViewerSpacesTests(unittest.TestCase):
         trigger.press("ArrowDown")
         picker = pg.locator(".space-picker:visible")
         self.assertEqual(picker.locator("button").all_text_contents(),
-                         ["Viewer", "3D", "Matchmove", "Motion", "Comp", "Paint", "Edit", "Automation", "Farm"])
+                         ["Viewer", "3D", "Matchmove", "Comp", "Paint", "Edit", "Automation", "Farm"])
         colors = picker.locator(".bar-group svg").evaluate_all("""icons =>
             icons.map(svg => svg.querySelector('path').getAttribute('fill'))""")
-        self.assertEqual(len(set(colors)), 9)
+        self.assertEqual(len(set(colors)), 8)
         self.assertEqual(["currentColor"] * 4, trigger.locator("svg path").evaluate_all("ps => ps.map(p => p.getAttribute('fill'))"))
         self.assertTrue(pg.evaluate("""() => {
             const icon = document.createElement('i');
@@ -632,7 +632,7 @@ class ViewerSpacesTests(unittest.TestCase):
     def test_space_launchers_and_menus(self):
         pg = self.page()
         pg.evaluate("() => __send('a', 'agentY')")
-        for button, kind in (("comfy", "viewer"), ("motion", "motion"), ("timeline", "edit"), ("farm", "farm")):
+        for button, kind in (("comfy", "viewer"), ("timeline", "edit"), ("farm", "farm")):
             for _ in range(2):
                 count = pg.evaluate("() => __panel.tabOrder.length")
                 pg.locator(".space-trigger:visible").click()
@@ -675,24 +675,24 @@ class ViewerSpacesTests(unittest.TestCase):
         same = pg.evaluate("""() => { const C = window.__panel.container;
             const tab = (k) => C.querySelector(`.tab[data-space="${k}"] .tab-icon svg`).innerHTML;
             const bar = (id) => C.querySelector('#bar-group-' + id + ' svg').innerHTML;
-            return [tab('3d') === bar('3d'), tab('motion') === bar('motion'), tab('paint') === bar('paint'), tab('edit') === bar('timeline')]; }""")
+            return [tab('3d') === bar('3d'), !C.querySelector('#bar-group-motion'), tab('paint') === bar('paint'), tab('edit') === bar('timeline')]; }""")
         self.assertEqual(same, [True, True, True, True])
         self.assertEqual(self.errors, [])
 
     def test_a_space_button_is_underlined_only_while_a_tab_of_it_is_open(self):
         pg = self.page()
         marks = """() => { const C = window.__panel.container; const o = {};
-            for (const id of ['3d', 'motion', 'comp', 'paint', 'timeline']) {
+            for (const id of ['3d', 'comp', 'paint', 'timeline']) {
                 const b = C.querySelector('#bar-group-' + id);
                 o[id] = b.classList.contains('has-tab') && getComputedStyle(b).boxShadow !== 'none'; }
             return o; }"""
         # Panels of every space up, but no tab of any space: no underline.
         pg.evaluate("() => { const P = window.__panel; P.isPanelDocked = () => true; P.barGroupsSync(); }")
-        self.assertEqual(pg.evaluate(marks), {"3d": False, "motion": False, "comp": False, "paint": False, "timeline": False})
+        self.assertEqual(pg.evaluate(marks), {"3d": False, "comp": False, "paint": False, "timeline": False})
         pg.evaluate("async () => { await window.__panel.spaceOpen('3d'); }")
         pg.evaluate("async () => { await window.__panel.spaceOpen('edit'); }")
         pg.wait_for_timeout(200)
-        self.assertEqual(pg.evaluate(marks), {"3d": True, "motion": False, "comp": False, "paint": False, "timeline": True})
+        self.assertEqual(pg.evaluate(marks), {"3d": True, "comp": False, "paint": False, "timeline": True})
         # Closing the 3D tab (not the one up) takes its underline away.
         pg.evaluate("() => window.__panel.closeTab('previz:new-1')")
         self.assertEqual(pg.evaluate(marks)["3d"], False)

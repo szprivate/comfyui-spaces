@@ -30,7 +30,7 @@ Save a workspace layout to recall the window positions, splits and tabs.
 
 [See History in a narrow dock](../images/workspace-drawer.jpg) · Sample images from scikit-image.
 
-- **Top left** — The **Spaces** button takes on the active space’s accent colour. Open **Spaces** to start a new Viewer, 3D, Matchmove, Motion, Comp, Paint, Edit, [Automation](automation.md) or Farm tab. **+** starts another tab in the current space. Use **File → Open recent** to return to a document.
+- **Top left** — The **Spaces** button takes on the active space’s accent colour. Open **Spaces** to start a new Viewer, 3D, Matchmove, Comp, Paint, Edit, [Automation](automation.md) or Farm tab. **+** starts another tab in the current space. Use **File → Open recent** to return to a document.
 - **Menu bar** — The menus follow the active space. In a narrow dock, open the menu at the top left. **Window** lists available panels. **Tools** includes Queue prompt and Clear viewer temp files.
 - **Left** — Open [History](history.md) or Files to find media. Search History by name or group. Use the list button to switch between thumbnails and rows. Its **•••** menu shows tag filters, retention, thumbnail size and Clear History.
 - **Centre** — In Viewer, use the bar above the image for fit, zoom, channel, colour space, exposure and comparison. **Overlays** and **Framing mask** sit at the top right of the picture panel in Viewer, 3D and Comp. Edit shows only **Framing mask** there. Use the arrow beside each button for options. Click the filename below it to copy the path or open its folder when an absolute path is available.
