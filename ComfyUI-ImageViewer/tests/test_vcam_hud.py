@@ -12,6 +12,14 @@ except ImportError:
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def controller_asset(route):
+    name = urlsplit(route.request.url).path[1:] or "index.html"
+    if name not in ("index.html", "controller.js", "monitor.js", "three.module.js", "three.core.js"):
+        return route.abort()
+    folder = "vendor/three" if name.startswith("three") else "vcam"
+    route.fulfill(path=ROOT / folder / name)
+
+
 @unittest.skipUnless(sync_playwright, "needs Playwright")
 class ControllerHUD(unittest.TestCase):
     def test_landscape_and_sticks(self):
@@ -23,14 +31,7 @@ class ControllerHUD(unittest.TestCase):
             page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
             page.set_default_timeout(5000)
 
-            def asset(route):
-                name = urlsplit(route.request.url).path[1:] or "index.html"
-                if name not in ("index.html", "controller.js", "monitor.js", "three.module.js", "three.core.js"):
-                    return route.abort()
-                folder = "vendor/three" if name.startswith("three") else "vcam"
-                route.fulfill(path=ROOT / folder / name)
-
-            page.route("**/*", asset)
+            page.route("**/*", controller_asset)
             page.add_init_script("if (!location.search) window.WebSocket = class {}")
             page.goto("https://controller.test/#test")
             page.wait_for_selector("#rotate")
@@ -112,4 +113,82 @@ class ControllerHUD(unittest.TestCase):
                 return {changes,below,highlight:active[1]>active[0] && active[3]===255};
             }""")
             self.assertEqual(result, {"changes": [{"mm": 36}], "below": True, "highlight": True})
+            browser.close()
+
+    def test_two_hand_xr_renders_without_desktop_frames(self):
+        """Real Three.js and WebGL, simulated XR session and controller poses."""
+        with sync_playwright() as pw:
+            binary = shutil.which("chromium") or pw.chromium.executable_path
+            if not Path(binary).exists():
+                self.skipTest("needs Chromium")
+            browser = pw.chromium.launch(executable_path=binary, args=["--enable-unsafe-swiftshader"])
+            page = browser.new_page()
+            page.set_default_timeout(8000)
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+
+            page.route("**/*", controller_asset)
+            page.add_init_script("""
+                window.sent=[];
+                window.WebSocket=class {
+                    constructor(){window.socket=this;this.readyState=1;this.bufferedAmount=0;}
+                    send(data){sent.push(JSON.parse(data));}
+                };
+                window.receive=msg=>socket.onmessage({data:JSON.stringify(msg)});
+                WebGL2RenderingContext.prototype.makeXRCompatible=async()=>{};
+                window.XRWebGLBinding=undefined;
+                window.XRWebGLLayer=class {
+                    constructor(session,gl){window.gl=gl;this.framebufferWidth=640;this.framebufferHeight=320;}
+                    getViewport(v){return {x:v.eye==="left"?0:320,y:0,width:320,height:320};}
+                };
+                window.session=Object.assign(new EventTarget(),{
+                    inputSources:["left","right"].map(handedness=>({handedness,gripSpace:handedness})),
+                    requestReferenceSpace:async()=>({}), updateRenderState(){},
+                    requestAnimationFrame(fn){window.step=fn;return 1;},cancelAnimationFrame(){},
+                    end(){this.dispatchEvent(new Event("end"))}
+                });
+                Object.defineProperty(navigator,"xr",{value:{
+                    isSessionSupported:async()=>true,requestSession:async()=>session
+                }});
+            """)
+            page.goto("https://controller.test/#test")
+            if not page.evaluate("!!document.createElement('canvas').getContext('webgl2')"):
+                self.skipTest("needs WebGL 2")
+            page.evaluate("""() => {
+                receive({type:"settings",aspect:2,mm:200,filmHeight:18,scale:1,clip:[.1,100],shift:[0,0]});
+                // Aim a thin triangle at the centre of the virtual 200 mm lens.
+                // The left eye sees the screen centre 11 px right of its own
+                // centre because the eye is 3 cm left and the screen 50 cm away.
+                const bytes=new Uint8Array(new Float32Array([-.05,-.15,-2,.05,-.15,-2,0,.15,-2]).buffer);
+                receive({type:"scene",meshes:[{color:0xff0000,id:-1,position:btoa(String.fromCharCode(...bytes))}]});
+            }""")
+            page.click("#vr")
+            page.wait_for_function("sent.some(m=>m.mode==='local')")
+            result = page.evaluate("""async () => {
+                const T=await import("/three.module.js");
+                const pose=x=>({position:new T.Vector3(x,0,-.5),orientation:new T.Quaternion()});
+                let head=pose(0);head.position.z=0;
+                const views=["left","right"].map((eye,i)=>({
+                    eye,transform:{matrix:new T.Matrix4().makeTranslation(i*.06-.03,0,0).elements},
+                    projectionMatrix:new T.PerspectiveCamera(80,1,.1,100).projectionMatrix.elements
+                }));
+                const frame={getViewerPose:()=>({transform:head,views}),
+                    getPose:id=>({transform:pose(id==="left"?-.2:.2)})};
+                step(100,frame);
+                const first=sent.find(m=>m.source==="Quest hands");
+                receive({type:"origin",raw:first.p,orientation:first.q,p:[0,0,0],q:[0,0,0,1]});
+                head=pose(.2);head.position.z=0;
+                step(120,frame);
+                const pixel=new Uint8Array(4);
+                gl.readPixels(171,160,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+                const error=gl.getError();
+                session.end();
+                return {poses:sent.filter(m=>m.source==="Quest hands").map(m=>m.p),
+                    pixel:Array.from(pixel),error,exit:sent.some(m=>m.mode==="browser")};
+            }""")
+            self.assertEqual(errors, [])
+            self.assertEqual(result["poses"], [[0, 0, -.5], [0, 0, -.5]])
+            self.assertTrue(result["exit"])
+            self.assertEqual(result["error"], 0)
+            self.assertGreater(result["pixel"][0], result["pixel"][1] + 30)
             browser.close()

@@ -1,8 +1,8 @@
-import {placeMonitor,createLensHud} from "./monitor.js";
+import {placeMonitor,createLensHud,handCamera,localViewfinder,scoutTexture,scoutObject} from "./monitor.js";
 import * as T from "./three.module.js";
 const $=id=>document.getElementById(id);
 const status=text=>$("status").textContent=text;
-let ws, xr, settings={}, proxy=[], origin, last=0, motion=false, elevation=0;
+let ws, xr, settings={}, proxy=[], snapshots=[], origin, last=0, motion=false, elevation=0;
 const position=new T.Vector3(), orientation=new T.Quaternion(), bias=new T.Quaternion();
 const move=[0,0], look=[0,0];
 const send=msg=>{ if(ws?.readyState===1 && ws.bufferedAmount<4096) ws.send(JSON.stringify(msg)); };
@@ -57,6 +57,7 @@ function connect(token) {
     ws.onmessage=e=>{
         if(e.data instanceof Blob) {
             const img=$("image"), prev=img.src;
+            img.onload=img.onerror=()=>{ if (xr) send({action:"decoded"}); };
             img.src=URL.createObjectURL(e.data);
             if(prev.startsWith("blob:")) URL.revokeObjectURL(prev);
             return;
@@ -80,6 +81,9 @@ function connect(token) {
         if(msg.type==="origin") origin=msg;
         if(msg.type==="scene") {
             proxy=msg.meshes;
+            snapshots=msg.textures || [];
+            $("feed").disabled=!proxy.length || !settings.filmHeight;
+            if ($("feed").disabled) $("feed").value="desktop";
             $("vr").disabled=false;
             status(proxy.length ? "Scene ready · select Enter VR" :
                 msg.shared ? "Monitor only · no supported meshes" : "Monitor only · mesh sharing off");
@@ -210,8 +214,7 @@ async function detectVR() {
     try {
         if (await navigator.xr?.isSessionSupported("immersive-vr")) return true;
     } catch { /* No immersive session in this browser. */ }
-    $("vr").hidden=true;
-    $("source").hidden=true;
+    $("vrControls").hidden=true;
 }
 $("vr").disabled=true;
 const vrSupported=detectVR();
@@ -228,26 +231,41 @@ async function enterVR() {
     const space=await xr.requestReferenceSpace("local");
     const scene=new T.Scene(), camera=new T.PerspectiveCamera(), world=new T.Group();
     world.visible=false;
-    scene.add(world,new T.HemisphereLight(0xffffff,0x73788a,2));
+    const key=new T.DirectionalLight(0xfff4e8,1.8);
+    key.position.set(3,5,4);
+    world.add(key,key.target);
+    scene.add(world,new T.HemisphereLight(0xffffff,0x989eb0,1.7));
     scene.background=new T.Color(0x191d22);
-    const objects=[];
-    for(const obj of proxy) {
-        const g=new T.BufferGeometry();
-        g.setAttribute("position",new T.Float32BufferAttribute(obj.v,3));g.computeVertexNormals();
-        const mesh=new T.Mesh(g,new T.MeshStandardMaterial({color:obj.color,side:T.DoubleSide}));
-        mesh.userData.id=obj.id;world.add(mesh);objects.push(mesh);
-    }
+    const textures=snapshots.map(snapshot=>scoutTexture(T,snapshot));
+    const objects=proxy.map(obj=>scoutObject(T,obj,textures));
+    for (const mesh of objects) world.add(mesh);
+    const source=$("source").value, rig=handCamera(T);
+    const local=$("feed").value==="local" && proxy.length ? localViewfinder(T) : null;
     const texture=new T.Texture($("image"));
     texture.colorSpace=T.SRGBColorSpace;texture.minFilter=T.LinearFilter;texture.generateMipmaps=false;
-    const monitor=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:texture,toneMapped:false}));
+    const monitor=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:local?.texture || texture,toneMapped:false}));
     scene.add(monitor);
     const lensHud=createLensHud(T,monitor,send);
     const ray=new T.Raycaster(), beam=new T.Line(new T.BufferGeometry().setFromPoints([
         new T.Vector3(),new T.Vector3(0,0,-1)]),new T.LineBasicMaterial({color:0x73f8cc}));
     scene.add(beam);
     let held, lastFrame=0, lastSent=0, seenImage;
+    // Before the first two-hand pose there is no transform for the world.
+    // Explain how to acquire it instead of leaving the operator in darkness.
+    const tip=document.createElement("canvas");
+    tip.width=768;tip.height=96;
+    const ctx=tip.getContext("2d");
+    ctx.fillStyle="#101a25";ctx.fillRect(0,0,768,96);
+    ctx.font="500 32px system-ui";ctx.fillStyle="#ffffff";ctx.textAlign="center";
+    ctx.fillText("Hold both hands apart in front of you",384,58);
+    const hint=new T.Mesh(new T.PlaneGeometry(.62,.0775),
+        new T.MeshBasicMaterial({map:new T.CanvasTexture(tip),depthTest:false}));
+    scene.add(hint);
     const offset=new T.Vector3();
-    xr.addEventListener("selectstart",e=>send({action:e.inputSource.handedness==="left"?"recenter":"record"}));
+    xr.addEventListener("selectstart",e=>{
+        if(e.inputSource.handedness==="left") {rig.reset();send({action:"recenter"});}
+        else send({action:"record"});
+    });
     xr.addEventListener("squeezestart",e=>{
         if(e.inputSource.handedness==="left") {send({action:"still"});return;}
         if (!settings.edit || settings.recording || e.inputSource.handedness!=="right") return;
@@ -258,10 +276,13 @@ async function enterVR() {
     xr.addEventListener("end",()=>{
         renderer.setAnimationLoop(null);
         scene.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});lensHud.dispose();texture.dispose();renderer.dispose();
-        xr=null;send({action:"rebase"});
+        textures.forEach(map=>map.dispose());
+        hint.material.map.dispose();
+        local?.dispose();
+        xr=null;send({action:"preview",mode:"browser"});send({action:"rebase"});
     });
     await renderer.xr.setSession(xr);
-    const source=$("source").value;
+    send({action:"preview",mode:local?"local":"desktop"});
     origin=null;send({action:"rebase"});
     renderer.setAnimationLoop((t,frame)=>{
         if (!frame || !xr) return;
@@ -274,15 +295,23 @@ async function enterVR() {
             const wrist=!grip && input?.hand?.get("wrist");
             return grip || (wrist && frame.getJointPose(wrist,space));
         };
-        const tracked=source==="head"?head:poseOf(source);
+        const left=poseOf("left")?.transform, rightGrip=poseOf("right")?.transform;
+        const paired=source==="hands";
+        const tracked=paired ? rig.sample(left,rightGrip) :
+            source==="head" ? head.transform : source==="left" ? left : rightGrip;
         const dt=Math.min(.05,(t-lastFrame)/1000);lastFrame=t;
         const sticks=inputs.find(i=>i.handedness==="left")?.gamepad?.axes;
         if(sticks?.length>=4) offset.add(new T.Vector3(sticks[2],0,sticks[3])
             .applyQuaternion(new T.Quaternion().copy(head.transform.orientation)).multiplyScalar(dt*2));
-        if(tracked && t-lastSent>=16) {
+        hint.visible=paired && !tracked;
+        if(hint.visible) {
+            hint.quaternion.copy(head.transform.orientation);
+            hint.position.set(0,-.12,-.9).applyQuaternion(hint.quaternion).add(head.transform.position);
+        }
+        if(tracked && t-lastSent>=8) {
             lastSent=t;
-            const p=new T.Vector3().copy(tracked.transform.position).add(offset);
-            send({p:p.toArray(),q:new T.Quaternion().copy(tracked.transform.orientation).toArray(),source:"Quest "+source});
+            const p=new T.Vector3().copy(tracked.position).add(offset);
+            send({p:p.toArray(),q:new T.Quaternion().copy(tracked.orientation).toArray(),source:"Quest "+source});
         }
         if(origin) {
             world.visible=true;
@@ -295,7 +324,7 @@ async function enterVR() {
         const right=inputs.find(i=>i.handedness==="right");
         const pointer=right && frame.getPose(right.targetRaySpace,space);
         beam.visible=!!pointer && settings.edit;
-        if(pointer) {
+        if(beam.visible) {
             beam.position.copy(pointer.transform.position);beam.quaternion.copy(pointer.transform.orientation);
             ray.set(beam.position,new T.Vector3(0,0,-1).applyQuaternion(beam.quaternion));
             beam.scale.z=held?.d || ray.intersectObjects(objects,false)[0]?.distance || 1;
@@ -306,15 +335,17 @@ async function enterVR() {
             }
         }
         const img=$("image");
-        if(img.complete && img.naturalWidth && img.src!==seenImage) {
+        if(!local && img.complete && img.naturalWidth && img.src!==seenImage) {
             seenImage=img.src;
             texture.needsUpdate=true;
             monitor.userData.aspect=img.naturalWidth/img.naturalHeight;
         }
-        monitor.visible=!!seenImage && placeMonitor(T,monitor,head.transform,
-            poseOf("left")?.transform,poseOf("right")?.transform,monitor.userData.aspect);
+        const aspect=local ? settings.aspect : monitor.userData.aspect;
+        monitor.visible=!!tracked && (local ? world.visible : !!seenImage) &&
+            placeMonitor(T,monitor,head.transform,left,rightGrip,aspect,paired ? tracked : null);
         lensHud.update(right?.gamepad?.axes,t,settings);
         monitor.material.color.setHex(settings.recording?0xffbbbb:0xffffff);
+        if (monitor.visible && local) local.draw(renderer,scene,monitor,beam,tracked,settings);
         renderer.render(scene,camera);
     });
 }

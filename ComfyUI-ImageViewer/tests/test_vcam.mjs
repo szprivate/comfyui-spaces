@@ -105,10 +105,10 @@ test("non-loop recording stays continuous and a late sensor packet can cross mul
     assert.equal(s.samples[0].time,400);
 });
 
-import {placeMonitor,lensStick} from "../vcam/monitor.js";
-import {viewfinderRect} from "../js/imageViewer_vcamData.js";
+import {placeMonitor,lensStick,handCamera,localViewfinder,scoutObject} from "../vcam/monitor.js";
+import {viewfinderRect,previewMesh,previewTextures} from "../js/imageViewer_vcamData.js";
 
-test("Quest monitor centers between grips, rolls and resizes without changing the lens aspect",()=>{
+test("Quest monitor centers between grips, rolls and keeps a fixed screen width",()=>{
     const monitor=new T.Object3D();
     const head={position:new T.Vector3(),orientation:new T.Quaternion()};
     const grip=(x,y)=>({position:new T.Vector3(x,y,-.6)});
@@ -116,8 +116,9 @@ test("Quest monitor centers between grips, rolls and resizes without changing th
     assert.ok(placeMonitor(T,monitor,head,a,b,2.4));
     assert.deepEqual(monitor.position.toArray(),[0,0,-.6]);
     assert.ok(Math.abs(monitor.scale.x/monitor.scale.y-2.4)<1e-6);
-    monitor.updateMatrix();
-    assert.ok(new T.Vector3(-.5,0,0).applyMatrix4(monitor.matrix).distanceTo(a.position)<1e-6);
+    assert.equal(monitor.scale.x,.32);
+    assert.ok(placeMonitor(T,monitor,head,grip(-.3,0),grip(.3,0),2.4));
+    assert.equal(monitor.scale.x,.32);
     assert.ok(placeMonitor(T,monitor,head,b,a,9/16));
     assert.ok(monitor.rotation.z>0 && monitor.rotation.z<Math.PI/2);
     assert.equal(monitor.scale.x/monitor.scale.y,9/16);
@@ -160,4 +161,94 @@ test("Quest lens controls select once per flick and repeat only adjustments",()=
     settings.mm=500;
     move(0,0,1710);
     assert.equal(move(0,-1,1720),undefined);
+});
+
+test("two-handed camera is independent of head pose, hand separation and wrist rest angles",()=>{
+    const rig=handCamera(T), monitor=new T.Object3D();
+    function pair(x,rotation=new T.Quaternion(),offset=new T.Vector3(0,0,-.5)) {
+        return [-1,1].map(side=>({
+            position:new T.Vector3(x*side,0,0).applyQuaternion(rotation).add(offset),
+            orientation:rotation.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler(.2,side,.4)))
+        }));
+    }
+    const a=rig.sample(...pair(.15)), b=rig.sample(...pair(.32));
+    assert.ok(a.position.equals(b.position));
+    assert.ok(a.orientation.angleTo(b.orientation)<1e-6);
+    assert.ok(a.orientation.angleTo(new T.Quaternion())<1e-6);
+    assert.equal(rig.sample(pair(.2)[0],null),null);
+    assert.equal(rig.sample(...pair(.01)),null);
+    const q=new T.Quaternion().setFromEuler(new T.Euler(.4,-.7,.25));
+    const offset=new T.Vector3(.1,.3,-.6);
+    const c=rig.sample(...pair(.2,q,offset));
+    assert.ok(c.orientation.angleTo(q)<1e-6);
+    assert.ok(c.position.distanceTo(offset)<1e-6);
+    for(const x of [-.3,.3]) {
+        assert.ok(placeMonitor(T,monitor,{position:new T.Vector3(x,0,0)},null,null,16/9,c));
+        assert.ok(monitor.position.distanceTo(offset)<1e-6);
+        assert.ok(monitor.quaternion.angleTo(q)<1e-6);
+        assert.equal(monitor.scale.x,.32);
+    }
+    rig.reset();
+    const tilt=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),.5);
+    assert.ok(rig.sample(...pair(.2,tilt)).orientation.angleTo(new T.Quaternion())<1e-6);
+});
+
+test("local monitor renders the current pose, respects the film gate and restores XR on errors",()=>{
+    const feed=localViewfinder(T), monitor={visible:true}, beam={visible:true};
+    const xrTarget={}, tracked={position:new T.Vector3(1,2,3),orientation:new T.Quaternion()};
+    const settings={mm:40,filmHeight:20,aspect:2,clip:[.1,100],scale:2,shift:[.25,-.1]};
+    const renderer={
+        target:xrTarget,xr:{enabled:true},
+        getRenderTarget(){return this.target;},
+        setRenderTarget(t){this.target=t;},
+        render(scene,lens){
+            assert.equal(beam.visible || monitor.visible || this.xr.enabled,false);
+            assert.equal(this.target.texture,feed.texture);
+            assert.equal(this.target.width/this.target.height,2);
+            assert.ok(lens.position.equals(tracked.position));
+            assert.equal(lens.near,.05);
+            assert.equal(lens.far,50);
+            assert.ok(Math.abs(lens.projectionMatrix.elements[5]-4)<1e-6);
+            assert.equal(lens.projectionMatrix.elements[8],.5);
+            assert.equal(lens.projectionMatrix.elements[9],-.2);
+        }
+    };
+    const draw=()=>feed.draw(renderer,{},monitor,beam,tracked,settings);
+    draw();
+    renderer.render=()=>{throw Error("broken");};
+    assert.throws(draw,/broken/);
+    assert.equal(renderer.target,xrTarget);
+    assert.ok(renderer.xr.enabled && monitor.visible && beam.visible);
+    feed.dispose();
+});
+
+test("scout snapshot preserves transformed smooth normals, materials, UVs and vertex colours",()=>{
+    const g=new T.SphereGeometry(1,12,8), m=new T.MeshStandardMaterial({roughness:.31,metalness:.2,
+        emissive:0x155577,vertexColors:true,transparent:true,opacity:.6});
+    g.setAttribute("color",new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count*3).fill(.7),3));
+    const mesh=new T.Mesh(g,m);
+    mesh.scale.set(-1,2,1);
+    mesh.position.x=2;
+    mesh.updateMatrixWorld();
+    const packet=previewMesh(T,mesh,m,0,g.index.count,4,0);
+    const map=new T.Texture();
+    const copy=scoutObject(T,JSON.parse(JSON.stringify(packet)),[map]);
+    assert.equal(copy.userData.id,4);
+    assert.equal(copy.material.roughness,.31);
+    assert.equal(copy.material.opacity,.6);
+    assert.equal(copy.material.map,map);
+    assert.equal(copy.material.emissive.getHex(),0x155577);
+    const attrs=copy.geometry.attributes;
+    assert.ok(Math.abs(attrs.color.getX(0)-.7)<.005);
+    for(let i=0;i<3;i++) {
+        const index=g.index.getX([0,2,1][i]);
+        assert.equal(attrs.uv.getX(i),g.attributes.uv.getX(index));
+        const p=new T.Vector3().fromBufferAttribute(g.attributes.position,index).applyMatrix4(mesh.matrixWorld);
+        const n=new T.Vector3().fromBufferAttribute(g.attributes.normal,index).applyNormalMatrix(new T.Matrix3().getNormalMatrix(mesh.matrixWorld));
+        assert.ok(p.distanceTo(new T.Vector3().fromBufferAttribute(attrs.position,i))<1e-6);
+        assert.ok(n.distanceTo(new T.Vector3().fromBufferAttribute(attrs.normal,i))<.01);
+    }
+    const blocked=previewTextures({createElement(){throw Error("unreadable");}});
+    assert.equal(blocked.add(new T.Texture({width:8,height:8})),undefined);
+    assert.equal(blocked.textures.length,0);
 });

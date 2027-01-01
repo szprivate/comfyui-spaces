@@ -1,4 +1,5 @@
 """Loopback-only test of the actual TLS listener, QR and ownership boundary."""
+import asyncio
 import unittest
 from unittest.mock import patch
 from urllib.parse import urlsplit
@@ -74,5 +75,11 @@ class VirtualCameraTests(unittest.IsolatedAsyncioTestCase):
                     async with client.ws_connect(endpoint, origin=msg["url"][:-1]) as device:
                         await device.send_str(msg["pin"])
                         self.assertEqual((await owner.receive_json())["event"], "paired")
+                    # The bridge removes the USB forwarding in a worker thread.
+                    # Let it finish before TestServer cancels the handler.
+                    for _ in range(300):
+                        if adb.call_args.args == ("reverse", "--remove", "tcp:9443"):
+                            break
+                        await asyncio.sleep(.01)
                 await server.close()
             adb.assert_called_with("reverse", "--remove", "tcp:9443")

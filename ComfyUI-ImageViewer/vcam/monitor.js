@@ -1,13 +1,52 @@
-// The grip line sets roll and width. Face the viewer so wrist rotations
-// cannot turn the picture backwards or mirror the camera image.
-export function placeMonitor(T, monitor, head, left, right, aspect) {
+// Both grips act as the ends of a rigid camera. Their line determines pan
+// and roll. Calibrate each wrist separately: left/right joint axes can differ.
+// Only the wrists control tilt after calibration, never the operator's gaze.
+export function handCamera(T) {
+    let neutral;
+    return {
+        reset() { neutral=null; },
+        sample(left,right) {
+            if (!left || !right) return null;
+            const x=new T.Vector3().subVectors(right.position,left.position);
+            if (x.length()<.08) return null;
+            x.normalize();
+            const grips=[left,right];
+            if (!neutral) {
+                const up=new T.Vector3(0,1,0).projectOnPlane(x);
+                if (up.length()<.1) return null;
+                up.normalize();
+                neutral=grips.map(g=>up.clone().applyQuaternion(new T.Quaternion().copy(g.orientation).invert()));
+            }
+            const y=new T.Vector3();
+            grips.forEach((g,i)=>y.add(neutral[i].clone().applyQuaternion(g.orientation)));
+            y.projectOnPlane(x);
+            if (y.length()<.1) return null;
+            y.normalize();
+            const z=new T.Vector3().crossVectors(x,y);
+            return {
+                position:new T.Vector3().copy(left.position).lerp(right.position,.5),
+                orientation:new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z))
+            };
+        }
+    };
+}
+
+export function placeMonitor(T, monitor, head, left, right, aspect, rig=null) {
+    // Metres in XR reference space. Changing hand separation cannot zoom or
+    // resize the screen. Moving it closer to the eyes still looks natural.
+    const width=Math.min(.32,.55*aspect);
+    monitor.scale.set(width,width/aspect,1);
+    if (rig) {
+        monitor.position.copy(rig.position);
+        monitor.quaternion.copy(rig.orientation);
+        return monitor.position.distanceTo(head.position)>.12;
+    }
+    // Head and single-grip modes keep the screen facing the operator.
     const eye=new T.Vector3().copy(head.position);
     const across=new T.Vector3();
-    let width=.32;
     if (left && right) {
         monitor.position.copy(left.position).lerp(right.position,.5);
         across.subVectors(right.position,left.position);
-        width=T.MathUtils.clamp(across.length(),.18,.85);
     } else {
         const grip=left || right;
         if (!grip) return false;
@@ -23,9 +62,48 @@ export function placeMonitor(T, monitor, head, left, right, aspect) {
     across.normalize();
     const up=new T.Vector3().crossVectors(normal,across);
     monitor.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(across,up,normal));
-    width=Math.min(width,.55*aspect);
-    monitor.scale.set(width,width/aspect,1);
     return true;
+}
+
+// The scene has already been transformed into tracking space, including
+// locomotion. Use the raw grip pose here, without adding the offset twice.
+export function localViewfinder(T) {
+    const target=new T.WebGLRenderTarget(640,360);
+    const lens=new T.PerspectiveCamera();
+    return {
+        texture:target.texture,
+        dispose:()=>target.dispose(),
+        draw(renderer,scene,monitor,beam,pose,settings) {
+            const {aspect,filmHeight,mm,shift,scale,clip}=settings;
+            const w=Math.min(640,480*aspect);
+            target.setSize(Math.max(1,Math.round(w)),Math.max(1,Math.round(w/aspect)));
+            lens.position.copy(pose.position);
+            lens.quaternion.copy(pose.orientation);
+            lens.aspect=aspect;
+            lens.fov=2*Math.atan(filmHeight/(2*mm))*180/Math.PI;
+            lens.near=clip[0]/scale;
+            lens.far=clip[1]/scale;
+            lens.updateProjectionMatrix();
+            lens.projectionMatrix.elements[8]+=2*shift[0];
+            lens.projectionMatrix.elements[9]+=2*shift[1];
+            lens.projectionMatrixInverse.copy(lens.projectionMatrix).invert();
+            // XR owns the framebuffer. Restore it (not the canvas) and never
+            // sample our own render target through the monitor or its HUD.
+            const prev=renderer.getRenderTarget(), xr=renderer.xr.enabled;
+            const screen=monitor.visible, pointer=beam.visible;
+            try {
+                renderer.xr.enabled=false;
+                monitor.visible=beam.visible=false;
+                renderer.setRenderTarget(target);
+                renderer.render(scene,lens);
+            } finally {
+                renderer.setRenderTarget(prev);
+                renderer.xr.enabled=xr;
+                monitor.visible=screen;
+                beam.visible=pointer;
+            }
+        }
+    };
 }
 
 const lensFields=[
@@ -108,4 +186,38 @@ export function createLensHud(T,monitor,send) {
         texture.needsUpdate=true;
     };
     return {update,dispose:()=>texture.dispose()};
+}
+
+export function scoutTexture(T,snapshot) {
+    const texture=new T.TextureLoader().load(snapshot.data);
+    texture.colorSpace=snapshot.colorSpace;
+    texture.flipY=snapshot.flipY;
+    texture.wrapS=snapshot.wrapS;
+    texture.wrapT=snapshot.wrapT;
+    texture.matrixAutoUpdate=false;
+    texture.matrix.fromArray(snapshot.matrix);
+    return texture;
+}
+
+export function scoutObject(T,obj,textures) {
+    const g=new T.BufferGeometry();
+    function attribute(name,data,Type,size,normalized=false) {
+        const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+        g.setAttribute(name,new T.BufferAttribute(new Type(bytes.buffer),size,normalized));
+    }
+    if (obj.position) attribute("position",obj.position,Float32Array,3);
+    else g.setAttribute("position",new T.Float32BufferAttribute(obj.v,3));
+    if (obj.normal) attribute("normal",obj.normal,Int8Array,3,true);
+    else g.computeVertexNormals();
+    if (obj.uv) attribute("uv",obj.uv,Float32Array,2);
+    if (obj.colors) attribute("color",obj.colors,Uint8Array,3,true);
+    // Keep a diffuse contribution on metals without a desktop environment map.
+    const material=new T.MeshStandardMaterial({color:obj.color,side:T.DoubleSide,
+        map:textures[obj.texture] || null,vertexColors:!!obj.colors,
+        roughness:obj.roughness??1,metalness:Math.min(.8,obj.metalness??0),
+        emissive:obj.emissive??0,emissiveIntensity:obj.emissiveIntensity??1,
+        opacity:obj.opacity??1,transparent:!!obj.transparent,alphaTest:obj.alphaTest??0});
+    const mesh=new T.Mesh(g,material);
+    mesh.userData.id=obj.id;
+    return mesh;
 }

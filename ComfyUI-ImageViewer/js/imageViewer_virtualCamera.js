@@ -1,10 +1,10 @@
 import {buildRig,bakeCamera,levelPose,presets} from "./imageViewer_cameraRig.js";
 import { api } from "../../scripts/api.js";
 import * as S from "./imageViewer_scene3d.js";
-import { focalOf, fovFromFocal } from "./imageViewer_cameraLens.js";
-import { tracker, validPose, makeTake, splitPasses, viewfinderRect } from "./imageViewer_vcamData.js";
+import { focalOf, fovFromFocal, pictureOnFilm, shiftOf, clipOf } from "./imageViewer_cameraLens.js";
+import { tracker, validPose, makeTake, splitPasses, viewfinderRect, previewMesh, previewTextures } from "./imageViewer_vcamData.js";
 
-// Optional, bounded, flat-colour stand-in for stereoscopic scouting. The device
+// Optional, bounded stand-in for stereoscopic scouting. The device
 // never receives the scene document, resource paths, scripts or texture files.
 function movable(item) {
     return item && ["mesh","primitive","model"].includes(item.kind) && !item.parent &&
@@ -12,29 +12,32 @@ function movable(item) {
         !item.layerTracks && !item.ref && !S.editLocked(item);
 }
 
-function scout(view, ids) {
+function scout(view, ids, thumbnails) {
     const meshes = [], T = view.libs.THREE;
     let budget = 65000;
     view.scene.updateMatrixWorld(true);
     for (const o of view._ptContent(null)) {
-        const g=o.geometry, m=Array.isArray(o.material)?o.material[0]:o.material;
-        const count=g.index?.count ?? g.attributes.position.count;
-        if (!m?.color || !count || o.isInstancedMesh || count>budget*3) continue;
-        budget-=Math.ceil(count/3);
+        if (budget<=0 || meshes.length>=512) break;
+        if (o.isInstancedMesh) continue;
+        const g=o.geometry, total=g.index?.count ?? g.attributes.position.count;
+        const groups=Array.isArray(o.material) ? g.groups : [{start:0,count:total}];
         let owner=o;
         while (owner && !owner.userData.imageViewerItemId) owner=owner.parent;
         const item=view._entries.get(owner?.userData.imageViewerItemId)?.item;
-        const v=[], pt=new T.Vector3();
-        for (let i=0;i<count;i++) {
-            o.getVertexPosition(g.index?g.index.getX(i):i,pt).applyMatrix4(o.matrixWorld);
-            v.push(...pt.toArray().map(x=>+x.toFixed(5)));
+        for(const group of groups) {
+            const m=Array.isArray(o.material)?o.material[group.materialIndex]:o.material;
+            const start=Math.max(group.start,g.drawRange.start);
+            const count=Math.min(group.start+group.count,total,g.drawRange.start+g.drawRange.count)-start;
+            if (!m?.color || !m.visible || count<3 || count>budget*3 || meshes.length>=512) continue;
+            budget-=Math.ceil(count/3);
+            let id=-1;
+            if (movable(item)) {
+                if (!ids.includes(item)) ids.push(item);
+                id=ids.indexOf(item);
+            }
+            const texture=g.attributes.uv ? thumbnails?.add(m.map) : undefined;
+            meshes.push(previewMesh(T,o,m,start,count,id,texture));
         }
-        let id=-1;
-        if (movable(item)) {
-            if (!ids.includes(item)) ids.push(item);
-            id=ids.indexOf(item);
-        }
-        meshes.push({id,v,color:m.color.getHex()});
     }
     return meshes;
 }
@@ -55,7 +58,7 @@ export function initVirtualCamera(panel) {
     function number(label,min,max,value,step=1) {
         const el=row(label);
         Object.assign(el,{type:"number",min,max,step,value});
-        el.onchange=()=>{ el.value=Math.max(min,Math.min(max,Number(el.value)||value)); sync(); };
+        el.onchange=()=>{ el.value=Math.max(min,Math.min(max,el.value==="" ? value : Number(el.value))); sync(); };
         return el;
     }
     function button(container,label,fn) {
@@ -96,9 +99,10 @@ export function initVirtualCamera(panel) {
     const takes=add(body,"div","","vc-takes");
     add(body,"h4","Quest 3");
     const share=row("Share mesh preview");share.type="checkbox";share.checked=true;
+    const maps=row("Share colour thumbnails");maps.type="checkbox";
     const edit=row("Allow object moves");edit.type="checkbox";
-    share.onchange=()=>{ edit.disabled=!share.checked; if(!share.checked) edit.checked=false; };
-    add(body,"small","Paired VR controllers can request a flat-colour scene copy, up to 65,000 triangles. Grip moves unlocked static objects.");
+    share.onchange=()=>{ maps.disabled=edit.disabled=!share.checked; if(!share.checked) edit.checked=false; };
+    add(body,"small","Quest preview uses a snapshot of up to 65,000 triangles. Optional thumbnails share small copies of base colour textures with the paired device. Choose Two hands and Quest preview before entering VR.");
     let session=null;
     const scene=()=>panel.previzScene();
     const source=()=>scene()?.items.find(i=>i.id===camera.value);
@@ -213,6 +217,7 @@ export function initVirtualCamera(panel) {
     function refresh() {
         fields.disabled=type.disabled=bake.disabled=!!session;
         camera.disabled=pair.disabled=quest.disabled=share.disabled=!!session;
+        maps.disabled=!!session || !share.checked;
         disconnect.disabled=!session;
         center.disabled=record.disabled=still.disabled=!session?.pose;
         still.disabled ||= !!session?.samples;
@@ -252,7 +257,11 @@ export function initVirtualCamera(panel) {
     }
     function sync() {
         if (!session?.paired) return;
-        send({type:"settings",recording:!!session.samples,mm:+focal.value,focus:+focus.value,aperture:+aperture.value,
+        const {base,view,entry,cam}=session;
+        const [w,h]=S.cameraResolution(base);
+        const aspect=entry ? w/h : viewfinderRect(view,null)?.aspect || cam.aspect;
+        send({type:"settings",aspect,filmHeight:pictureOnFilm(base,w/h)[1],
+            shift:shiftOf(base),clip:entry ? clipOf(base) : [cam.near,cam.far],recording:!!session.samples,mm:+focal.value,focus:+focus.value,aperture:+aperture.value,
             scale:+scale.value,edit:edit.checked});
     }
     edit.onchange=sync;
@@ -370,7 +379,11 @@ export function initVirtualCamera(panel) {
         let last=0,busy=false;
         s.view._vcamDraw=()=>{
             const now=performance.now(), src=s.view.canvas;
-            if (session!==s || scene()!==s.scene || busy || now-last<100 || s.ws.bufferedAmount>150000 || !src.width || !src.height) return;
+            // Local XR renders directly from the current grip pose. For a streamed
+            // monitor keep only one JPEG in flight until the headset decodes it.
+            if (session!==s || scene()!==s.scene || busy || s.localPreview ||
+                now-last<(s.desktopPreview ? 33 : 100) || s.ws.bufferedAmount>150000 ||
+                (s.inFlight!=null && now-s.inFlight<500) || !src.width || !src.height) return;
             const frame=s.sceneSent ? viewfinderRect(s.view,s.entry?.item) :
                 {x:0,y:0,w:src.width,h:src.height,aspect:src.width/src.height};
             if (!frame) return;
@@ -382,7 +395,10 @@ export function initVirtualCamera(panel) {
                 canvas.getContext("2d").drawImage(src,frame.x,frame.y,frame.w,frame.h,0,0,canvas.width,canvas.height);
                 canvas.toBlob(blob=>{
                     busy=false;
-                    if (session===s && scene()===s.scene && blob && s.ws.readyState===1) s.ws.send(blob);
+                    if (session===s && scene()===s.scene && !s.localPreview && blob && s.ws.readyState===1) {
+                        if (s.desktopPreview) s.inFlight=performance.now();
+                        s.ws.send(blob);
+                    }
                 },"image/jpeg",.65);
             } catch (e) { stop("Viewfinder unavailable. "+e.message); }
         };
@@ -394,9 +410,19 @@ export function initVirtualCamera(panel) {
         if (d.action==="scene") {
             if (s.sceneSent) return;
             s.sceneSent=true;
-            send({type:"scene",shared:share.checked,meshes:share.checked ? scout(v,s.ids) : []});
+            const thumbs=share.checked && maps.checked ? previewTextures(doc) : null;
+            const meshes=share.checked ? scout(v,s.ids,thumbs) : [];
+            send({type:"scene",shared:share.checked,meshes,textures:thumbs?.textures});
             return;
         }
+        if (d.action==="preview" && s.sceneSent) {
+            s.localPreview=d.mode==="local";
+            s.desktopPreview=d.mode==="desktop";
+            s.inFlight=null;
+            v.requestRender();
+            return;
+        }
+        if (d.action==="decoded") {s.inFlight=null;return;}
         if (d.action==="recenter") return recenter();
         if (d.action==="rebase") return reset();
         if (d.action==="record" && s.pose && now-(s.toggleTime??-Infinity)>350) {s.toggleTime=now; return toggle();}

@@ -113,3 +113,66 @@ export function viewfinderRect(view, item) {
     return {x:(pane.x+gate.x)*sx,y:(pane.y+gate.y)*sy,
         w:gate.w*sx,h:gate.h*sy,aspect:gate.w/gate.h};
 }
+
+// Keep the one-time scout snapshot within the bridge's 12 MiB message limit.
+// Pack numeric attributes rather than serialising a decimal string per float.
+function packed(values) {
+    const bytes=new Uint8Array(values.buffer);
+    let s="";
+    for (let i=0;i<bytes.length;i+=8192) s+=String.fromCharCode(...bytes.subarray(i,i+8192));
+    return btoa(s);
+}
+
+export function previewMesh(T,o,m,start,count,id,texture) {
+    const g=o.geometry, uv=g.attributes.uv;
+    const pos=new Float32Array(count*3), pt=new T.Vector3();
+    const normal=g.attributes.normal && !m.flatShading && !o.isSkinnedMesh && !g.morphAttributes.position;
+    const normals=normal && new Int8Array(count*3);
+    const matrix=normal && new T.Matrix3().getNormalMatrix(o.matrixWorld);
+    const coords=texture!=null && uv && new Float32Array(count*2);
+    const colours=m.vertexColors && g.attributes.color && new Uint8Array(count*3);
+    const mirrored=o.matrixWorld.determinant()<0;
+    for(let i=0;i<count;i++) {
+        const j=start+i+(mirrored ? [0,1,-1][i%3] : 0);
+        const k=g.index ? g.index.getX(j) : j;
+        o.getVertexPosition(k,pt).applyMatrix4(o.matrixWorld).toArray(pos,3*i);
+        if (normal) {
+            pt.fromBufferAttribute(g.attributes.normal,k).applyNormalMatrix(matrix).multiplyScalar(127).round().toArray(normals,3*i);
+        }
+        if (coords) {coords[i*2]=uv.getX(k);coords[i*2+1]=uv.getY(k);}
+        if (colours) pt.fromBufferAttribute(g.attributes.color,k).clampScalar(0,1).multiplyScalar(255).round().toArray(colours,3*i);
+    }
+    return {id,position:packed(pos),normal:normals ? packed(normals) : undefined,
+        uv:coords ? packed(coords) : undefined,texture,colors:colours ? packed(colours) : undefined,
+        color:m.color.getHex(),roughness:m.roughness,metalness:m.metalness,
+        emissive:m.emissive?.getHex(),emissiveIntensity:m.emissiveIntensity,
+        opacity:m.opacity,transparent:m.transparent,alphaTest:m.alphaTest};
+}
+
+// Only explicitly shared base colour thumbnails. Never send source files,
+// resource URLs, metadata or scripts. Unreadable/GPU-only maps fall back to colour.
+export function previewTextures(doc) {
+    const textures=[], cache=new Map();
+    let remaining=2*1024*1024;
+    function add(map) {
+        if (!map?.image || map.channel || textures.length>=32 || remaining<=0) return;
+        if (cache.has(map)) return cache.get(map);
+        cache.set(map,undefined);
+        try {
+            const img=map.image, canvas=doc.createElement("canvas");
+            const scale=Math.min(1,256/Math.max(img.width,img.height));
+            canvas.width=Math.max(1,Math.round(img.width*scale));
+            canvas.height=Math.max(1,Math.round(img.height*scale));
+            canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
+            const data=canvas.toDataURL("image/webp",.82);
+            if (!data.startsWith("data:image/") || data.length>remaining) return;
+            remaining-=data.length;
+            if(map.matrixAutoUpdate) map.updateMatrix();
+            const index=textures.push({data,flipY:map.flipY,wrapS:map.wrapS,wrapT:map.wrapT,
+                matrix:map.matrix.toArray(),colorSpace:map.colorSpace})-1;
+            cache.set(map,index);
+            return index;
+        } catch { return; }
+    }
+    return {textures,add};
+}

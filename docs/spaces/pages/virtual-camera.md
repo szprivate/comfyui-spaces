@@ -96,7 +96,13 @@ The icon opens the controller address without the previous pairing token. Keep t
 
 ### Quest 3
 
-Open the pairing link in Quest Browser, or type the displayed HTTPS address and enter the short code shown underneath it. Choose **Head**, **Left grip** or **Right grip** as the tracking source, then wait for **Scene ready** and select **Enter VR**. Allow immersive VR. Keep the selected controller awake and visible to the headset. Use a clear physical play area with the headset boundary enabled.
+1. In **Window → Virtual Camera**, choose the starting camera and enable **Share mesh preview**. Optionally enable **Share colour thumbnails** to send small copies of base colour textures to the paired headset. Pair over USB or Wi-Fi.
+2. In Quest Browser, select **Two hands** and **Quest preview**. Wait for **Scene ready**, select **Enter VR** and allow immersive VR. Keep the headset boundary enabled in a clear play area.
+3. Hold both controllers or tracked hands in front of you, level and about 32 cm apart. The first pose sets the starting camera and neutral wrist angle. Use the left trigger to recenter.
+4. Look around the scene with your head. Frame the shot with your hands. Move both together to move the camera, turn the pair to pan, tip both wrists to tilt, or lift one hand to roll. The monitor stays the same physical size when you spread your hands. Bring it closer to see it larger.
+5. Keep both hands visible. If tracking drops, the monitor hides and the camera stops receiving poses. A gap over 1.5 seconds ends a take. Use controllers for the buttons and sticks below.
+
+Choose **Head** to film where you look, or **Left grip** or **Right grip** to use a single controller. In these modes the monitor faces you and can sit above one grip.
 
 | Control | Action |
 | --- | --- |
@@ -106,12 +112,15 @@ Open the pairing link in Quest Browser, or type the displayed HTTPS address and 
 | Left thumbstick | Move through the scene |
 | Right thumbstick | Flick left or right to select focal length, focus distance or f-stop below the monitor. Push up to increase or down to decrease. Hold to adjust faster. |
 | Right grip button | When enabled, point and hold to translate a static object. Release to commit. |
-| Both hands or controllers | Hold them apart to frame the monitor. Change the spacing to resize it and tilt the pair to roll it. |
-| One tracked hand or controller | The monitor sits above the grip. Lower it to move the picture out of view. |
 
-The monitor shows the active camera’s picture at its set aspect ratio and field of view, excluding the surrounding overscan and other panes. The free perspective view uses the active pane. The tracking source still controls the camera. Moving the monitor alone does not zoom the lens.
+#### Which monitor should I use?
 
-Without mesh sharing the monitor shows the viewer feed in an empty VR space. With sharing enabled you get a flat-colour stereo copy of supported visible meshes at pairing time, up to 65,000 triangles. Large meshes, instances, textures and effects can be missing. Re-pair to refresh the copy. Moving objects is limited to eligible unlocked, unparented primitives, meshes and models without animated position. It is disabled while recording. Undo the move in Image Viewer.
+- **Quest preview** draws the monitor from the current pose on the headset each VR frame. Use it for responsive framing. Set **Smoothing (ms)** to **0** for direct tracking on the desktop too.
+- **Desktop feed** streams the camera gate from Spaces. Choose it for animation, desktop shading, axis locks, horizon lock or to check the smoothed take. Encoding and transport add delay. Without supported shared meshes, this is the only feed and the surrounding VR space is empty.
+
+Both use the shot’s aspect ratio and lens. A free perspective view uses the active pane. The surrounding world and Quest preview use a snapshot taken at pairing. Re-pair to refresh it. The snapshot includes up to 65,000 triangles, smooth normals, material colours and simplified lighting. Optional thumbnails cover up to 32 base colour maps, each at most 256 pixels on its longest side. Large meshes, instances, custom shaders and path-traced effects can be missing.
+
+Moving objects is limited to eligible unlocked, unparented primitives, meshes and models without animated position. It is disabled while recording. Undo the move in Image Viewer.
 
 ## Camera controls and takes
 
