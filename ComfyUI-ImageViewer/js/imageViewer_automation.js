@@ -3,15 +3,14 @@
 import { api } from "../../scripts/api.js";
 import { openFilePicker } from "./imageViewer_exportUI.js";
 import { blank, make, copy, uid, ports, describe, builtins, connect, invalidate, order } from "./imageViewer_automationModel.js";
-import { execute, planRun, approve, retry, repairTargets } from "./imageViewer_automationRun.js";
+import { execute, planRun, approve, retry, repairTargets, providers, roles, modelStages,
+    resolveProvider, externalJobs, clientPrompt } from "./imageViewer_automationRun.js";
 import * as H from "./imageViewer_automationHost.js";
 import { newComp, makeNode, addNode } from "./imageViewer_compModel.js";
 
-// These stages request a model from the Agent host. A ComfyUI workflow
-// controls its own model use independently.
-const modelStages = new Set(["agent","qa","sequence"]);
-const stageLabel = n => ({
-    agent:"LLM · Agent turn", qa:"LLM · Per shot", sequence:"LLM · Across shots",
+const stageLabel = n => modelStages.has(n.kind)
+    ? "LLM · "+(roles[n.provider] || providers[n.provider || "spaces"] || "Unassigned")
+    : ({
     approval:"Manual review", edit:"OTIO", files:"Media list", variants:"Value list",
     image:"Media", text:"Text", scene:"3D",
 })[n.kind] || n.kind;
@@ -81,6 +80,9 @@ function editor(v, rec) {
     rec.el.append(root);
     let g = rec.graph, current, picked, mode = "Build", offset = [28,42], zoom = 1, saved = [], workflows = [];
     let writes = Promise.resolve(), revision = 0;
+    const roleKey = "Spaces.Automation.roles." + (api.user || "default");
+    const roleMap = () => JSON.parse(localStorage.getItem(roleKey) || "{}");
+    let activeIds = new Set();
     const say = s => status.textContent = s;
     const safe = fn => async (...args) => {
         try { await fn(...args); }
@@ -105,7 +107,15 @@ function editor(v, rec) {
         rec.dirty = true;
         writes = writes.catch(() => {}).then(async () => {
             await store("put",snapshot);
+            // Resetting or rewiring invalidates outstanding review requests.
+            // A completed job remains available to a restored checkpoint.
+            const ids = new Set(externalJobs(snapshot).map(r => r.attempt));
+            const dropped = [...activeIds].filter(id => !ids.has(id));
+            const retained = new Set(Object.values(snapshot.runs).flatMap(rows => Object.values(rows).map(r => r.attempt)));
+            const cancel = dropped.filter(id => !retained.has(id));
+            activeIds = ids;
             if (rev === revision) rec.dirty = false;
+            if (cancel.length) await H.host.cancel(cancel).catch(e => say("Could not withdraw stale tasks · "+e.message));
         });
         return writes;
     }
@@ -179,7 +189,7 @@ function editor(v, rec) {
     }
     function exportFile() {
         const a = el("a");
-        a.href = URL.createObjectURL(new Blob([JSON.stringify({...g,runs:{}},null,2)],{type:"application/json"}));
+        a.href = URL.createObjectURL(new Blob([JSON.stringify({...g,runId:undefined,runs:{}},null,2)],{type:"application/json"}));
         a.download = g.name + ".automation.json";
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href),3000);
@@ -189,7 +199,7 @@ function editor(v, rec) {
         if (!file || rec.busy) return;
         const data = file.json;
         if (data.automation !== 1) return add(await H.importNode(data,file.name));
-        const graph = {...data,id:uid(),runs:{}};
+        const graph = {...data,id:uid(),runId:undefined,runs:{}};
         if (!graph.nodes.every(n => /^[a-z0-9-]+$/i.test(n.id) && !Object.hasOwn(Object.prototype,n.id) &&
             Number.isFinite(n.x) && Number.isFinite(n.y))) throw Error("Invalid node");
         order(graph,false);
@@ -353,6 +363,27 @@ function editor(v, rec) {
     }
 
 
+    function choice(label, options, value, update) {
+        const wrap = el("label","field",label), select = el("select");
+        for (const [id,text] of Object.entries(options)) select.append(new Option(text,id));
+        select.value = value;
+        select.disabled = rec.busy;
+        select.onchange = safe(() => update(select.value));
+        wrap.append(select);
+        return wrap;
+    }
+    function configureRoles() {
+        const mapping = roleMap();
+        inspector.replaceChildren(div("heading","Automation roles"),
+            div("muted","Saved for this user in this browser. Exports keep the role name. Existing jobs keep their assignment."));
+        for (const [id,label] of Object.entries(roles)) {
+            inspector.append(choice(label,{"":"Unassigned",...providers},mapping[id] || "",value => {
+                localStorage.setItem(roleKey,JSON.stringify({...roleMap(),[id]:value}));
+                say(label+" · "+(providers[value] || "Unassigned"));
+            }));
+        }
+        inspector.append(button("Done",inspect,"go"));
+    }
     function inspect() {
         inspector.replaceChildren();
         const n = current;
@@ -372,6 +403,24 @@ function editor(v, rec) {
             c.disabled = rec.busy;
             c.onchange = safe(() => fn(c.checked));
             l.append(c,doc.createTextNode(label)); return l;
+        }
+        if (modelStages.has(n.kind)) {
+            const roleOptions = Object.fromEntries(Object.entries(roles).map(([id,name]) => [id,"Role · "+name]));
+            inspector.append(choice(n.kind === "agent" ? "Agent" : "Reviewer",
+                {...providers,...roleOptions},n.provider || "spaces",value => {
+                    n.provider = value;
+                    changed(n);
+                }));
+            const role = Object.hasOwn(roles,n.provider);
+            const provider = role ? roleMap()[n.provider] : n.provider || "spaces";
+            if (role) inspector.append(div("muted",providers[provider] || "Assign this role before running."));
+            if (provider === "spaces") inspector.append(div("muted",n.kind === "agent" ?
+                "Uses the Agent’s configured orchestrator." : "Uses the Agent’s QA judge."));
+            else if (provider === "codex-cli") inspector.append(div("muted",
+                "Automatic · needs local ChatGPT sign-in and AGENTY_AUTOMATION_CODEX=1 on the Agent host."));
+            else if (provider) inspector.append(div("muted",
+                "Choose the model in your MCP client. Copy the prompt from Run when the request is ready. No API fallback."));
+            inspector.append(button("Configure roles…",configureRoles));
         }
         if (!builtins[n.kind]) {
             inspector.append(button("Open source copy ↗",() => H.editSource(v,n)));
@@ -487,6 +536,30 @@ function editor(v, rec) {
         runs.replaceChildren();
         let plan;
         try { plan = planRun(g); } catch (e) { runs.append(div("muted",e.message)); return; }
+        const pending = externalJobs(g).filter(r => r.job.queued);
+        if (pending.length) {
+            const job = pending[0].job;
+            const box = div("handoff");
+            box.append(div("heading","Waiting for "+providers[job.external]),
+                div("muted",pending.length+(pending.length===1 ? " request" : " requests")+" · "+
+                    (rec.busy ? "Checking for results" : "Resume to collect results")));
+            if (job.external !== "codex-cli") {
+                const prompt = el("textarea");
+                prompt.readOnly = true;
+                prompt.setAttribute("aria-label","MCP prompt");
+                prompt.value = clientPrompt(job);
+                const client = {codex:"Codex",claude:"Claude",mcp:"MCP"}[job.external];
+                box.append(prompt,button("Copy "+client+" prompt",async () => {
+                    try {
+                        await doc.defaultView.navigator.clipboard.writeText(prompt.value);
+                        say("Paste the prompt into "+client+" · the run will wait for results");
+                    } catch {
+                        prompt.focus(); prompt.select(); say("Prompt selected · copy it to your client");
+                    }
+                },"go"));
+            }
+            runs.append(box);
+        }
         const table = el("table");
         const head = el("tr");
         head.append(el("th",null,"Shot"));
@@ -502,7 +575,8 @@ function editor(v, rec) {
             for (const {n,sizes} of plan) {
                 const cell = el("td"), r = g.runs[n.id]?.[i];
                 if (r) {
-                    const b = button(r.decision ? "Approved" : r.state,() => { current = n; detail(n,i); },"state");
+                    const state = r.state === "running" && r.job?.queued ? "Waiting for "+providers[r.job.external] : r.state;
+                    const b = button(r.decision ? "Approved" : state,() => { current = n; detail(n,i); },"state");
                     b.dataset.state = r.state;
                     cell.append(b);
                     const path = r.out?.[mediaPorts.get(n.id)];
@@ -522,6 +596,8 @@ function editor(v, rec) {
         const r = g.runs[n.id]?.[i];
         inspector.replaceChildren(div("heading",n.name+" · "+(i+1)));
         if (!r) return;
+        const assignment = r.job || (n.kind === "sequence" && g.runs[n.id][0]?.job);
+        if (assignment?.external) inspector.append(div("muted",providers[assignment.external]+" · "+assignment.role));
         const preview = (type,path,label) => {
             if (type === "media" && /\.(png|jpe?g|webp|gif|bmp)$/i.test(path)) {
                 const pic = el("img","preview");
@@ -554,7 +630,7 @@ function editor(v, rec) {
         if (review) for (const w of review.windows) {
             inspector.append(div("heading","Shots "+w.first+"–"+w.last+" · "+w.state));
             if (w.summary && w.summary !== r.note) inspector.append(div("note",w.summary));
-            for (const c of w.checks) inspector.append(div("note",c.result+" · "+c.criterion+" "+(c.note || "")));
+            for (const c of w.checks) inspector.append(div("note",(c.shot ? "Shot "+c.shot+" · " : "")+c.result+" · "+c.criterion+" "+(c.note || "")));
         }
         if (rec.busy) return;
         if (r.state === "running") inspector.append(div("note", r.job
@@ -577,6 +653,7 @@ function editor(v, rec) {
     async function run(test) {
         if (rec.busy) return;
         const plan = planRun(g,test);
+        const mappings = roleMap();
         const summary = [];
         for (const {n,count,grouped} of plan) {
             if (test && grouped) continue;
@@ -587,7 +664,8 @@ function editor(v, rec) {
                 if (!row || row.state === "pending") pending++;
                 if (row?.state === "running" && row.job) checking++;
             }
-            const model = modelStages.has(n.kind) ? (n.kind === "sequence" ? " · LLM in overlapping groups" : " · LLM") : "";
+            const model = modelStages.has(n.kind) ? " · "+providers[resolveProvider(n,mappings)]+
+                (n.kind === "sequence" ? " · overlapping groups" : "") : "";
             if (pending) summary.push(n.name+" × "+pending+model+(n.repair ? " · up to one extra generation per failed shot" : ""));
             if (checking) summary.push(n.name+" · check "+checking+" saved jobs");
         }
@@ -598,7 +676,7 @@ function editor(v, rec) {
         draw();
         say("Running · checkpoints saved in this browser");
         try {
-            const msg = await execute(g,H.host,{test,stop:() => rec.stop,save:async () => {
+            const msg = await execute(g,H.host,{test,mappings,stop:() => rec.stop,save:async () => {
                 await persist();
                 if (mode === "Run" && !rec.closed) runList();
             }});
@@ -619,11 +697,13 @@ function editor(v, rec) {
             b.setAttribute("aria-pressed",mode === name); bar.append(b);
         }
         if (mode === "Build") bar.append(button("Fit",fit));
+        if (mode === "Build" && !rec.busy) bar.append(button("Roles",configureRoles));
         const spacer = div("spacer");
         bar.append(spacer);
         if (!rec.busy && Object.keys(g.runs).length) bar.append(button("New run",() => {
             if (!doc.defaultView.confirm("Clear all checkpoints and decisions for this graph? Output files stay on disk.")) return;
             g.runs = {};
+            delete g.runId;
             changed(); say("Ready for a new run");
         }));
         if (rec.busy) bar.append(button("Pause",() => { rec.stop = true; say("Pausing after the current job"); }));

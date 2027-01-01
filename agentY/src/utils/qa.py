@@ -1258,8 +1258,8 @@ def check_set(paths: list, briefing: QaBriefing, *, request: str = "",
                     summary=str(data.get("summary") or "").strip(), checks=checks)
 
 
-def review_automation(body: dict) -> dict:
-    """Strict gate, retaining coverage and every finding for the review panel."""
+def automation_brief(body: dict):
+    """Apply the same team brief, media rules and limits for every reviewer."""
     cfg = qa_settings()
     if not cfg["enabled"]:
         raise ValueError("QA is disabled")
@@ -1288,6 +1288,12 @@ def review_automation(body: dict) -> dict:
     size = min(cfg["max_outputs"], len(files))
     if size < 2 and len(files) > 1:
         raise ValueError("Set max_outputs to at least 2 for sequence QA")
+    return files, brief, size
+
+
+def review_automation(body: dict) -> dict:
+    """Strict gate, retaining coverage and every finding for the review panel."""
+    files, brief, size = automation_brief(body)
     windows = []
     start = 0
     while start < len(files):
@@ -1308,6 +1314,10 @@ def review_automation(body: dict) -> dict:
         if start + size >= len(files):
             break
         start += size - 1  # adjacent windows share the shot on the cut
+    return automation_verdict(windows)
+
+
+def automation_verdict(windows):
     states = {w["state"] for w in windows}
     return {"state": next(s for s in ("failed", "unavailable", "passed") if s in states),
             "summary": " · ".join(w["summary"] for w in windows), "windows": windows}

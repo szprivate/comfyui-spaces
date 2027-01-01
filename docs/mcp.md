@@ -8,6 +8,18 @@ See [Agent MCP configuration](agent/workflows.md#mcp-servers) for available cont
 
 ## Give an external client access to Spaces
 
+For connected [Automation reviews](spaces/pages/automation.md#use-gpt-in-codex-for-one-stage), run the local Agent host and restart the MCP client after updating. The host needs to be reachable on loopback with the same user identity. The default Agent port is 5000 or 5001 on macOS. Set `AGENTY_HOST_URL` for another port. The MCP server reads the sibling Agent's session token or an explicitly configured `AGENTY_TOKEN_FILE`.
+
+| Tool | Purpose |
+| --- | --- |
+| `automation_pending_tasks` | List pending work filtered by run and provider. |
+| `automation_get_task` | Retrieve the brief, a receipt and ordered images for one task. |
+| `automation_submit_result` | Return the receipt with a text reply, structured QA findings or an unavailable verdict. |
+
+Use the model in the client to inspect the returned images. Calling `agenty_turn` delegates to the Spaces Agent's own model. Only the artist can approve a shot in Automation.
+
+### Manual installation
+
 The bundled `agentY-mcp/` directory contains a separate stdio server. Use this path when an external application supplies the model and calls Spaces tools. The root `--agent` option installs the chat host. Set up the MCP environment separately if you need it.
 
 From the Spaces root, with a full Python installation, run the commands for your system.

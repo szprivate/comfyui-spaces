@@ -10,13 +10,37 @@ Turn a workflow or a Spaces document into a single node. Feed it a list of shots
 4. In **Build**, select **Sequence QA** and edit the brief. For example, “Keep the warm key on faces. Flag a change in shadow colour across a cut. The blue corridor in shot 3 is intentional.” Use **Resume** to process the remaining shots.
 5. In **Run**, click a result to see the file and findings. Review each **waiting** shot under **Artist approval**. Approve the ones you want to keep. **Resume** continues downstream work.
 
-Use **Review a sequence** to check existing media without rendering a grade. Start the [Agent](../../agent/using-agentY.md) and enable QA with a vision model for automated review. Rendering and manual approval can also run alone.
+Use **Review a sequence** to check existing media without rendering a grade. Start the [Agent](../../agent/using-agentY.md) and enable QA for automated review. Choose a vision model for the built-in judge or use a connected client. Rendering and manual approval can also run alone.
 
 ## When does a model run?
 
 The graph runner schedules jobs and enforces your review decisions. The **LLM** label identifies stages where the runner asks the Agent for help. **Agent task** starts a turn for each input row. **Shot QA** asks for a verdict on each result. **Sequence QA** reviews the ordered batch in groups. Completed stages reuse their saved results on resume.
 
 For a grade match with only manual review, remove Sequence QA and connect the Comp result directly to Artist approval. That graph makes no LLM requests. ComfyUI workflows can call their own models, and Motion uses the Agent host for rendering even without an LLM.
+
+## Use GPT in Codex for one stage
+
+1. In **Engine settings → Builds & engine → Build settings → Connect MCP clients…**, connect Codex. Start the local Spaces build and Agent host. Restart Codex after installing or updating the tools. In a terminal, `codex mcp list` shows the configured servers. Sign into Codex with your ChatGPT account and select a model that can see images.
+2. In **Automation → Match a look**, add the stills and reference. Select **Sequence QA** and choose **Reviewer → Codex via MCP**. You can also choose a client on **Shot QA** or select **Agent** on an **Agent task** for a text response. Existing graphs default to **Spaces Agent**.
+3. Use **Run all**. When the run says **Waiting for Codex**, click **Copy Codex prompt** and paste it into your Codex conversation. Keep the Automation tab open. The prompt identifies this run and provider. Confirm the MCP calls in the client if asked.
+4. Codex retrieves the brief and labelled frames through Spaces MCP. The client supplies the model. The local Agent host holds requests and results without starting its own model turn. Your client plan and limits apply. A client handoff never switches to a paid API if the client is missing.
+5. Spaces picks up the findings and advances passing work. Open a result to inspect the numbered shots and notes. Failed or unavailable reviews need attention. **Artist approval** still waits for you. If another external stage starts after the client stops checking, use its copy button again.
+
+The same flow works with **Claude via MCP** and **Other MCP client**. Choose a trusted client with image support. The provider label helps the client find its work. Any client with the same local Agent identity can access that user's pending work. Review the brief and files before running, especially when using a cloud model. The client receives the brief, names, resized stills, reference images and sampled video frames. Personal credentials stay with the client.
+
+For Shot QA, Spaces also measures supported technical requirements such as aspect ratio on the original file. A visual pass cannot override a failed measurement.
+
+Use **Roles** in the Build toolbar to map Creative Director, Continuity Supervisor, Technical QA, Production Assistant and Compositing Supervisor to providers in this browser. Assign a role from the same dropdown on a node. Each collaborator can set their own mapping. An unassigned role stops the run before work starts. A submitted request keeps its original provider when you resume.
+
+**Pause** leaves posted requests open. Use **Resume** after a pause or reload. Resetting a stage or starting a new run withdraws its outstanding requests when the host is reachable. It cannot recall frames already sent or stop an active model call. Requests expire after seven days. The local queue is in `agentY/.cache/automation/`. For a custom Agent port, set `AGENTY_HOST_URL` in the MCP client's environment. See the [MCP guide](../../mcp.md).
+
+### Optional automatic Codex
+
+Select **Codex CLI · automatic** to run a separate local `codex exec` job for each task or review group. This option is off by default. Enable it only on a trusted, single-user workstation where the plan permits automated use.
+
+1. Install the Codex CLI on the Agent host. Sign in with ChatGPT under the account running the host. Check `codex login status`. A CLI with `--ignore-user-config`, `--ephemeral`, image input and structured output support is required.
+2. Start the Agent host with `AGENTY_AUTOMATION_CODEX=1` in its environment. Confirm the node's automatic provider in the run summary.
+3. No conversation or MCP prompt is needed. The worker uses the CLI default model in a temporary read-only workspace with the brief and review images, without loading user configuration. A missing login, unsupported CLI, invalid response or timeout holds the stage. Check the original job before resetting. Usage limits still apply.
 
 ## Build a graph
 

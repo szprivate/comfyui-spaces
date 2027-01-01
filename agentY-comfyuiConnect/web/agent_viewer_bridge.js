@@ -170,7 +170,8 @@ window.agentYViewerBridge.manageTags = (opts) => {
 
 // Keep host discovery and session authentication in the agent extension.
 window.agentYViewerBridge.automation = async (action, data) => {
-  const path = action === "review" ? "/automation/review" : action === "start" ? "/turns"
+  const path = action === "tasks" ? "/automation/tasks"
+    : action === "review" ? "/automation/review" : action === "start" ? "/turns"
     : "/turns/" + encodeURIComponent(data.turn_id) + "?wait=5";
   const res = await fetch(backendBase() + "/agentY" + path, action === "status" ? {} : {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),

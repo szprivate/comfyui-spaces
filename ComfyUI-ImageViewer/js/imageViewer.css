@@ -3711,3 +3711,7 @@ audio.src-media { width: 90%; }
 }
 
 .au-field select { display:block; margin-top:5px; width:100%; background:#303338; color:inherit; border:1px solid #474f57; padding:6px; }
+.au-node .au-sub { overflow-wrap:anywhere; }
+.au-handoff { padding:14px; border:1px solid #446763; background:#212d30; border-radius:8px; margin-bottom:14px; }
+.au-handoff .au-heading { color:var(--au-accent); margin-top:0; }
+.au-handoff textarea { width:100%; min-height:100px; display:block; user-select:text; resize:vertical; margin-bottom:8px; }

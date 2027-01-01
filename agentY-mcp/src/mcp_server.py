@@ -64,12 +64,17 @@ set_project_root(Path(__file__).resolve().parent.parent)
 
 from src import tools as T
 from src import skills_mcp
+from src.tools import automation
 
 logging.basicConfig(level=logging.INFO, stream=sys.stderr)
 logger = logging.getLogger("agentY.mcp")
 
 INSTRUCTIONS = """\
 agentY turns natural-language requests into ComfyUI image/video workflows.
+
+For Spaces Automation requests, use automation_pending_tasks, automation_get_task
+and automation_submit_result. Inspect the returned evidence in this client.
+Respect the requested run and provider. Leave approval to the artist.
 
 Typical flow (see the agentY Skills for full procedures):
   1. Pick a template with get_workflow_catalog / get_workflow_template, or build
@@ -132,6 +137,9 @@ _TOOLS = [
     # ── Skills, for clients that cannot load them themselves ───────────────
     skills_mcp.list_skills,
     skills_mcp.read_skill,
+    automation.automation_pending_tasks,
+    automation.automation_get_task,
+    automation.automation_submit_result,
     # ── Talk to a RUNNING agentY host (its own orchestrator/skills/hooks) ──
     T.agenty_turn,
     T.agenty_turn_status,

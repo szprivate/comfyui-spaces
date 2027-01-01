@@ -175,3 +175,50 @@ test("a paused generation resumes with its saved job id",async()=>{
     assert.equal(await execute(g,host),"Complete");
     assert.equal(g.runs[n.id][0].out[5],"queued");
 });
+
+test("role routing publishes a batch before collection, resumes once and never uses Spaces as fallback",async()=>{
+    const g=blank(), lines=make("variants"), n=make("agent");
+    g.nodes=[lines,n]; lines.values.lines="a\nb"; n.provider="director";
+    link(g,lines,n,"brief");
+    const jobs=[];
+    let internal=0, stop=false;
+    const host={
+        run:async()=>{internal++;},
+        enqueue:async job=>jobs.push(job),
+        collect:async id=>{
+            assert.equal(jobs.length,2);
+            if(stop) return;
+            return {reply:jobs.find(j=>j.id===id).brief.toUpperCase()};
+        }
+    };
+    await assert.rejects(execute(g,host),/Assign Creative Director/);
+    const first={...host,collect:async()=>{ stop=true; }};
+    assert.match(await execute(g,first,{mappings:{director:"codex"},stop:()=>stop}),/Paused/);
+    assert.deepEqual(jobs.map(j=>[j.brief,j.provider,j.role]),[["a","codex","Creative Director"],["b","codex","Creative Director"]]);
+    stop=false;
+    assert.equal(await execute(g,host,{mappings:{director:"spaces"}}),"Complete");
+    assert.equal(jobs.length,2);
+    assert.equal(internal,0);
+    assert.equal(g.runs[n.id][1].out.result,"B");
+});
+
+test("dropped connection reuses the same attempt, external failure holds the sequence",async()=>{
+    const g=blank(), files=make("files"), qa=make("sequence"), gate=make("approval");
+    files.values.files="a\nb"; qa.provider="codex"; qa.values.brief="grade";
+    g.nodes=[files,qa,gate]; link(g,files,qa); link(g,qa,gate);
+    const attempts=[];
+    const host={
+        enqueue:async j=>{attempts.push(j.id);if(attempts.length===1)throw Error("offline");},
+        collect:async ()=>({state:"failed",summary:"problem",windows:[
+            {first:1,last:2,checks:[{criterion:"grade",result:"fail",note:"cool"}]}]})
+    };
+    await assert.rejects(execute(g,host),/offline/);
+    assert.equal(await execute(g,host),"Needs attention");
+    assert.equal(attempts.length,2);
+    assert.equal(attempts[0],attempts[1]);
+    assert.equal(g.runs[qa.id][1].state,"failed");
+    assert.equal(g.runs[gate.id][0],undefined);
+    approve(g,qa,1);
+    await execute(g,host);
+    assert.equal(g.runs[gate.id][1].state,"waiting");
+});

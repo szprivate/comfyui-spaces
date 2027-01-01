@@ -148,6 +148,16 @@ async function render(kind, data, job, checkpoint, name) {
 }
 
 export const host = {
+    enqueue: data => agent("tasks", {action:"enqueue", ...data}),
+    cancel: ids => agent("tasks", {action:"cancel", ids}),
+    async collect(id, stop) {
+        while (!stop()) {
+            const reply = await agent("tasks", {action:"status",id});
+            if (reply.result) return reply.result;
+            if (!reply.pending) throw Error("Unexpected review status. Update the Agent host.");
+            await wait(1400);
+        }
+    },
     review: (files, brief, reference) => agent("review", {files,brief,reference}),
     async run(n, values, row, checkpoint, i) {
         const job = row.job || {};

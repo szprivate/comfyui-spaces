@@ -2,6 +2,35 @@
 // broadcasts. Barriers require every upstream shot, including on resume.
 import { cast, order, ports, uid, invalidate } from "./imageViewer_automationModel.js";
 
+export const providers = {
+    spaces:"Spaces Agent", codex:"Codex via MCP", claude:"Claude via MCP",
+    mcp:"Other MCP client", "codex-cli":"Codex CLI · automatic",
+};
+export const roles = {
+    director:"Creative Director", continuity:"Continuity Supervisor", technical:"Technical QA",
+    production:"Production Assistant", compositing:"Compositing Supervisor",
+};
+export const modelStages = new Set(["agent","qa","sequence"]);
+export function resolveProvider(n, mappings = {}) {
+    const choice = n.provider || "spaces";
+    if (choice !== "spaces" && !modelStages.has(n.kind)) throw Error("Only Agent tasks and QA accept providers");
+    const provider = Object.hasOwn(roles,choice) ? mappings[choice] : choice;
+    if (!Object.hasOwn(providers,provider)) throw Error("Assign "+(roles[choice] || choice)+" in Roles before running");
+    return provider;
+}
+
+export function externalJobs(g) {
+    return Object.values(g.runs).flatMap(rows => Object.values(rows))
+        .filter(row => row.state === "running" && row.job?.external);
+}
+
+export function clientPrompt(job) {
+    return "Using Spaces MCP, list automation_pending_tasks for run "+job.run+" and provider "+job.external+
+        ". For each matching task, use automation_get_task, inspect the brief and attached images yourself, "+
+        "then call automation_submit_result with its receipt and your findings. Check again for the next stage. "+
+        "If evidence is insufficient, report unavailable. Do not call agenty_turn, change files or approve shots.";
+}
+
 const shots = s => s.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
 const barrier = n => n.kind === "sequence" || n.kind === "edit";
 const localStages = new Set(["files","variants","image","text","approval"]);
@@ -52,8 +81,10 @@ export function retry(doc, n, i) {
 
 // Jobs (prompt id, agent turn, render id) are persisted BEFORE polling. An
 // indeterminate submission is never resubmitted without an explicit retry.
-export async function execute(doc, host, { test = false, stop = () => false, save = async () => {} } = {}) {
+export async function execute(doc, host, { test = false, stop = () => false, save = async () => {}, mappings = {} } = {}) {
     const plan = planRun(doc, test);
+    for (const {n} of plan) resolveProvider(n,mappings);
+    doc.runId ||= uid();
     for (const {n, count, incoming, grouped, sizes} of plan) {
         if (test && grouped) continue;
         const rows = doc.runs[n.id] ??= {};
@@ -72,17 +103,45 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
             }
             return values;
         };
-        for (let i=0; i<(barrier(n) ? 1 : count); ++i) {
+        const inputsFor = i => {
+            const values = valuesFor(i);
+            if (values && barrier(n)) {
+                const batch = Array.from({length:count}, (_,j) => valuesFor(j));
+                if (batch.includes(null)) return null;
+                values.files = batch.map(v => v.file);
+            }
+            return values;
+        };
+        const provider = resolveProvider(n,mappings);
+        const jobs = barrier(n) ? 1 : count;
+        // Publish all ready rows before waiting so one client can pick up a
+        // whole stage. Reuse an attempt after a disconnect, even if the host
+        // received the request but its acknowledgement was lost.
+        for (let i=0; i<jobs && modelStages.has(n.kind); i++) {
+            if (stop()) return "Paused";
+            let row = rows[i];
+            if (row && (!row.job?.external || row.state !== "running" || row.job.queued)) continue;
+            if (!row && provider === "spaces") continue;
+            const values = inputsFor(i);
+            if (!values) continue;
+            if (!row) {
+                row = rows[i] = {state:"running", attempt:uid(), started:Date.now(),
+                    job:{external:provider, run:doc.runId, role:roles[n.provider] || n.name}};
+                await save();
+            }
+            const job = row.job;
+            await host.enqueue({id:row.attempt, run:job.run, name:doc.name, stage:n.name, kind:n.kind,
+                shot:i+1, provider:job.external, role:job.role, brief:values.brief, reference:values.reference,
+                files:values.files || (values.file ? [values.file] : [])});
+            job.queued = true;
+            await save();
+        }
+        for (let i=0; i<jobs; ++i) {
             if (stop()) return "Paused";
             const old = rows[i];
             if (old && old.state !== "pending" && (old.state !== "running" || !old.job)) continue;
-            const values = valuesFor(i);
+            const values = inputsFor(i);
             if (!values) continue;
-            if (barrier(n)) {
-                const batch = Array.from({length:count}, (_,j) => valuesFor(j));
-                if (batch.includes(null)) continue;
-                values.files = batch.map(v => v.file);
-            }
             const row = rows[i] = old?.state === "running" ? old : { state:"running", attempt:uid(), started:Date.now() };
             if (old?.repair) {
                 row.repair = old.repair;
@@ -92,6 +151,14 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
             // whole stage once instead of serializing a growing batch per row.
             if (!localStages.has(n.kind)) await save();
             const checkpoint = async job => { row.job = job; await save(); };
+            // A transport failure leaves a resumable external job. It never
+            // selects the internal provider as a fallback.
+            let delegated;
+            if (row.job?.external) {
+                delegated = await host.collect(row.attempt, stop);
+                if (stop()) return "Paused · external requests stay open";
+                if (!delegated) throw Error("No result from external reviewer");
+            }
             try {
                 let out;
                 if (n.kind === "files" || n.kind === "variants") out = {result:shots(values.files || values.lines)[i]};
@@ -103,7 +170,7 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
                     out = {result:values.file};
                 } else if (n.kind === "qa" || n.kind === "sequence") {
                     const files = values.files || [values.file];
-                    const r = await host.review(files, values.brief, values.reference);
+                    const r = delegated || await host.review(files, values.brief, values.reference);
                     if (n.kind === "qa" && n.repair && r.state === "failed" && !stop()) {
                         const parent = doc.nodes.find(p => p.id === incoming.find(w => w.in === "file").from);
                         const original = doc.runs[parent.id][i];
@@ -118,7 +185,7 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
                             delete rows[i];
                             await save();
                             // Re-enter the normal executor. Existing successful rows are checkpointed.
-                            return execute(doc,host,{test,stop,save});
+                            return execute(doc,host,{test,stop,save,mappings});
                         }
                     }
                     row.state = r.state === "passed" ? "done" : r.state === "failed" ? "failed" : "unavailable";
@@ -140,6 +207,9 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
                         row.review = r;
                         out = {result:values.file, report:report(r)};
                     }
+                } else if (n.kind === "agent" && delegated) {
+                    if (!delegated.reply) throw Error(delegated.summary || "Agent task unavailable");
+                    out = {result:delegated.reply};
                 } else {
                     out = await host.run(n, values, row, checkpoint, i);
                 }

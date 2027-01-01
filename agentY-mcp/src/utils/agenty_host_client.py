@@ -11,7 +11,7 @@ anything.
 
 Where the host is and how to get in
 -----------------------------------
-* URL: ``AGENTY_HOST_URL`` (default ``http://127.0.0.1:5000``). The host refuses a
+* URL: ``AGENTY_HOST_URL`` (default local port 5000 or 5001 on macOS). The host refuses a
   request whose Host header names anything but an IP literal or ``localhost``.
 * Token: the host keeps its session token in ``<agentY checkout>/.agenty_token``
   (owner-only, gitignored) and requires it in the ``X-AgentY-Token`` header. It is
@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -31,7 +32,7 @@ from pathlib import Path
 
 TOKEN_HEADER = "X-AgentY-Token"
 TOKEN_FILENAME = ".agenty_token"
-DEFAULT_URL = "http://127.0.0.1:5000"
+DEFAULT_URL = "http://127.0.0.1:5001" if sys.platform == "darwin" else "http://127.0.0.1:5000"
 _TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{16,128}$")
 # One long-poll slice. Below any proxy/idle limit, above the host's 5 s wake-up.
 _SLICE_S = 45

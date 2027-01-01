@@ -170,6 +170,49 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(pg.evaluate("plates"), [["/seq/a.png", "/seq/look.png"]])
         self.assertEqual(self.errors, [])
 
+    def test_automation_external_review(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(6000)
+        pg.on("dialog", lambda d: d.accept())
+        pg.evaluate("""() => {
+            window.tasks=[];
+            window.agentYViewerBridge={automation:async (type,data) => {
+                if(type!=="tasks") throw Error("Unexpected internal agent call");
+                if(data.action==="enqueue"){ tasks.push(data); return {id:data.id}; }
+                if(!window.finish) return {pending:1};
+                return {result:{state:"passed",summary:"sun consistent",windows:[
+                    {first:1,last:2,summary:"sun consistent",state:"passed",checks:[
+                        {shot:1,criterion:"lighting",result:"pass",note:"left"}]}]}};
+            }};
+            __panel.newSpaceTab("automation");
+        }""")
+        root = pg.locator(".au-root:visible").first
+        root.get_by_text("Review a sequence", exact=True).click()
+        root.locator("textarea").fill("/seq/a.png\n/seq/b.png")
+        root.locator(".au-head", has_text="Reference").click()
+        root.locator(".au-field input").last.fill("/seq/look.png")
+        root.locator(".au-head", has_text="Sequence QA").click()
+        root.get_by_label("Reviewer").select_option("continuity")
+        root.get_by_text("Configure roles…",exact=True).click()
+        root.get_by_label("Continuity Supervisor").select_option("codex")
+        root.get_by_text("Done",exact=True).click()
+        root.get_by_text("Run all",exact=True).click()
+        root.get_by_text("Copy Codex prompt",exact=True).wait_for()
+        job = pg.evaluate("tasks[0]")
+        self.assertEqual(job["files"],["/seq/a.png","/seq/b.png"])
+        self.assertEqual(job["provider"],"codex")
+        self.assertIn(job["run"],root.get_by_label("MCP prompt").input_value())
+        root.get_by_text("Pause",exact=True).click()
+        root.get_by_text("Resume",exact=True).wait_for()
+        pg.evaluate("window.finish=true")
+        root.get_by_text("Resume",exact=True).click()
+        root.get_by_text("Needs attention",exact=True).wait_for()
+        self.assertEqual(pg.evaluate("tasks.length"),1)
+        self.assertEqual(root.get_by_text("waiting",exact=True).count(),2)
+        root.locator(".au-runs tr").nth(1).locator("button").nth(2).click()
+        self.assertIn("lighting",root.locator(".au-inspector").inner_text())
+        self.assertEqual(self.errors,[])
+
     def test_automation(self):
         pg = self.page("tabs")
         pg.set_default_timeout(4000)

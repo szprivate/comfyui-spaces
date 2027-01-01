@@ -5047,6 +5047,30 @@ def _build_app():
     # the turn bus into that answer (src/utils/turn_api.py). They sit behind the
     # same admission guard as everything else: Host/Origin rules, and the session
     # token a local client reads from the .agenty_token file (see docs/integrations/turn-api.md).
+    @app.route("/agentY/automation/tasks", methods=["POST", "OPTIONS"])
+    def automation_tasks_api():
+        if request.method == "OPTIONS":
+            return "", 204
+        import secrets
+        from flask import g
+        from src.utils import automation_tasks
+        user = getattr(g, "agenty_user", None)
+        # This endpoint serves local frames to a local MCP process. Keep it
+        # off remote team connections, even when general remote access is on.
+        if request.remote_addr not in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+            return jsonify({"error": "External Automation requires a local Agent host"}), 403
+        token = request.headers.get(_api_guard.TOKEN_HEADER, "")
+        if not user and not (token and token.isascii() and secrets.compare_digest(
+                token, _api_guard.session_token(_project_root()))):
+            return jsonify({"error": "Automation needs a session token"}), 403
+        try:
+            owner = "user:" + user["name"] if user else "local"
+            answer = automation_tasks.dispatch(owner, request.get_json(silent=True),
+                                               allow_cli=not user and not _user_auth.enabled())
+            return jsonify(answer)
+        except (ValueError, TypeError, OSError) as exc:
+            return jsonify({"error": str(exc)}), 400
+
     @app.route("/agentY/automation/review", methods=["POST", "OPTIONS"])
     def automation_review():
         if request.method == "OPTIONS":

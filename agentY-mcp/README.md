@@ -11,6 +11,9 @@ HuggingFace model management, image handling, web search, memory).
 
 ## Requirements
 
+For review work from the Automation space, use the [connected client walkthrough](../docs/spaces/pages/automation.md#use-gpt-in-codex-for-one-stage).
+The three `automation_*` tools require the local Agent host and let the client supply the model.
+
 - **Python 3.11+**
 - A running **ComfyUI** instance (default `http://127.0.0.1:8188`)
 - **Claude Desktop** (the MCP host)
