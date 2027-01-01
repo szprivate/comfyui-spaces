@@ -391,6 +391,14 @@ class DockSplitTests(unittest.TestCase):
             window.input=data=>socket.onmessage({data:JSON.stringify({event:'input',data})});
         }""")
         body = pg.locator("#vcam-panel .vc-body:visible")
+        bypass = body.get_by_label("Bypass size limits")
+        self.assertFalse(bypass.is_checked())
+        mode = body.get_by_label("Send")
+        for choice in ("snapshot", "off"):
+            mode.select_option(choice)
+            self.assertFalse(bypass.is_visible())
+        mode.select_option("animated")
+        self.assertTrue(bypass.is_visible())
         body.get_by_text("Quest USB", exact=True).click()
         pg.evaluate("""() => {
             socket.onmessage({data:JSON.stringify({event:'paired'})});
@@ -416,8 +424,21 @@ class DockSplitTests(unittest.TestCase):
         pg.wait_for_function("window.streamShape?.join('x')==='450x800'",timeout=5000)
         body.get_by_label("Aspect ratio").select_option(label="Use camera")
         self.assertFalse(pg.evaluate("messages.some(m=>m.type==='beginScene')"))
-        pg.evaluate("input({action:'scene'})")
+        # A rejected transfer can be retried from the same paired panel.
+        pg.evaluate("""() => {
+            const view=__panel._modelView();
+            window.extraLights=Array.from({length:17},()=>new view.libs.THREE.AmbientLight());
+            view.scene.add(...extraLights);
+            input({action:'scene'});
+        }""")
+        pg.wait_for_function("messages.some(m=>m.type==='sceneError' && m.message.includes('16 lights'))",timeout=5000)
+        self.assertFalse(pg.evaluate("messages.some(m=>m.type==='beginScene')"))
+        bypass.check()
+        self.assertTrue(body.get_by_text("Large transfers can exhaust memory",exact=False).is_visible())
+        body.get_by_text("Update scene",exact=True).click()
         pg.wait_for_function("messages.some(m=>m.type==='endScene')", timeout=10000)
+        self.assertTrue(pg.evaluate("messages.some(m=>m.type==='beginScene' && m.counts.lights>=17)"))
+        pg.evaluate("() => { __panel._modelView().scene.remove(...extraLights); }")
         body.get_by_text("12 frames", exact=True).wait_for(timeout=5000)
         self.assertTrue(pg.evaluate("messages.some(m=>m.type==='scenePart' && m.data.includes('motion'))"))
         pg.evaluate("""() => {
@@ -447,6 +468,7 @@ class DockSplitTests(unittest.TestCase):
         self.assertEqual(state["clock"], {"type":"timeline","frame":9,"start":2,"end":9,"playing":False,"rate":0,
             "shot":"Reel_0050","timecode":"00:00:00:09"})
         body.locator("summary",has_text="Quest scene").click()
+        bypass.uncheck()
         body.get_by_text("Update scene",exact=True).click()
         pg.wait_for_function("messages.some(m=>m.type==='endScene')", timeout=10000)
         self.assertFalse(pg.evaluate("messages.some(m=>m.key?.startsWith('geometries/'))"))

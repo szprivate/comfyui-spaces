@@ -3,6 +3,7 @@
 import {packed, previewTextures} from "./imageViewer_vcamData.js";
 
 const MiB=1024*1024;
+const limitError=reason=>Error(reason+" Reduce the scene or enable Bypass size limits in Quest scene and retry.");
 const yieldUI=()=>new Promise(resolve=>setTimeout(resolve,0));
 
 function attribute(a) {
@@ -67,10 +68,10 @@ function sky(view,maps,size) {
 
 // Capture the result of Spaces' actual frame evaluator (constraints, sequencer,
 // imported clips, control rigs). Restore the desktop before every event-loop yield.
-async function bake(view,objects,nodes,range,progress) {
+async function bake(view,objects,nodes,range,progress,unlimited) {
     const total=range.end-range.start+1;
     if(total<2) return;
-    if(total>18000) throw Error("Set a playback range of at most 18,000 frames.");
+    if(!unlimited && total>18000) throw limitError("Playback range exceeds 18,000 frames.");
     const tracks=new Map();
     let remaining=16*MiB, frame=range.start;
     const pose=o=>o.morphTargetInfluences?.length ? [...o.matrix.elements,...o.morphTargetInfluences] : o.matrix.elements;
@@ -90,7 +91,7 @@ async function bake(view,objects,nodes,range,progress) {
                     if(!track) {
                         if(!values.some((v,j)=>Math.abs(v-node.initial[j])>1e-7)) continue;
                         remaining-=values.length*total*4;
-                        if(remaining<0) throw Error("Motion exceeds 16 MiB. Shorten the playback range and update the scene.");
+                        if(!unlimited && remaining<0) throw limitError("Motion exceeds 16 MiB.");
                         track=new Float32Array(values.length*total);
                         for(let f=0;f<frame-range.start;f++) track.set(node.initial,f*values.length);
                         tracks.set(i,track);
@@ -127,8 +128,8 @@ export function selectedMeshes(view,selection) {
     return matches;
 }
 
-export async function questScene(view,doc,{range,textureSize,moveId,progress,selection}) {
-    const textures=textureSize ? previewTextures(doc,textureSize) : null;
+export async function questScene(view,doc,{range,textureSize,moveId,progress,selection,unlimited=false}) {
+    const textures=textureSize ? previewTextures(doc,textureSize,unlimited) : null;
     const objects=[], nodes=[], geometries=[], meshes=[], lights=[];
     const locators=new Map(), resources=new Map();
     let triangles=0, bytes=0;
@@ -136,7 +137,7 @@ export async function questScene(view,doc,{range,textureSize,moveId,progress,sel
         if(!o || o===view.scene) return -1;
         if(!locators.has(o)) {
             const parent=node(o.parent);
-            if(nodes.length>=4096) throw Error("Scene exceeds 4,096 transforms. Hide some objects.");
+            if(!unlimited && nodes.length>=4096) throw limitError("Scene exceeds 4,096 transforms.");
             locators.set(o,nodes.length);
             objects.push(o);
             nodes.push({parent,bone:!!o.isBone,initial:[...o.matrix.elements,...(o.morphTargetInfluences||[])]});
@@ -150,12 +151,12 @@ export async function questScene(view,doc,{range,textureSize,moveId,progress,sel
         const g=o.geometry, count=g.index?.count??g.attributes.position.count;
         if(!count || (o.isInstancedMesh && !o.count)) continue;
         triangles+=Math.ceil(count/3)*(o.isInstancedMesh?o.count:1);
-        if(triangles>1000000 || meshes.length>=1024)
-            throw Error("Scene exceeds 1M triangles or 1,024 meshes. Hide objects or choose Snapshot.");
+        if(!unlimited && (triangles>1000000 || meshes.length>=1024))
+            throw limitError("Scene exceeds 1M triangles or 1,024 meshes.");
         if(!resources.has(g)) {
             const attrs=[...Object.values(g.attributes),...Object.values(g.morphAttributes).flat()];
             bytes+=attrs.reduce((n,a)=>n+a.count*a.itemSize*4,0)+(g.index?.count||0)*4;
-            if(bytes>32*MiB) throw Error("Geometry exceeds 32 MiB. Simplify the models or choose Snapshot.");
+            if(!unlimited && bytes>32*MiB) throw limitError("Geometry exceeds 32 MiB.");
             resources.set(g,geometries.length);
             geometries.push(geometry(g));
         }
@@ -176,15 +177,15 @@ export async function questScene(view,doc,{range,textureSize,moveId,progress,sel
             intensity:o.intensity,distance:o.distance,decay:o.decay,angle:o.angle,penumbra:o.penumbra,
             target:o.target ? node(o.target) : -1});
     });
-    if(lights.length>16) throw Error("More than 16 lights. Hide unused lights or choose Snapshot.");
-    if(meshes.length) await bake(view,objects,nodes,range,progress);
+    if(!unlimited && lights.length>16) throw limitError("Scene exceeds 16 lights.");
+    if(meshes.length) await bake(view,objects,nodes,range,progress,unlimited);
     return {header:{...range,triangles,panorama,background:view.scene.background?.isColor ? view.scene.background.getHex() : null},
         nodes,geometries,meshes,lights,textures:textures?.textures||[]};
 }
 
 // Bound each WebSocket message independently of the size of an individual mesh.
 // Unchanged resources stay on the device when the operator refreshes a shot.
-export async function transferScene(packet,previous,send,buffered,progress) {
+export async function transferScene(packet,previous,send,buffered,progress,{unlimited=false}={}) {
     const next=new Map(), counts={};
     let size=0;
     for(const [key,list] of Object.entries(packet)) {
@@ -193,7 +194,7 @@ export async function transferScene(packet,previous,send,buffered,progress) {
         rows.forEach((value,i)=>{
             const data=JSON.stringify(value);
             size+=data.length;
-            if(size>80*MiB) throw Error("Scene exceeds 80 MiB. Shorten the range or reduce texture size.");
+            if(!unlimited && size>80*MiB) throw limitError("Scene exceeds 80 MiB.");
             next.set(key+"/"+i,data);
         });
     }

@@ -33,7 +33,13 @@ Exit the immersive session to change the mount, view or tracking source.
 
 The headset receives a renderable copy, including indexed meshes, instances, materials, lights, bone poses and blendshape weights. Spaces samples transforms after evaluating constraints, rigs and imported clips. The original project, source paths and scripts stay on the computer. The separate desktop picture can show everything in the viewport, even with selected-object transfer.
 
-Animated transfers support up to one million triangles including instances, 1,024 meshes, 4,096 transforms, 16 lights and 18,000 frames. Spaces caps the encoded scene at 80 MiB, geometry at 32 MiB and motion at 16 MiB. The headset needs memory for the received data, decoded assets and graphics buffers. Texture sharing is limited to 32 supported material maps within a compressed size budget. Custom shaders, path tracing, baked vertex caches, video playback on surfaces and desktop post effects can differ or be absent. Reduce the selection or shorten the playback range if preparation fails.
+### Transfer a larger scene
+
+Under **Virtual Camera → Quest scene**, choose **Animated scene** and turn on **Bypass size limits**. If a transfer already stopped at a limit, click **Update scene** to retry without pairing again. Turn the checkbox off to restore the limits for the next transfer.
+
+**Save your work first.** A large scene can exhaust memory and close Spaces or Quest Browser. If that happens, try **Selected objects**, a shorter playback range or smaller textures.
+
+By default, Spaces limits the encoded scene to 80 MiB, geometry to 32 MiB and motion to 16 MiB. It allows up to one million triangles including instances, 1,024 meshes, 4,096 transforms, 16 lights, 18,000 frames and 32 material maps within a compressed texture budget. The bypass lifts all these transfer limits. Your selection, playback range and texture resolution still apply. Custom shaders, path tracing, baked vertex caches, video playback on surfaces and desktop post effects can differ or be absent.
 
 For heavy scenes, **Snapshot** shares a static preview of up to 65,000 triangles, with optional 256 px base colour thumbnails. **Monitor only** skips the 3D transfer and uses the desktop picture. Choose **Stream desktop** on Quest when using **Monitor only**.
 

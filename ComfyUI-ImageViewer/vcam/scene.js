@@ -15,7 +15,9 @@ export function sceneReceiver() {
                 const rows=[];
                 for(let i=0;i<counts[key];i++) {
                     const id=key+"/"+i;
-                    const value=incoming.has(id)?JSON.parse(incoming.get(id).join("")):previous.get(id);
+                    const parts=incoming.get(id);
+                    const value=parts ? JSON.parse(parts.join("")) : previous.get(id);
+                    incoming.delete(id); // Release chunks as each resource is decoded.
                     if(!value) throw Error("Incomplete transfer. Send the scene again.");
                     rows.push(value);
                     next.set(id,value);
@@ -30,6 +32,7 @@ export function sceneReceiver() {
 }
 
 function unpack(data,Type=Float32Array) {
+    if(Uint8Array.fromBase64) return new Type(Uint8Array.fromBase64(data).buffer);
     const s=atob(data), bytes=new Uint8Array(s.length);
     for(let i=0;i<s.length;i++) bytes[i]=s.charCodeAt(i);
     return new Type(bytes.buffer);

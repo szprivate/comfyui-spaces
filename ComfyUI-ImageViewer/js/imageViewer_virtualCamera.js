@@ -114,6 +114,11 @@ export function initVirtualCamera(panel) {
     add(scope,"option","Visible scene").value="all";
     add(scope,"option","Selected objects").value="selected";
     const maps=row(transfer,"Texture maps","select");
+    const bypass=row(transfer,"Bypass size limits");
+    bypass.type="checkbox";
+    const warning=add(transfer,"small","Large transfers can exhaust memory and close Spaces or Quest Browser. Save your work first.");
+    warning.hidden=true;
+    bypass.onchange=()=>{warning.hidden=!bypass.checked;};
     const edit=row(transfer,"Allow object moves");
     edit.type="checkbox";
     const description=add(transfer,"small");
@@ -132,7 +137,8 @@ export function initVirtualCamera(panel) {
             add(maps,"option",size?size+" px":"Off").value=size;
         if([...maps.options].some(o=>o.value===previous)) maps.value=previous;
         maps.parentElement.hidden=edit.parentElement.hidden=off;
-        scope.parentElement.hidden=!full;
+        scope.parentElement.hidden=bypass.parentElement.hidden=!full;
+        warning.hidden=!full || !bypass.checked;
         if(off) edit.checked=false;
         description.textContent=off?"Only the camera picture is sent. The VR space stays empty.":
             full?"Send geometry, lights and motion for VR or Passthrough. Choose objects in the Outliner.":
@@ -297,7 +303,7 @@ export function initVirtualCamera(panel) {
         ratio.disabled=film.disabled=!!session?.samples;
         camera.disabled=pair.disabled=quest.disabled=share.disabled=!!session;
         maps.disabled=!!session;
-        scope.disabled=!!session?.busy || !!session?.samples;
+        scope.disabled=bypass.disabled=!!session?.busy || !!session?.samples;
         disconnect.hidden=!session;
         pair.hidden=quest.hidden=!!session;
         center.hidden=actions.hidden=!session?.paired || !!session?.standby;
@@ -617,11 +623,12 @@ export function initVirtualCamera(panel) {
                 return ids.indexOf(item);
             };
             const selection=scope.value==="selected" ? new Set(panel.previzSelectedIds()) : null;
-            const packet=await questScene(s.view,doc,{range,textureSize:+maps.value,moveId,progress,selection});
+            const options={range,textureSize:+maps.value,moveId,progress,selection,unlimited:bypass.checked};
+            const packet=await questScene(s.view,doc,options);
             const scopeKey=selection ? JSON.stringify([...selection].sort()) : "all";
             packet.header.refit=scopeKey!==s.scopeKey;
             progress("Sending scene",0);
-            const cache=await transferScene(packet,s.cache,msg=>{check();send(msg);},()=>s.ws.bufferedAmount,progress);
+            const cache=await transferScene(packet,s.cache,msg=>{check();send(msg);},()=>s.ws.bufferedAmount,progress,options);
             progress("Waiting for Quest",1);
             await new Promise((resolve,reject)=>{
                 s.finish=ok=>ok ? resolve() : reject(Error("Quest did not confirm. Update the scene to retry."));

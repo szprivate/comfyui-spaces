@@ -106,6 +106,29 @@ test("interrupted bake restores the playhead and camera, and oversized scenes fa
     await assert.rejects(questScene(view,null,options),/1M triangles/);
 });
 
+test("bypass lifts scene limits per transfer without opting into texture sharing",async()=>{
+    const {view,options,mesh}=fixture();
+    const instances=new T.InstancedMesh(new T.PlaneGeometry(1,1,100,100),mesh.material,51);
+    view.scene.add(instances);
+    view._ptContent=()=>[instances];
+    await assert.rejects(questScene(view,null,options),/1M triangles/);
+    const packet=await questScene(view,null,{...options,unlimited:true});
+    assert.equal(packet.header.triangles,1020000);
+    assert.deepEqual(packet.textures,[]);
+    await assert.rejects(questScene(view,null,options),/1M triangles/);
+});
+
+test("only explicit unlimited animated transfers can include more than 32 maps",async()=>{
+    const {view,options,mesh}=fixture();
+    const doc={createElement:()=>({getContext:()=>({drawImage(){}}),toDataURL:()=>"data:image/webp;base64,AAAA"})};
+    mesh.material=Array.from({length:33},()=>new T.MeshStandardMaterial({
+        map:new T.Texture({width:1,height:1})
+    }));
+    options.textureSize=256;
+    assert.equal((await questScene(view,doc,options)).textures.length,32);
+    assert.equal((await questScene(view,doc,{...options,unlimited:true})).textures.length,33);
+});
+
 test("chunked resources reassemble after wire serialization and shrink on update",async()=>{
     const packet={header:{},nodes:[],geometries:[],meshes:[],lights:[],textures:[{data:"u".repeat(900000)}]};
     const receive=sceneReceiver();

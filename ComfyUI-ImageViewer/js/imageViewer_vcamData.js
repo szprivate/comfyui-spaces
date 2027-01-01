@@ -154,6 +154,8 @@ export function viewfinderRect(view, item) {
 // Pack numeric attributes rather than serialising a decimal string per float.
 export function packed(values) {
     const bytes=new Uint8Array(values.buffer);
+    // Avoid an extra scene-sized binary string on newer Chromium builds.
+    if(bytes.toBase64) return bytes.toBase64();
     let s="";
     for (let i=0;i<bytes.length;i+=8192) s+=String.fromCharCode(...bytes.subarray(i,i+8192));
     return btoa(s);
@@ -187,13 +189,13 @@ export function previewMesh(T,o,m,start,count,id,texture) {
 
 // Only explicitly shared base colour thumbnails. Never send source files,
 // resource URLs, metadata or scripts. Unreadable/GPU-only maps fall back to colour.
-export function previewTextures(doc, size=256) {
+export function previewTextures(doc, size=256, unlimited=false) {
     const textures=[], cache=new Map();
-    let remaining=(size>256 ? 10 : 2)*1024*1024;
+    let remaining=unlimited ? Infinity : (size>256 ? 10 : 2)*1024*1024;
     function add(map) {
         if (!map?.image || map.channel) return;
         if (cache.has(map)) return cache.get(map);
-        if (textures.length>=32 || remaining<=0) return;
+        if ((!unlimited && textures.length>=32) || remaining<=0) return;
         cache.set(map,undefined);
         try {
             const img=map.image, canvas=doc.createElement("canvas");
