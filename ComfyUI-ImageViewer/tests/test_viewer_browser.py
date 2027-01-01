@@ -379,6 +379,38 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(root.locator("textarea").input_value(), "/input/edits/desktop.png")
         self.assertEqual(self.errors, [])
 
+    def test_automation_node_modes(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(5000)
+        pg.on("dialog", lambda d: d.accept())
+        pg.evaluate("()=>__panel.newSpaceTab('automation')")
+        root = self.automation_ui(pg)
+        canvas = root.locator(".au-stage")
+        lib = self.expand_library(root, "Sources", "Process & review", "Media tools")
+        self.assertNotIn("Agent presets", lib.text_content())
+        self.assertNotIn("Sequence QA", lib.text_content())
+        mode = root.get_by_role("combobox", name="Mode", exact=True)
+        lib.get_by_text("Agent task", exact=True).click()
+        mode.select_option("structured")
+        preset = root.get_by_role("combobox", name="Preset", exact=True)
+        preset.select_option("colourist")
+        self.assertEqual(preset.input_value(), "colourist")
+        self.assertEqual(root.get_by_label("Task role", exact=True).input_value(), "Colourist")
+        lib.get_by_text("Media", exact=True).click()
+        media = canvas.locator("[data-kind=files] .au-out button")
+        media.drag_to(canvas, target_position={"x": 40, "y": 45})
+        search = canvas.get_by_role("combobox", name="Search nodes")
+        search.fill("Sequence QA")
+        pg.keyboard.press("Enter")
+        self.assertEqual(mode.input_value(), "sequence")
+        mode.select_option("qa")
+        canvas.locator("[data-kind=qa] .au-in .wired").wait_for()
+        root.get_by_role("button", name="Undo", exact=True).click()
+        canvas.locator("[data-kind=sequence] .au-in .wired").wait_for()
+        root.get_by_role("button", name="Redo", exact=True).click()
+        canvas.locator("[data-kind=qa] .au-in .wired").wait_for()
+        self.assertEqual(self.errors, [])
+
     def test_automation_canvas_picker(self):
         pg = self.page("tabs")
         pg.set_default_timeout(4500)
@@ -525,8 +557,8 @@ class BrowserTests(unittest.TestCase):
         pg.on("dialog", lambda d: d.accept())
         pg.evaluate("()=>__panel.newSpaceTab('automation')")
         root = self.automation_ui(pg)
-        lib = self.expand_library(root, "Values", "Math & comparison", "Strings")
-        for label in ("Int", "String", "Compare", "Combo", "Boolean Logic", "Join Strings"):
+        lib = self.expand_library(root, "Values", "Math & comparison")
+        for label in ("Int", "String", "Compare", "Combo", "Boolean Logic", "String tools"):
             lib.get_by_text(label,exact=True).wait_for()
         lib.get_by_text("Float",exact=True).click()
         value = root.locator(".au-inspector input[type=number]")
@@ -608,8 +640,9 @@ class BrowserTests(unittest.TestCase):
         root = self.automation_ui(pg)
         canvas = root.locator(".au-stage")
         self.expand_library(root, "Logic", "Process & review")
-        for label in ("For Each", "Shot QA", "Sequence QA"):
+        for label in ("For Each", "Quality review", "Quality review"):
             root.locator(".au-lib").get_by_text(label, exact=True).click()
+        root.get_by_role("combobox", name="Mode", exact=True).select_option("sequence")
         loop = canvas.locator("[data-kind=each]")
         qa = canvas.locator("[data-kind=qa]")
         seq = canvas.locator("[data-kind=sequence]")
@@ -805,7 +838,7 @@ class BrowserTests(unittest.TestCase):
         canvas = root.locator(".au-stage")
         lib = self.expand_library(root, "Sources", "Process & review")
         lib.get_by_text("Media", exact=True).click()
-        lib.get_by_text("Shot QA", exact=True).click()
+        lib.get_by_text("Quality review", exact=True).click()
         source = canvas.locator("[data-kind=files] .au-out button")
         target = canvas.locator("[data-kind=qa] .au-in button").first
         wires = canvas.locator(".au-world path")
@@ -857,8 +890,8 @@ class BrowserTests(unittest.TestCase):
         pg.evaluate("()=>__panel.newSpaceTab('automation')")
         root = self.automation_ui(pg)
         canvas = root.locator(".au-stage")
-        lib = self.expand_library(root, "Values", "Strings")
-        for name in ("String","Join Strings","Join Strings"):
+        lib = self.expand_library(root, "Values")
+        for name in ("String","String tools","String tools"):
             lib.get_by_text(name,exact=True).click()
         src = canvas.locator("[data-kind=string] .au-out button")
         joins = canvas.locator("[data-kind=join]")
@@ -887,7 +920,7 @@ class BrowserTests(unittest.TestCase):
         root=self.automation_ui(pg)
         canvas=root.locator(".au-stage")
         lib = self.expand_library(root, "Sources", "Process & review", "Pipeline")
-        for name in ("Media","Shot QA","Artist approval","Checkpoint"):
+        for name in ("Media","Quality review","Approval","Checkpoint"):
             lib.get_by_text(name,exact=True).click()
         media=canvas.locator("[data-kind=files]")
         qa=canvas.locator("[data-kind=qa]")

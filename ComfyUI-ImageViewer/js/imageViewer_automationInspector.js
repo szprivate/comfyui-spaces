@@ -1,5 +1,5 @@
 import {agentInputs,agentOutputs,permissions,presets,presetData} from "./imageViewer_automationRegistry.js";
-import {uid} from "./imageViewer_automationModel.js";
+import {builtins,uid} from "./imageViewer_automationModel.js";
 
 export function taskControls(n,g,{inspector,choice,div,field,button,toggle,changed,updateValue,confirm}) {
     const d=n.data;
@@ -9,12 +9,17 @@ export function taskControls(n,g,{inspector,choice,div,field,button,toggle,chang
         n.outputs=d.outputs.map(p=>p.id);
         changed(n);
     };
-    inspector.append(choice("Preset",{custom:"Custom",...Object.fromEntries(Object.entries(presets).map(([k,[name]])=>[k,name]))},"custom",key=>{
+    const options=Object.fromEntries(Object.entries(presets).map(([k,[name]])=>[k,name]));
+    const active=Object.keys(presets).find(key=>JSON.stringify(presetData(key))===JSON.stringify(d)) || "custom";
+    const preset=choice("Preset",{custom:"Custom",...options},active,key=>{
+        preset.lastChild.value=active;
         if (key==="custom") return;
         if (g.wires.some(w=>w.from===n.id || w.to===n.id)) throw Error("Disconnect the task before replacing its ports");
         if (!confirm("Replace this task’s instructions, ports and capabilities?")) return;
+        if (n.name===builtins.structured[0] || n.name===d.role) n.name=options[key];
         Object.assign(d,presetData(key)); n.values={}; n.locked=[]; sync();
-    }),field("Task role",d.role,value=>updateValue(d,"role",value.trim() || "Artist")),
+    });
+    inspector.append(preset,field("Task role",d.role,value=>updateValue(d,"role",value.trim() || "Artist")),
     choice("Execution",{one:"Per item",batch:"Once per collection"},d.batch?"batch":"one",value=>{
         d.batch=value==="batch"; changed(n);
     }));

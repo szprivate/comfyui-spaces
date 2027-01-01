@@ -64,7 +64,7 @@ For a grade match with only manual review, remove Sequence QA and connect the Co
 
 ### Configure a typed task
 
-Press **Tab** and choose **Agent task · typed** or start with an **Agent preset**. In the Inspector, edit the role description, instructions, named inputs and named outputs. Choose **Per item** or **Once per collection**. A collection task receives each input in row order and returns one set of results. Choose a provider directly or use a role assigned in **Roles**.
+Add **Agent task** and choose **Mode → Agent task · typed**, then choose a **Preset**. You can also press **Tab** and search directly for a role such as **Storyboard Artist** or **Colourist**. In the Inspector, edit the role description, instructions, named inputs and named outputs. Choose **Per item** or **Once per collection**. A collection task receives each input in row order and returns one set of results. Choose a provider directly or use a role assigned in **Roles**.
 
 - **Spaces Agent** uses a fresh call to your configured QA model with no tools. Select a vision-capable model for pictures. **Codex via MCP**, **Claude via MCP** and **Other MCP client** use the connected client's model. The automatic Codex CLI option is limited to the original text and QA tasks.
 - Enable **Inspect attached media** for images or masks. Each request accepts up to 16 media attachments. Video evidence uses one sampled frame. Use **Extract frames** for explicit sampling. Scene, Comp and timeline inputs supply a document name. Connect a rendered preview to let the model see the result.
@@ -109,6 +109,25 @@ In **Build**, the node library on the left starts with all sections collapsed. C
 
 Double-click empty canvas or press **Tab** with the canvas focused to add a node at the pointer. Type to filter the menu. Click a result or use **↑** and **↓** followed by **Enter**. **Esc** dismisses the menu. You can also use **+ Add node** in the toolbar or drag a node from the library. The node search includes collapsed sections.
 
+### Choose a node mode
+
+An ellipsis on a library node marks a choice of modes. Hover to see the choices. Add the node, then choose **Mode** in the Inspector. The canvas shows the selected operation. To insert a particular mode directly, press **Tab** and type its name, such as **Sequence QA**. When dragging from a socket, the menu starts with the first compatible mode for each node. Search for another mode to see its compatible sockets.
+
+| Library node | When to use each mode |
+| --- | --- |
+| Quality review | **Shot QA** checks each result inside a loop. **Sequence QA** waits for the collection and compares neighbouring shots. |
+| Approval | **Artist approval** always pauses for a person. **Review gate** pauses only when its **Pass** input is false. |
+| Agent task | Choose a text reply for a prompt or a typed task for named inputs, outputs and role presets. |
+| Plan environment | Design a layout from a concept image or reconstruct one from solved cameras. |
+| Checkpoint | Name a saved result or choose **Cache** to reuse completed upstream work. |
+| Extract frames | Choose a single frame by number or sample a list of frames. |
+| Grade | Match a reference or apply supplied grade settings. |
+| Composite | Create a Comp with a foreground and optional mask, or apply a masked layer to a still. |
+| Add to scene | Add a shape, insert an existing object, add a camera or add a light. |
+| Shot and Timeline | Make or trim a shot, extract its media, create a timeline, add clips or arrange the cut. |
+
+Switching mode keeps compatible connections. Disconnect wires that need a different socket first. **Undo** restores the previous mode and settings. **For**, **For Each** and **While** have separate entries because each defines how a loop runs. **Switch** chooses between two computed values. **If / Else** controls which branch runs.
+
 Select a node to edit its parameters in **Window → Inspector**. A connected input shows the name of the node supplying its value. Closing the dock keeps the controls beside the graph. In **Run**, select a result to inspect it.
 
 Drag between sockets in either direction. Compatible ports light up. Drop on a node body to use a free compatible port, or on a specific input to replace its connection. You can also click an output and then an input.
@@ -142,8 +161,8 @@ Press **Tab** to search for a node by name or category. Hover over a socket for 
 | Category | Nodes | Example |
 | --- | --- | --- |
 | Values | Int, Float, Boolean, String, Combo | Set a seed, strength, switch, prompt or list choice. Combo selects a line by number, starting at 1. |
-| Math & comparison | Math, Round to Int, Compare, Boolean Logic, Not | Multiply a width by a scale factor, then round the result before connecting it to an integer input. |
-| Strings | Join Strings, Replace String, String Length, String Case | Combine a shared style with a shot description and replace a placeholder in a prompt. |
+| Math & comparison | Math, Round to Int, Compare, Boolean Logic (including Not) | Multiply a width by a scale factor, then round the result before connecting it to an integer input. |
+| Values → String tools | Join Strings, Replace String, String Length, String Case | Combine a shared style with a shot description and replace a placeholder in a prompt. |
 
 For a conditional variation, connect **For → Value** to **Compare → A**, set the operation to **>** and B to 3. Wire the Boolean result to **If / Else → Test instead of item**. Choose **Equals** and enter `true` in **Compare with**. Connect the items to be routed to **Item**.
 

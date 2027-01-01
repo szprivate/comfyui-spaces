@@ -92,6 +92,12 @@ class ViewerSpacesTests(unittest.TestCase):
         pg.evaluate("""() => {
             const app = document.createElement('div')
             app.id = 'vue-app'
+            const close = document.createElement('button')
+            close.textContent = 'X'
+            app.append(close)
+            window.addEventListener('keydown', e => {
+                if (e.key === 'Shift') close.style.visibility = 'visible'
+            })
             document.body.prepend(app)
             window.original = __panel.historyPanel
             if (!__panel.isPanelFront('comfyGraph')) throw Error("Graph missing from default Viewer")
@@ -100,7 +106,8 @@ class ViewerSpacesTests(unittest.TestCase):
         self.assertTrue(pg.evaluate("""() => {
             const r = document.querySelector('#vue-app').getBoundingClientRect()
             const slot = __panel.comfyGraphPanel.lastElementChild.getBoundingClientRect()
-            return r.width > 100 && r.height > 50 && Math.abs(r.width-slot.width)<1
+            return !document.querySelector('#vue-app').inert && getComputedStyle(document.querySelector('#vue-app')).opacity === '1'
+                && r.width > 100 && r.height > 50 && Math.abs(r.width-slot.width)<1
         }"""))
         pg.evaluate("""() => {
             const p = __panel
@@ -117,6 +124,13 @@ class ViewerSpacesTests(unittest.TestCase):
             window.saved = p.serializeDock()
         }""")
         pg.wait_for_function("document.querySelector('#vue-app').style.visibility === 'hidden'", timeout=3000)
+        pg.keyboard.down('Shift')
+        self.assertTrue(pg.evaluate('''() => {
+            const app = document.querySelector('#vue-app')
+            return getComputedStyle(app.firstChild).visibility === 'visible'
+                && getComputedStyle(app).opacity === '0' && app.inert
+        }'''))
+        pg.keyboard.up('Shift')
         self.assertEqual(pg.evaluate("saved.windows[0].ids"), ["history","params"])
         self.assertTrue(pg.evaluate("original.ownerDocument === g.win.document && original.clientWidth>0 && original.clientHeight>0"))
         pg.evaluate("g.win.close()")

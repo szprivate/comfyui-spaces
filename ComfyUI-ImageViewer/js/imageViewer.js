@@ -1972,7 +1972,7 @@ function _applyViewerOnlyMode(panel) {
                 }
                 body.comfyui-image-viewer-only > :is(#vue-app,#app) {
                     position:fixed !important; inset:auto; contain:layout paint; z-index:2;
-                    visibility:hidden; pointer-events:none; overflow:hidden;
+                    visibility:hidden; opacity:0; pointer-events:none; overflow:hidden;
                 }
                 body.comfyui-image-viewer-only :is(#vue-app,#app) .comfyui-body { width:100% !important; height:100% !important; }
             `;

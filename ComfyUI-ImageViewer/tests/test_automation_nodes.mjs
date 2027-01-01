@@ -2,14 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {graphHistory} from "../js/imageViewer_automationHistory.js";
 import {inputCanvas} from "../js/imageViewer_automationWorkflow.js";
-import {editWires} from "../js/imageViewer_automationConnect.js";
+import {palette,paletteEntry,searchEntries,changeMode} from "../js/imageViewer_automationPalette.js";
+import {connectionChoices,editWires} from "../js/imageViewer_automationConnect.js";
 import {swapInputs} from "../js/imageViewer_automationEdges.js";
-import {materialize,order,make,copy,mediaSource,ports,blank,connect,invalidate} from "../js/imageViewer_automationModel.js";
+import {builtins,materialize,order,make,copy,mediaSource,ports,blank,connect,invalidate} from "../js/imageViewer_automationModel.js";
 import {compile,collapse,expand,published} from "../js/imageViewer_automationGroups.js";
 import {execute,planRun,approve,cachedRuns} from "../js/imageViewer_automationRun.js";
 import {viewerOperations,compFor} from "../js/imageViewer_automationViewer.js";
-import {cameraGroup,starter,environmentGroup,reviewGroup} from "../js/imageViewer_automationTemplates.js";
-import {presetData} from "../js/imageViewer_automationRegistry.js";
+import {storyboardGroup,backgroundGroup,cameraGroup,starter,environmentGroup,reviewGroup} from "../js/imageViewer_automationTemplates.js";
+import {presets,presetData} from "../js/imageViewer_automationRegistry.js";
 import {normalizeComp} from "../js/imageViewer_compModel.js";
 import {parseScene} from "../js/imageViewer_scene3d.js";
 const graph=(...nodes)=>({...blank(),nodes});
@@ -272,4 +273,67 @@ test("Undo keeps live jobs on moves, remaps grouped jobs and invalidates changed
     assert.equal(g.nodes[0].values.value,"a");
     assert.ok(!g.runs[a.id]);
     assert.equal(value(g,other),"keep");
+});
+
+test("the compact library covers every public operation, preset and template",()=>{
+    const entries=Object.entries(palette).flatMap(([group,items])=>items.map(row=>paletteEntry(row,group)));
+    const publicKinds=Object.keys(builtins).filter(k=>!["group","image","text","buildScene","matchmove"].includes(k));
+    const all=entries.flatMap(e=>e.variants.map(v=>v.get().kind));
+    assert.deepEqual(all.sort(),[...publicKinds,...Object.keys(presets).map(()=>"structured")].sort());
+    assert.ok(entries.length<publicKinds.length);
+    for (const [name] of Object.values(presets)) {
+        const match=searchEntries(entries,name).find(e=>e.name===name);
+        assert.equal(match.get().data.role,name);
+    }
+    for (const kind of publicKinds) {
+        const matches=searchEntries(entries,builtins[kind][0]);
+        assert.ok(matches.some(e=>e.get().kind===kind),kind);
+    }
+    for (const group of [cameraGroup(),environmentGroup(),reviewGroup(),reviewGroup(true),storyboardGroup(),backgroundGroup()]) {
+        for (const n of group.data.nodes) assert.ok(n.kind==="image" || all.includes(n.kind),n.kind);
+    }
+});
+
+test("mode edits preserve names, compatible inputs and providers, reject lost wires and allow cancellation",()=>{
+    const input=mediaSource(["a.png","b.png"]), qa=make("qa",{},"Look review"), approval=make("approval");
+    const g=graph(input,qa,approval);
+    qa.provider="codex";
+    qa.values.brief="Match reference";
+    qa.locked=["brief"];
+    wire(g,input,qa,"file");
+    wire(g,qa,approval,"file");
+    const seq=changeMode(g,qa,"sequence");
+    assert.equal(seq.id,qa.id);
+    assert.equal(seq.name,qa.name);
+    assert.equal(seq.provider,"codex");
+    assert.deepEqual(seq.values,qa.values);
+    assert.deepEqual(seq.locked,qa.locked);
+    const gate=changeMode(g,approval,"gate");
+    assert.equal(g.wires.at(-1).in,"item");
+    order(g,false);
+    gate.values.pass=false;
+    const original=copy(g);
+    assert.equal(changeMode(g,gate,"approval",()=>false),undefined);
+    assert.deepEqual(g,original);
+    const extract=make("extract");
+    g.nodes.push(extract);
+    wire(g,gate,extract,"file");
+    const sink=make("qa");
+    g.nodes.push(sink);
+    wire(g,extract,sink,"file");
+    const connected=copy(g);
+    assert.throws(()=>changeMode(g,extract,"sample"),/Disconnect/);
+    assert.deepEqual(g,connected);
+});
+
+test("wire picker matches non-default modes with their actual sockets",()=>{
+    const source=make("makeGrade");
+    const entries=palette.Comp.map(row=>paletteEntry(row,"Comp"));
+    const choices=connectionChoices(entries,{node:source,port:ports(source).outputs[0],output:true});
+    const result=searchEntries(choices,"");
+    assert.equal(result.length,1);
+    assert.equal(result[0].get().kind,"applyGrade");
+    assert.equal(result[0].port.id,"settings");
+    assert.equal(searchEntries(choices,"Match colour").length,0);
+    assert.equal(searchEntries(choices,"Grade")[0].get().kind,"applyGrade");
 });

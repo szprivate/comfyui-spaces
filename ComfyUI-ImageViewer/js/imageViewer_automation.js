@@ -3,11 +3,12 @@ import {wireGestures,swapInputs} from "./imageViewer_automationEdges.js";
 import {socketDrag,wireBetween,connectionChoices,editWires} from "./imageViewer_automationConnect.js";
 import {graphHistory} from "./imageViewer_automationHistory.js";
 import {inputCanvas,isDraft,placeholders} from "./imageViewer_automationWorkflow.js";
-import {registry,specFor,itemTypes,presets,presetData} from "./imageViewer_automationRegistry.js";
+import {palette,paletteEntry,modesByKind,changeMode} from "./imageViewer_automationPalette.js";
+import {specFor,itemTypes} from "./imageViewer_automationRegistry.js";
 import {groupControls,taskControls} from "./imageViewer_automationInspector.js";
 import {collapse,expand,published,checkTree,compile} from "./imageViewer_automationGroups.js";
 import {cameraGroup,environmentGroup,reviewGroup,backgroundGroup,storyboardGroup,starter} from "./imageViewer_automationTemplates.js";
-import { comboChoices, defaultOp, operations, scalarTypes, valueGroups, valueKinds } from "./imageViewer_automationValues.js";
+import { comboChoices, defaultOp, operations, scalarTypes, valueKinds } from "./imageViewer_automationValues.js";
 // Automation is a document tab. The editor never mutates the source graph or
 // the open Comp, Motion or 3D tab. A saved run also owns its pending decisions.
 import { api } from "../../scripts/api.js";
@@ -427,10 +428,10 @@ function editor(v, rec) {
             b.title = name;
             category.append(b);
         };
-        function entry(name,get,parent = category,draggable = true,preview=get) {
+        function entry(name,get,parent = category,draggable = true,preview=get,variants) {
             // Only node factories belong in the picker. Keep management actions,
             // whole automations and the separately loaded template catalogue out.
-            if (parent === category) nodeChoices.push({name,group,get,preview});
+            if (parent === category) nodeChoices.push({name,group,get,preview,variants});
             const b = button(name, async () => add(await get()),"item");
             b.title = name;
             b.disabled = rec.busy;
@@ -440,8 +441,18 @@ function editor(v, rec) {
             parent.append(b);
             return b;
         }
-        section("Sources");
-        for (const kind of ["files","variants"]) entry(builtins[kind][0],() => make(kind));
+        function paletteSection(label) {
+            section(label);
+            for (const row of palette[label]) {
+                const {name,get,variants}=paletteEntry(row,label);
+                const b=entry(name,get,category,true,get,variants);
+                if (variants.length>1) {
+                    b.classList.add("au-has-modes");
+                    b.title="Choose in Inspector · "+variants.map(v=>v.name).join(", ");
+                }
+            }
+        }
+        paletteSection("Sources");
         entry("Use selection",async () => {
             const list = (await H.selected(v)).filter(Boolean);
             if (!list.length) throw Error("Select media in History or Edit first.");
@@ -473,20 +484,7 @@ function editor(v, rec) {
         section("Open documents");
         for (const d of H.openDocuments(v)) entry(d.name,d.get);
         item("Refresh library",refresh);
-        for (const [label,kinds] of Object.entries(valueGroups)) {
-            section(label);
-            for (const kind of kinds) entry(builtins[kind][0],() => make(kind));
-        }
-        section("Logic");
-        for (const kind of ["if","merge","for","each"]) entry(builtins[kind][0],() => make(kind));
-        section("Process & review");
-        for (const kind of ["agent","concept","qa","sequence","approval","edit"]) entry(builtins[kind][0],() => make(kind));
-        for (const name of new Set(Object.values(registry).map(s=>s.category))) {
-            section(name);
-            for (const spec of Object.values(registry).filter(s=>s.category===name)) entry(spec.name,()=>make(spec.id));
-        }
-        section("Agent presets");
-        for (const [key,[name]] of Object.entries(presets)) entry(name,()=>make("structured",presetData(key),name));
+        for (const label of Object.keys(palette)) if (label!=="Sources") paletteSection(label);
         library.scrollTop=top;
     }
     let dragSource, pointer;
@@ -917,6 +915,22 @@ function editor(v, rec) {
         };
         const setting = (key,label,fallback) => field(label,n.data[key] ?? fallback,
             value => updateValue(n.data,key,value));
+        const family=modesByKind.get(n.kind);
+        if (family) {
+            const selector=choice("Mode",family.options,n.kind,kind=>{
+                selector.lastChild.value=n.kind;
+                const next=changeMode(g,n,kind,message=>doc.defaultView.confirm(message));
+                if (!next) return;
+                current=next;
+                picked=null;
+                changed(next);
+                if (!view.manual) fit();
+            });
+            selector.title=family.label;
+            inspector.append(selector);
+        }
+        if (n.kind==="gate") inspector.append(div("muted","Pauses only when Pass is false. Use Artist approval to always pause."));
+        if (n.kind==="checkpoint") inspector.append(div("muted","Runs save progress automatically. Choose Cache to reuse upstream results across runs."));
         if (Object.hasOwn(operations,n.kind)) {
             inspector.append(choice("Operation",operations[n.kind],n.data.operator ?? defaultOp(n.kind),value => {
                 n.data.operator = value;

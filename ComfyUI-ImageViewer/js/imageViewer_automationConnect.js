@@ -15,7 +15,14 @@ function matches(a,b) {
 // library requests must never run as a side effect of a drag.
 export function connectionChoices(entries,source) {
     const choices=[];
-    for (const {group,name,get,preview} of entries) {
+    for (const {group,name,get,preview,variants} of entries) {
+        if (variants?.length>1) {
+            // Show every port of the first compatible mode. Keep the others
+            // searchable even when the family's default can't take this wire.
+            const modes=variants.map(v=>connectionChoices([v],source)).filter(rows=>rows.length);
+            if (modes.length) choices.push({group,name,defaults:modes[0],variants:modes.flat()});
+            continue;
+        }
         if (!preview) continue;
         let node,options;
         try {

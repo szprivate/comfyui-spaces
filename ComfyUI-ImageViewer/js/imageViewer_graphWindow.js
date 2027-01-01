@@ -133,11 +133,10 @@ function detach(root, doc) {
 }
 
 export function graphHost(owner,slot) {
-    let root, release, last = "", frame, win;
+    let root, release, last, frame, win;
     const align = () => {
         if (!owner.isConnected) { release?.(); return; }
         frame = win.requestAnimationFrame(align);
-        if (last === "" && !owner.graphOpen) return;
         if (!root?.isConnected) root = document.querySelector(selector);
         if (!root) return;
         if (win !== window && !release) release = detach(root,win.document);
@@ -145,13 +144,18 @@ export function graphHost(owner,slot) {
         const key = r.width && r.height ? [r.x,r.y,r.width,r.height].join(",") : "";
         if (key === last) return;
         last = key;
+        // ComfyUI explicitly sets visibility:visible on tab close buttons
+        // while Shift is down. Hide the whole layer and disable hit testing
+        // without unmounting Vue or changing the canvas dimensions.
+        root.inert = !key;
         if (!key) {
+            root.style.opacity = "0";
             root.style.visibility = "hidden";
             root.style.pointerEvents = "none";
             return;
         }
         Object.assign(root.style, {left:r.x+"px", top:r.y+"px", width:r.width+"px", height:r.height+"px",
-            visibility:"visible", pointerEvents:"auto"});
+            visibility:"visible", opacity:"1", pointerEvents:"auto"});
         window.dispatchEvent(new Event("resize"));
     };
     // Dock changes are synchronous, including pagehide when a popup closes.
@@ -162,7 +166,7 @@ export function graphHost(owner,slot) {
         release?.();
         release = null;
         win = destination;
-        last = root ? null : "";
+        last = null;
         frame = win.requestAnimationFrame(align);
     };
 }

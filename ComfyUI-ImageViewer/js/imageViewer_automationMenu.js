@@ -1,5 +1,6 @@
 // The menu lives outside the transformed graph. Keep keyboard focus in search
 // while moving the active option, and dismiss on blur without global listeners.
+import { searchEntries } from "./imageViewer_automationPalette.js";
 import { uid } from "./imageViewer_automationModel.js";
 
 export function showNodeMenu({stage, el, x, y, entries, choose, source}) {
@@ -34,20 +35,20 @@ export function showNodeMenu({stage, el, x, y, entries, choose, source}) {
     function render() {
         list.replaceChildren();
         input.removeAttribute("aria-activedescendant");
-        const query = input.value.toLowerCase().trim();
-        const words = query.split(/\s+/);
         let prev;
         active = null;
         options = [];
-        for (const {group,name,get,port} of entries) {
-            const text = (name+" "+group).toLowerCase();
-            if (!words.every(word => text.includes(word))) continue;
+        for (const {group,name,get,port,variants} of searchEntries(entries,input.value.trim())) {
             if (group !== prev) list.append(el("div","heading",group));
             prev = group;
             const option = el("button","node-option",name);
             option.type = "button";
             option.tabIndex = -1;
             option.title = port ? name+" · "+port.name+" ("+port.type+")" : name;
+            if (variants?.length>1) {
+                option.classList.add("au-has-modes");
+                option.title="Choose in Inspector · "+variants.map(v=>v.name).join(", ");
+            }
             option.id = list.id+"-"+options.length;
             option.setAttribute("role","option");
             option.onpointermove = () => select(option);
