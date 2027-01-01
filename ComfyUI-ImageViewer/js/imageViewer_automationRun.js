@@ -33,7 +33,24 @@ export function clientPrompt(job) {
 
 const shots = s => s.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
 const barrier = n => n.kind === "sequence" || n.kind === "edit";
-const localStages = new Set(["files","variants","image","text","approval"]);
+const localStages = new Set(["files","variants","image","text","approval","for","each","if","merge"]);
+const skip = Symbol("inactive branch");
+function matches(op, value, target) {
+    switch (op) {
+        case "equals": return value === target;
+        case "differs": return value !== target;
+        case "contains": return value.includes(target);
+        case "starts": return value.startsWith(target);
+        case "ends": return value.endsWith(target);
+        case "empty": return !value.trim();
+        case "greater":
+        case "less": {
+            const a = cast("number",value), b = cast("number",target);
+            return op === "greater" ? a > b : a < b;
+        }
+    }
+}
+
 function report(review) {
     return [review.summary, ...(review.windows || []).flatMap(w => w.checks.map(c =>
         [c.result, c.criterion, c.note].filter(Boolean).join(" · ")))].filter(Boolean).join("\n");
@@ -60,6 +77,22 @@ export function planRun(doc, test = false) {
         if (n.kind === "files" || n.kind === "variants") {
             count = test ? 1 : shots(n.values.files || n.values.lines).length;
         }
+        let repeats = 1, items;
+        if (n.kind === "each" || n.kind === "for") {
+            repeats = cast("number",n.data.count ?? (n.kind === "for" ? 3 : 1));
+            if (n.kind === "each" && !incoming.length) {
+                items = shots(n.values.item);
+                count = items.length;
+            }
+            if (!Number.isInteger(repeats) || repeats < 1 || repeats * count > 10000)
+                throw Error(n.name+" needs a positive whole count and at most 10,000 output rows");
+            if (n.kind === "for") {
+                const start = cast("number",n.data.start ?? 1), step = cast("number",n.data.step ?? 1);
+                if (!Number.isSafeInteger(start) || !Number.isSafeInteger(step) || !step ||
+                    !Number.isSafeInteger(start+(repeats-1)*step)) throw Error("For needs whole numbers and a nonzero step");
+            }
+            count = test ? 1 : count * repeats;
+        }
         if (n.kind === "qa" && n.repair && count !== sizes.get(incoming.find(w => w.in === "file").from))
             throw Error("One repairable workflow result is required per shot");
         if (!test && n.kind === "sequence" && incoming.some(w => w.in !== "file" && sizes.get(w.from) > 1))
@@ -68,7 +101,7 @@ export function planRun(doc, test = false) {
         const grouped = barrier(n) || incoming.some(w => aggregate.has(w.from));
         if (grouped) aggregate.add(n.id);
         sizes.set(n.id, n.kind === "edit" ? 1 : count);
-        return { n, count, incoming, grouped, sizes };
+        return { n, count, incoming, grouped, sizes, repeats, items };
     });
 }
 
@@ -85,22 +118,30 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
     const plan = planRun(doc, test);
     for (const {n} of plan) resolveProvider(n,mappings);
     doc.runId ||= uid();
-    for (const {n, count, incoming, grouped, sizes} of plan) {
+    for (const {n, count, incoming, grouped, sizes, repeats, items} of plan) {
         if (test && grouped) continue;
         const rows = doc.runs[n.id] ??= {};
         const { inputs } = ports(n);
         const valuesFor = i => {
             const values = {};
+            let blocked = false;
+            const sourceIndex = Math.floor(i/repeats);
             for (const p of inputs) {
                 const w = incoming.find(w => w.in === p.id);
                 if (!w) values[p.id] = cast(p.type, n.values[p.id] ?? p.value);
                 else {
-                    const row = doc.runs[w.from]?.[sizes.get(w.from) === 1 ? 0 : i];
-                    if (row?.state !== "done") return null;
+                    const row = doc.runs[w.from]?.[sizes.get(w.from) === 1 ? 0 : sourceIndex];
+                    if (row?.state === "skipped" || (row?.branch && row.branch !== w.out)) {
+                        if (n.kind === "merge") continue;
+                        return skip;
+                    }
+                    if (row?.state !== "done") { blocked = true; continue; }
                     if (row.out[w.out] == null) throw Error("Missing " + p.name + " for " + n.name);
                     values[p.id] = cast(p.type, row.out[w.out]);
                 }
             }
+            if (blocked) return null;
+            if (n.kind === "merge" && !Object.keys(values).length) return skip;
             return values;
         };
         const inputsFor = i => {
@@ -108,6 +149,8 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
             if (values && barrier(n)) {
                 const batch = Array.from({length:count}, (_,j) => valuesFor(j));
                 if (batch.includes(null)) return null;
+                if (batch.every(v => v === skip)) return skip;
+                if (batch.includes(skip)) throw Error("Merge branches before "+n.name+" to restore the full sequence");
                 values.files = batch.map(v => v.file);
             }
             return values;
@@ -123,7 +166,7 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
             if (row && (!row.job?.external || row.state !== "running" || row.job.queued)) continue;
             if (!row && provider === "spaces") continue;
             const values = inputsFor(i);
-            if (!values) continue;
+            if (!values || values === skip) continue;
             if (!row) {
                 row = rows[i] = {state:"running", attempt:uid(), started:Date.now(),
                     job:{external:provider, run:doc.runId, role:roles[n.provider] || n.name}};
@@ -142,6 +185,11 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
             if (old && old.state !== "pending" && (old.state !== "running" || !old.job)) continue;
             const values = inputsFor(i);
             if (!values) continue;
+            if (values === skip) {
+                const end = n.kind === "sequence" ? count : i+1;
+                for (let j=i; j<end; j++) rows[j] = {state:"skipped",note:"Inactive branch"};
+                continue;
+            }
             const row = rows[i] = old?.state === "running" ? old : { state:"running", attempt:uid(), started:Date.now() };
             if (old?.repair) {
                 row.repair = old.repair;
@@ -162,7 +210,19 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
             try {
                 let out;
                 if (n.kind === "files" || n.kind === "variants") out = {result:shots(values.files || values.lines)[i]};
-                else if (n.kind === "image") out = {result:values.file};
+                else if (n.kind === "for") {
+                    out = {result:String(Number(n.data.start ?? 1)+i*Number(n.data.step ?? 1)),index:String(i+1)};
+                } else if (n.kind === "each") {
+                    const j = Math.floor(i/repeats);
+                    out = {result:items ? items[j] : values.item,index:String(j+1),repeat:String(i%repeats+1)};
+                } else if (n.kind === "if") {
+                    const testValue = incoming.some(w => w.in === "test") ? values.test : values.test || values.item;
+                    row.branch = matches(n.data.operator ?? "equals",testValue,String(n.data.target ?? "")) ? "then" : "else";
+                    out = {[row.branch]:values.item};
+                } else if (n.kind === "merge") {
+                    if (Object.keys(values).length !== 1) throw Error("Merge expects exactly one active branch per row");
+                    out = {result:values.then ?? values.else};
+                } else if (n.kind === "image") out = {result:values.file};
                 else if (n.kind === "text") out = {result:values.text};
                 else if (n.kind === "approval") {
                     row.state = "waiting";
@@ -227,10 +287,10 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
             }
             if (!localStages.has(n.kind)) await save();
         }
-        if (localStages.has(n.kind)) await save();
+        if (localStages.has(n.kind) || Object.values(rows).some(r => r.state === "skipped")) await save();
     }
     const blocked = plan.some(({n,grouped,count,sizes}) => !(test && grouped) &&
-        Array.from({length:sizes.get(n.id) || count},(_,i) => doc.runs[n.id]?.[i]?.state).some(s => s !== "done"));
+        Array.from({length:sizes.get(n.id) || count},(_,i) => doc.runs[n.id]?.[i]?.state).some(s => s !== "done" && s !== "skipped"));
     return blocked ? "Needs attention" : test ? "Test complete · group stages skipped" : "Complete";
 }
 

@@ -239,6 +239,54 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(view()[2], original[2], "Adding from the library preserves manual zoom")
         self.assertEqual(self.errors, [])
 
+    def test_automation_logic_and_marquee(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(5000)
+        pg.on("dialog", lambda d: d.accept())
+        pg.evaluate("()=>__panel.newSpaceTab('automation')")
+        root = pg.locator(".au-root:visible").first
+        canvas = root.locator(".au-stage")
+        lib = root.locator(".au-lib")
+        for label in ("If / Else", "For Each", "Merge", "For"):
+            lib.get_by_text(label, exact=True).wait_for()
+        lib.get_by_text("For", exact=True).click()
+        root.get_by_label("Count", exact=True).fill("4")
+        root.get_by_label("Count", exact=True).blur()
+        root.get_by_text("Run all", exact=True).click()
+        root.get_by_text("Complete", exact=True).wait_for()
+        self.assertEqual(root.locator(".au-state").count(), 4)
+        root.get_by_text("Build", exact=True).click()
+        lib.get_by_text("For Each", exact=True).click()
+        root.get_by_label("Item type").select_option("text")
+        canvas.locator("[data-kind=for] .au-out button").first.click()
+        canvas.locator("[data-kind=each] .au-in button").click()
+        self.assertEqual(canvas.locator(".au-world path").count(), 1)
+        nodes = canvas.locator(".au-node")
+        bounds = canvas.bounding_box()
+        first, second = [nodes.nth(i).bounding_box() for i in range(2)]
+        for idx, box in enumerate([first, second]):
+            pg.mouse.move(box["x"]+10, bounds["y"]+5)
+            pg.keyboard.down("Shift")
+            if idx:
+                pg.keyboard.down("Control")
+            pg.mouse.down()
+            pg.mouse.move(box["x"]+40, box["y"]+30, steps=4)
+            self.assertEqual(canvas.locator(".au-marquee").count(), 1)
+            pg.mouse.up()
+            pg.keyboard.up("Shift")
+            pg.keyboard.up("Control")
+            self.assertEqual(canvas.locator(".au-node.selected").count(), idx+1)
+        pg.mouse.move(first["x"]+30, first["y"]+10)
+        pg.mouse.down()
+        pg.mouse.move(first["x"]+45, first["y"]+35, steps=4)
+        pg.mouse.up()
+        for i, box in enumerate([first, second]):
+            self.assertAlmostEqual(nodes.nth(i).bounding_box()["y"], box["y"]+25, delta=1)
+        pg.keyboard.press("Delete")
+        self.assertEqual(nodes.count(), 0)
+        self.assertEqual(canvas.locator(".au-world path").count(), 0)
+        self.assertEqual(self.errors, [])
+
     def test_automation_canvas_delete(self):
         pg = self.page("tabs")
         pg.set_default_timeout(4500)

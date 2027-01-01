@@ -3750,3 +3750,5 @@ audio.src-media { width: 90%; }
     .au-templates { margin:0; align-self:center; }
     .au-templates[open] { width:100%; }
 }
+.au-marquee { position:absolute; z-index:4; pointer-events:none; border:1px solid var(--au-accent); background:#65d8d124; }
+.au-node:is([data-kind=for],[data-kind=each],[data-kind=if],[data-kind=merge]) .au-head { background:#43395c; }

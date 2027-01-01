@@ -10,7 +10,18 @@ const source = input("file", "Media", "media");
 const brief = input("brief", "Brief", "text");
 const reference = input("reference", "Reference", "media");
 const report = out("report", "Report", "text");
+export const branchTests = {
+    equals:"Equals", differs:"Does not equal", contains:"Contains", starts:"Starts with", ends:"Ends with",
+    greater:"Greater than", less:"Less than", empty:"Is empty",
+};
+export const typedLogic = new Set(["each","if","merge"]);
 export const builtins = {
+    for: ["For", [], [out("result","Value","text"),out("index","Iteration","text")]],
+    each: ["For Each", [input("item","Item","media")], [out("result","Item"),out("index","Item number","text"),out("repeat","Iteration","text")]],
+    if: ["If / Else", [input("item","Item","media"),input("test","Test instead of item","text")],
+        [out("then","Then"),out("else","Else")]],
+    merge: ["Merge", [input("then","Then","media"),input("else","Else","media")], [result]],
+
     files: ["Shots", [input("files", "Paths · one per line", "text")], [out("result", "Shot")]],
     image: ["Reference", [source], [result]],
     text: ["Text / brief", [input("text", "Text", "text")], [out("result", "Text", "text")]],
@@ -35,7 +46,11 @@ function appInput([id, name, config]) {
 export function describe(kind, data = {}) {
     if (Object.hasOwn(builtins, kind)) {
         const [name, inputs, outputs] = builtins[kind];
-        return { name, inputs: copy(inputs), outputs: copy(outputs) };
+        const spec = {name, inputs:copy(inputs), outputs:copy(outputs)};
+        if (typedLogic.has(kind) && data.type === "text") {
+            for (const p of [...spec.inputs,...spec.outputs]) p.type = "text";
+        }
+        return spec;
     }
     const inputs = [], outputs = [];
     function fields(obj, prefix, label, keys, media = [], visible = [], tracks = {}) {
@@ -171,13 +186,17 @@ export function order(doc, complete = true) {
         if (complete) {
             if (n.outputs.length !== outputs.length || n.exposed.length !== inputs.length)
                 throw Error("Some controls on " + n.name + " no longer exist. Update the source.");
+            if (n.kind === "merge" && (!used.has("then") || !used.has("else")))
+                throw Error("Connect both branches to " + n.name);
+            if (n.kind === "if" && !Object.hasOwn(branchTests,n.data.operator ?? "equals"))
+                throw Error("Choose a comparison for " + n.name);
             if (!outputs.length) throw Error(n.name + " needs an output");
             if (n.kind === "workflow" && Object.values(n.data.graph).some(a => /^AgentY(Hook|Review|Loop|Join|Condition)/.test(a.class_type)))
                 throw Error("Run hooks in ComfyUI or import the baked processing graph. Hook execution would be skipped here.");
             for (const p of inputs) {
                 if (used.has(p.id)) continue;
                 const v = cast(p.type, n.values[p.id] ?? p.value);
-                if ((["brief","file","files","lines"].includes(p.id) || (p.type === "media" && n.kind === "workflow")) && !v.trim()) throw Error(n.name + " needs " + p.name);
+                if ((["brief","file","files","lines","item"].includes(p.id) || (p.type === "media" && n.kind === "workflow")) && !v.trim()) throw Error(n.name + " needs " + p.name);
                 if (n.kind === "edit" && v <= 0) throw Error("Cut length and FPS must be positive");
             }
         }
@@ -208,6 +227,16 @@ export function invalidate(doc, id, row) {
         if (seen.has(key)) continue;
         seen.add(key);
         const n = doc.nodes.find(n => n.id === key);
+        // An upstream row can map to multiple iterations. Invalidate those
+        // iterations only, retaining checkpoints for unrelated shots.
+        if (key !== id && n?.kind === "each" && !all.has(key) && Number(n.data.count) > 1) {
+            const count = Number(n.data.count);
+            if (Number.isSafeInteger(count) && count <= 10000) {
+                for (let i=0; i<count; i++) invalidate(doc,key,row*count+i);
+                continue;
+            }
+            all.add(key);
+        }
         if (["sequence","edit"].includes(n?.kind)) all.add(key);
         if (all.has(key)) delete doc.runs[key];
         else if (doc.runs[key]) delete doc.runs[key][row];

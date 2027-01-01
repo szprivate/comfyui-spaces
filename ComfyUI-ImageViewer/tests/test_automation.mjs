@@ -222,3 +222,82 @@ test("dropped connection reuses the same attempt, external failure holds the seq
     await execute(g,host);
     assert.equal(g.runs[gate.id][1].state,"waiting");
 });
+
+test("For and For Each expand in order, resume after test one and reject unbounded counts",async ()=>{
+    const g=blank(), range=make("for",{start:5,count:3,step:-2}), each=make("each",{type:"text",count:2});
+    const task=make("agent");
+    g.nodes=[range,each,task];
+    link(g,range,each,"item");
+    link(g,each,task,"brief");
+    const calls=[], host={run:async (_,v)=>{ calls.push(v.brief); return {result:v.brief}; }};
+    await execute(g,host,{test:true});
+    assert.deepEqual(calls,["5"]);
+    assert.equal(await execute(g,host),"Complete");
+    assert.deepEqual(calls,["5","5","3","3","1","1"]);
+    assert.equal(g.runs[each.id][3].out.repeat,"2");
+    assert.equal(await execute(g,host),"Complete");
+    assert.equal(calls.length,6);
+    for(const count of [0,-1,0.5,10001]) {
+        range.data.count=count;
+        assert.throws(()=>planRun(g),/count/);
+    }
+});
+
+test("If only submits the chosen branch and Merge restores item order",async ()=>{
+    const g=blank(), list=make("each",{type:"text"}), gate=make("if",{type:"text",operator:"contains",target:"night"});
+    list.values.item="night 1\nday\nnight 2";
+    const a=make("agent"), b=make("agent"), merge=make("merge",{type:"text"});
+    g.nodes=[list,gate,a,b,merge];
+    link(g,list,gate,"item");
+    link(g,gate,a,"brief","then"); link(g,gate,b,"brief","else");
+    link(g,a,merge,"then"); link(g,b,merge,"else");
+    a.provider="codex";
+    const jobs=[], calls=[];
+    const host={enqueue:async j=>jobs.push(j),collect:async id=>({reply:"A "+jobs.find(j=>j.id===id).brief}),
+        run:async (_,v)=>{calls.push(v.brief);return {result:"B "+v.brief};}};
+    assert.equal(await execute(g,host),"Complete");
+    assert.deepEqual(jobs.map(j=>j.shot),[1,3]);
+    assert.deepEqual(calls,["day"]);
+    assert.equal(g.runs[a.id][1].state,"skipped");
+    assert.deepEqual(Object.values(g.runs[merge.id]).map(r=>r.out.result),["A night 1","B day","A night 2"]);
+    await execute(g,host);
+    assert.equal(jobs.length,2);
+});
+
+test("inactive media branches never bypass a pending manual approval",async ()=>{
+    const g=blank(), list=make("files"), gate=make("if",{operator:"ends",target:".png"});
+    list.values.files="a.png\nb.jpg";
+    const human=make("approval"), merge=make("merge"), cut=make("edit");
+    g.nodes=[list,gate,human,merge,cut];
+    link(g,list,gate,"item"); link(g,gate,human,"file","then");
+    link(g,human,merge,"then"); link(g,gate,merge,"else","else"); link(g,merge,cut);
+    const calls=[], host={run:async (_,v)=>{ calls.push(v.files); return {result:"cut"}; }};
+    assert.equal(await execute(g,host),"Needs attention");
+    assert.deepEqual(calls,[]);
+    approve(g,human,0);
+    assert.equal(await execute(g,host),"Complete");
+    assert.deepEqual(calls,[["a.png","b.jpg"]]);
+});
+
+test("Resetting an upstream item only invalidates its own repeated jobs",async ()=>{
+    const g=blank(), list=make("variants"), loop=make("each",{type:"text",count:2}), task=make("agent");
+    list.values.lines="a\nb";
+    g.nodes=[list,loop,task];
+    link(g,list,loop,"item"); link(g,loop,task,"brief");
+    const calls=[], host={run:async (_,v)=>{calls.push(v.brief);return {result:v.brief};}};
+    await execute(g,host);
+    invalidate(g,list.id,0);
+    await execute(g,host);
+    assert.deepEqual(calls,["a","a","b","b","a","a"]);
+});
+
+test("An entirely inactive sequence is skipped, including its external requests",async ()=>{
+    const g=blank(), list=make("files"), gate=make("if",{operator:"ends",target:".png"}), review=make("sequence");
+    list.values.files="a.png\nb.png";
+    review.values.brief="Check continuity";
+    review.provider="codex";
+    g.nodes=[list,gate,review];
+    link(g,list,gate,"item"); link(g,gate,review,"file","else");
+    assert.equal(await execute(g,{}),"Complete");
+    assert.deepEqual(Object.values(g.runs[review.id]).map(r=>r.state),["skipped","skipped"]);
+});

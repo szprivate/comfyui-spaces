@@ -50,12 +50,25 @@ Click an output socket, then a matching input. Click a wired input to disconnect
 
 Navigation matches the [Comp node graph](comp-reference.md#the-node-graph). Drag empty space to pan, or hold **Alt** and drag empty space. A middle-button drag pans even over a node. Scroll to zoom around the pointer. Press **F** or click **Fit** to frame all nodes. Panning keeps your selection. Clicking empty space clears it.
 
-Click a node and press **Delete** or **Backspace**, or choose **Remove** in its inspector. This removes its wires and clears results that depend on it. The original source files and approved library copies stay intact.
+**Shift-drag** from empty canvas to select every node the box touches. Hold **Ctrl** or **Cmd** with **Shift** to add to your selection. Drag a selected header to move the group.
+
+Select one or more nodes and press **Delete** or **Backspace**, or choose **Remove** in its inspector. This removes its wires and clears results that depend on it. The original source files and approved library copies stay intact.
 
 - **Shots** takes full file paths. Right-click a History selection or selected Edit clips to create an automation from them. Edit supplies whole source files in cut order. Trims, retimes and transitions stay in the original cut.
 - **Variations** supplies one value per line, such as a prompt, title or number. Lists of equal length pair by position. A single value, such as a **Reference** or **Text / brief**, applies to every row.
 - **Agent task** takes a brief and an optional reference. Its reply is text. To storyboard a scene, ask for one self-contained image prompt per line in edit order. Open the reply, choose **Use lines as variations**, check the shot list and wire it to the prompt of an image workflow. Answer any follow-up questions in the Agent panel.
 - Send the boards through **Sequence QA** and **Artist approval** to **Assemble cut**. Choose seconds per shot and FPS. Open the resulting OTIO in [Edit](edit.md) to refine timing and cuts.
+
+### Logic and loops
+
+Press **Tab** and search for **Logic**. These nodes run locally. A loop produces an ordered batch for the connected nodes. Each iteration has its own checkpoint. Keep the graph flowing forward without wiring an output back to an earlier node.
+
+- **For** produces a range. Set Start to 10, Count to 3 and Step to 5 to send 10, 15 and 20 to a workflow seed. Iteration counts from 1.
+- **For Each** takes a connected batch or one item per line. Set **Repeats per item** to 3 to generate three variations for each plate. Connect **Item** to the image loader and **Iteration** to the seed. **Item number** stays the same across repeats. Each loop supports up to 10,000 output rows.
+- **If / Else** routes each item to **Then** or **Else**. Compare the item itself or wire a separate text value into **Test instead of item**. Text comparisons are case sensitive. Greater than and Less than compare numbers. Inactive branches show **skipped** and submit no jobs.
+- **Merge** combines two branches in the original order. Connect both inputs. Exactly one branch must supply each row. Failed reviews and pending approvals still block that row. Merge split batches before **Sequence QA** or **Assemble cut**.
+
+For example, connect **Shots** to **If / Else**, choose **Contains** and enter `_night_`. Wire **Then** to a night grade and **Else** to a daylight grade. Feed both results into **Merge**, then check the full sequence with **Sequence QA**. For prompts and other strings, set **Item type** to **Text** before wiring the logic nodes.
 
 ### Reuse a workflow or document
 

@@ -2,7 +2,7 @@
 // the open Comp, Motion or 3D tab. A saved run also owns its pending decisions.
 import { api } from "../../scripts/api.js";
 import { openFilePicker } from "./imageViewer_exportUI.js";
-import { blank, make, copy, uid, ports, describe, builtins, connect, invalidate, order } from "./imageViewer_automationModel.js";
+import { branchTests, typedLogic, blank, make, copy, uid, ports, describe, builtins, connect, invalidate, order } from "./imageViewer_automationModel.js";
 import { execute, planRun, approve, retry, repairTargets, providers, roles, modelStages,
     resolveProvider, externalJobs, clientPrompt } from "./imageViewer_automationRun.js";
 import * as H from "./imageViewer_automationHost.js";
@@ -14,6 +14,7 @@ import { newComp, makeNode, addNode } from "./imageViewer_compModel.js";
 const stageLabel = n => modelStages.has(n.kind)
     ? "LLM · "+(roles[n.provider] || providers[n.provider || "spaces"] || "Unassigned")
     : ({
+    for:"Counted loop", each:"For each item", if:"Condition", merge:"Combine branches",
     approval:"Manual review", edit:"OTIO", files:"Media list", variants:"Value list",
     image:"Media", text:"Text", scene:"3D",
 })[n.kind] || n.kind;
@@ -90,6 +91,7 @@ function editor(v, rec) {
     root.append(bar,main,status);
     rec.el.append(root);
     let g = rec.graph, current, picked, mode = "Build", saved = [];
+    const selected = new Set();
     const view = {x:28,y:42,s:1,manual:false};
     let writes = Promise.resolve(), revision = 0;
     const roleKey = "Spaces.Automation.roles." + (api.user || "default");
@@ -161,7 +163,7 @@ function editor(v, rec) {
         n.x = x ?? (g.nodes.length ? Math.max(...g.nodes.map(a => a.x))+290 : 0);
         n.y = y ?? 0;
         g.nodes.push(n);
-        current = n;
+        selected.clear(); current = n;
         picked = null;
         changed();
         if (keepView) {
@@ -178,14 +180,16 @@ function editor(v, rec) {
     }
     function removeNode(n) {
         if (!n || rec.busy || rec.closed || mode !== "Build") return;
-        // Follow outgoing wires before removing them so downstream reviews expire too.
-        invalidate(g,n.id);
-        g.nodes = g.nodes.filter(a => a !== n);
-        g.wires = g.wires.filter(w => w.from !== n.id && w.to !== n.id);
+        const ids = selected.has(n.id) ? selected : new Set([n.id]);
+        const label = ids.size === 1 ? n.name : ids.size+" nodes";
+        for (const id of ids) invalidate(g,id);
+        g.nodes = g.nodes.filter(a => !ids.has(a.id));
+        g.wires = g.wires.filter(w => !ids.has(w.from) && !ids.has(w.to));
+        selected.clear();
         current = picked = null;
         changed();
         focusCanvas();
-        say("Removed " + n.name);
+        say("Removed " + label);
     }
     function wire(from, to, input, output = "result") {
         connect(g,{from:from.id,out:output,to:to.id,in:input});
@@ -285,6 +289,8 @@ function editor(v, rec) {
         section("Open documents");
         for (const d of H.openDocuments(v)) entry(d.name,d.get);
         item("Refresh library",refresh);
+        section("Logic");
+        for (const kind of ["if","merge","for","each"]) entry(builtins[kind][0],() => make(kind));
         section("Process & review");
         for (const kind of ["agent","qa","sequence","approval","edit"]) entry(builtins[kind][0],() => make(kind));
         if (saved.length) section("Saved automations");
@@ -345,17 +351,48 @@ function editor(v, rec) {
     };
     function dragNode(e, n) {
         if (e.button !== 0 || rec.busy) return;
-        const start = [n.x,n.y];
-        const target = e.currentTarget;
+        const moving = g.nodes.filter(a => a === n || selected.has(a.id)).map(a => [a,a.x,a.y]);
+        const target = e.target;
         target.setPointerCapture(e.pointerId);
         target.onpointermove = a => {
             const x = a.clientX-e.clientX, y = a.clientY-e.clientY;
-            n.x = start[0]+x/view.s; n.y = start[1]+y/view.s;
-            place(n); links();
+            for (const [node,left,top] of moving) {
+                node.x = left+x/view.s; node.y = top+y/view.s;
+                place(node);
+            }
+            links();
         };
         target.onlostpointercapture = () => {
             target.onpointermove = null;
             persist().catch(e => say(e.message));
+        };
+    }
+    function marquee(e) {
+        e.preventDefault();
+        const box = div("marquee"), [x,y] = stagePoint(e);
+        const initial = e.ctrlKey || e.metaKey ? g.nodes.filter(n => n === current || selected.has(n.id)) : [];
+        stage.setPointerCapture(e.pointerId);
+        stage.append(box);
+        stage.onpointermove = a => {
+            const [u,v] = stagePoint(a);
+            Object.assign(box.style,{left:Math.min(x,u)+"px",top:Math.min(y,v)+"px",
+                width:Math.abs(x-u)+"px",height:Math.abs(y-v)+"px"});
+        };
+        stage.onpointerup = stage.onlostpointercapture = a => {
+            stage.onpointermove = stage.onpointerup = stage.onlostpointercapture = null;
+            box.remove();
+            if (a.type !== "pointerup") return;
+            const left = Math.min(e.clientX,a.clientX), right = Math.max(e.clientX,a.clientX);
+            const top = Math.min(e.clientY,a.clientY), bottom = Math.max(e.clientY,a.clientY);
+            selected.clear();
+            for (const n of initial) selected.add(n.id);
+            for (const [id,card] of cards) {
+                const r = card.getBoundingClientRect();
+                if (r.right > left && r.left < right && r.bottom > top && r.top < bottom) selected.add(id);
+            }
+            picked = null;
+            current = g.nodes.find(n => selected.has(n.id));
+            highlight(); inspect();
         };
     }
     stage.onpointerdown = e => {
@@ -364,9 +401,11 @@ function editor(v, rec) {
             focusCanvas();
             return panGraph(e,view,moveView);
         }
-        if (e.button !== 0 || e.target !== stage || e.shiftKey) return;
+        if (e.button !== 0 || e.target !== stage) return;
         focusCanvas();
+        if (e.shiftKey) return marquee(e);
         panGraph(e,view,moveView,() => {
+            selected.clear();
             picked = current = null;
             highlight(); inspect();
         });
@@ -396,7 +435,7 @@ function editor(v, rec) {
         cards.get(n.id).style.transform = "translate("+n.x+"px,"+n.y+"px)";
     }
     function highlight() {
-        for (const [id,b] of cards) b.classList.toggle("selected",id === current?.id);
+        for (const [id,b] of cards) b.classList.toggle("selected",id === current?.id || selected.has(id));
         for (const b of sockets.values()) b.classList.toggle("picked",b === picked?.b);
     }
     function graph() {
@@ -414,10 +453,13 @@ function editor(v, rec) {
             const card = div("node");
             const header = div("head",n.name);
             card.dataset.kind = n.kind;
-            header.onpointerdown = e => dragNode(e,n);
+
             card.onpointerdown = e => {
                 if (e.button !== 0) return;
-                focusCanvas(); current = n; highlight(); inspect();
+                focusCanvas();
+                if (!selected.has(n.id) || e.target !== header) selected.clear();
+                current = n; highlight(); inspect();
+                if (e.target === header) dragNode(e,n);
             };
             header.ondblclick = safe(() => !builtins[n.kind] && H.editSource(v,n));
             const done = Object.values(g.runs[n.id] || {}).filter(r => r.state === "done").length;
@@ -486,6 +528,12 @@ function editor(v, rec) {
             inspector.append(div("heading","Inspector"),div("muted","Select a node to edit its controls. Click an output, then an input to connect. Click a wired input to disconnect."));
             return;
         }
+        if (selected.size > 1) {
+            inspector.append(div("heading",selected.size+" nodes selected"),
+                div("muted","Drag a selected header to move the group. Click empty space to clear."));
+            if (!rec.busy) inspector.append(button("Remove selected",() => removeNode(n)));
+            return;
+        }
         const { inputs,outputs } = describe(n.kind,n.data);
         inspector.append(div("heading",stageLabel(n)),field("Node name",n.name,value => {
             n.name = value || n.kind;
@@ -499,6 +547,35 @@ function editor(v, rec) {
             c.onchange = safe(() => fn(c.checked));
             l.append(c,doc.createTextNode(label)); return l;
         }
+        const updateValue = (values,key,value) => {
+            values[key] = value;
+            invalidate(g,n.id);
+            // Preserve focus and the next socket click when a field loses focus.
+            for (const a of g.nodes) if (!g.runs[a.id])
+                cards.get(a.id).querySelector(".au-sub").textContent = stageLabel(a);
+            return persist();
+        };
+        const setting = (key,label,fallback) => field(label,n.data[key] ?? fallback,
+            value => updateValue(n.data,key,value));
+        if (typedLogic.has(n.kind)) {
+            const type = choice("Item type",{media:"Media",text:"Text"},n.data.type || "media",value => {
+                n.data.type = value;
+                changed(n);
+            });
+            if (g.wires.some(w => w.to === n.id || w.from === n.id)) {
+                type.lastChild.disabled = true;
+                type.title = "Disconnect this node to change item type";
+            }
+            inspector.append(type);
+        }
+        if (n.kind === "for") inspector.append(setting("start","Start",1),setting("count","Count",3),
+            setting("step","Step",1),div("muted","Each value runs the connected nodes once."));
+        if (n.kind === "each") inspector.append(setting("count","Repeats per item",1),
+            div("muted","Connect a batch or enter one item per line."));
+        if (n.kind === "if") inspector.append(choice("Condition",branchTests,n.data.operator || "equals",value => {
+            n.data.operator = value; changed(n);
+        }),setting("target","Compare with",""),div("muted","Tests the item unless a separate test value is supplied."));
+        if (n.kind === "merge") inspector.append(div("muted","Combine two branches in original order. One must be active per item."));
         if (modelStages.has(n.kind)) {
             const roleOptions = Object.fromEntries(Object.entries(roles).map(([id,name]) => [id,"Role · "+name]));
             inspector.append(choice(n.kind === "agent" ? "Agent" : "Reviewer",
@@ -576,22 +653,21 @@ function editor(v, rec) {
                 inspector.append(div("muted",p.name+" ← "+g.nodes.find(x => x.id === w.from).name));
                 continue;
             }
+            if (n.kind === "merge") {
+                inspector.append(div("muted","Connect the "+p.name+" input."));
+                continue;
+            }
             const locked = n.locked.includes(p.id);
             const update = value => {
                 if (rec.busy || locked) return;
-                n.values[p.id] = value;
-                invalidate(g,n.id);
-                // Replacing a card on blur would swallow the next socket click.
-                for (const a of g.nodes) if (!g.runs[a.id])
-                    cards.get(a.id).querySelector(".au-sub").textContent = stageLabel(a);
-                persist().catch(e => say(e.message));
+                updateValue(n.values,p.id,value).catch(e => say(e.message));
             };
-            const input = field(p.name,n.values[p.id] ?? p.value,update,p.type === "text");
+            const input = field(p.name,n.values[p.id] ?? p.value,update,p.type === "text" || n.kind === "each");
             if (locked) input.lastChild.disabled = true;
             inspector.append(input);
             if (!locked && (p.type === "media" || p.id === "files")) {
                 inspector.append(button("Browse…",() => openFilePicker(v.container,{
-                    id:"automation-media",title:"Choose media",kind:"image",multiple:p.id === "files",
+                    id:"automation-media",title:"Choose media",kind:"image",multiple:p.id === "files" || n.kind === "each",
                     onPick:async files => { update(files.map(f => f.path).join("\n")); inspect(); return {ok:true}; },
                 })));
             }
@@ -667,10 +743,10 @@ function editor(v, rec) {
                 const cell = el("td"), r = g.runs[n.id]?.[i];
                 if (r) {
                     const state = r.state === "running" && r.job?.queued ? "Waiting for "+providers[r.job.external] : r.state;
-                    const b = button(r.decision ? "Approved" : state,() => { current = n; detail(n,i); },"state");
+                    const b = button(r.decision ? "Approved" : r.branch || state,() => { current = n; detail(n,i); },"state");
                     b.dataset.state = r.state;
                     cell.append(b);
-                    const path = r.out?.[mediaPorts.get(n.id)];
+                    const path = r.out?.[n.kind === "if" && mediaPorts.get(n.id) ? r.branch : mediaPorts.get(n.id)];
                     if (path) {
                         const name = div("filename",path.split(/[\\/]/).pop());
                         name.title = path; cell.append(name);
@@ -723,7 +799,7 @@ function editor(v, rec) {
             if (w.summary && w.summary !== r.note) inspector.append(div("note",w.summary));
             for (const c of w.checks) inspector.append(div("note",(c.shot ? "Shot "+c.shot+" · " : "")+c.result+" · "+c.criterion+" "+(c.note || "")));
         }
-        if (rec.busy) return;
+        if (rec.busy || r.state === "skipped") return;
         if (r.state === "running") inspector.append(div("note", r.job
             ? "Choose Resume to check the saved job."
             : "Submission unconfirmed. Check the original queue before resetting to avoid duplicate charges."));
@@ -760,6 +836,7 @@ function editor(v, rec) {
             if (pending) summary.push(n.name+" × "+pending+model+(n.repair ? " · up to one extra generation per failed shot" : ""));
             if (checking) summary.push(n.name+" · check "+checking+" saved jobs");
         }
+        if (summary.length && plan.some(({n}) => n.kind === "if")) summary.unshift("Upper limits shown. Inactive branches are skipped.");
         if (summary.length && !doc.defaultView.confirm("Run pending work? Workflows and agent calls can incur charges. Use only trusted documents.\n\n"+summary.join("\n"))) return;
         rec.stop = false;
         rec.busy = true;
@@ -784,7 +861,7 @@ function editor(v, rec) {
         });
         bar.replaceChildren(title);
         for (const name of ["Build","Run"]) {
-            const b = button(name,() => { mode = name; picked = null; draw(); if (mode === "Build") focusCanvas(); });
+            const b = button(name,() => { mode = name; selected.clear(); picked = null; draw(); if (mode === "Build") focusCanvas(); });
             b.setAttribute("aria-pressed",mode === name); bar.append(b);
         }
         if (editable()) {
