@@ -76,7 +76,7 @@ class ControllerHUD(unittest.TestCase):
                 Object.defineProperty(navigator, "xr", {value: {isSessionSupported: async()=>true}});
                 window.sent = [];
                 window.WebSocket = class {
-                    constructor(){ window.socket=this; }
+                    constructor(){ window.socket=this;this.readyState=1;this.bufferedAmount=0; }
                     send(data){ sent.push(JSON.parse(data)); }
                 };
                 window.receive = msg=>socket.onmessage({data:JSON.stringify(msg)});
@@ -90,11 +90,24 @@ class ControllerHUD(unittest.TestCase):
                 receive(settings);
             }""")
             page.wait_for_function("sent.length>0")
-            self.assertEqual(page.evaluate("sent"), [{"action": "scene"}])
+            self.assertFalse(page.is_visible("#hud"))
+            self.assertTrue(page.is_visible("#vrControls"))
+            self.assertEqual(page.get_by_text("Enter AR", exact=True).count(), 1)
+            self.assertTrue(page.is_disabled("#ar"))
+            page.click("#desktop")
+            self.assertTrue(page.is_enabled("#ar"))
+            self.assertEqual(page.evaluate("sent"), [{"action":"preview","mode":"standby"}])
+            page.click("#local")
+            self.assertEqual(page.evaluate("sent.at(-1)"), {"action":"scene"})
+            self.assertTrue(page.is_disabled("#ar"))
+            page.evaluate("receive({type:'sceneError',message:'Too large'})")
+            page.click("#desktop")
+            self.assertTrue(page.is_enabled("#ar"))
+            page.click("#local")
             self.assertTrue(page.is_disabled("#vr"))
             page.evaluate("receive({type:'scene', meshes:[{id:-1,color:255,v:[0,0,-1,1,0,-1,0,1,-1]}]})")
             self.assertTrue(page.is_enabled("#vr"))
-            self.assertIn("Scene ready", page.inner_text("#status"))
+            self.assertIn("Scene ready", page.inner_text("#questStatus"))
             result = page.evaluate("""async () => {
                 const T = await import("/three.module.js");
                 const {createLensHud} = await import("/monitor.js");
@@ -156,6 +169,9 @@ class ControllerHUD(unittest.TestCase):
                 self.skipTest("needs WebGL 2")
             page.evaluate("""() => {
                 receive({type:"settings",aspect:2,mm:200,filmHeight:18,scale:1,clip:[.1,100],shift:[0,0]});
+            }""")
+            page.click("#local")
+            page.evaluate("""() => {
                 // Aim a thin triangle at the centre of the virtual 200 mm lens.
                 // The left eye sees the screen centre 11 px right of its own
                 // centre because the eye is 3 cm left and the screen 50 cm away.
@@ -209,7 +225,7 @@ class ControllerHUD(unittest.TestCase):
                 const error=gl.getError();
                 session.end();
                 return {poses:sent.filter(m=>m.source==="Quest hands").map(m=>m.p),
-                    pixel:Array.from(pixel),moved:Array.from(moved),error,exit:sent.some(m=>m.mode==="browser")};
+                    pixel:Array.from(pixel),moved:Array.from(moved),error,exit:sent.at(-1)?.mode==="standby"};
             }""")
             self.assertEqual(errors, [])
             self.assertEqual(result["poses"], [[0, 0, -.5]] * 4)
@@ -220,7 +236,7 @@ class ControllerHUD(unittest.TestCase):
             self.assertLess(result["moved"][0], 60)
             self.assertGreater(result["pixel"][0], result["pixel"][1] + 30)
             page.click("#ar")
-            page.wait_for_function("sent.some(m=>m.mode==='ar')")
+            page.wait_for_function("sent.at(-1)?.mode==='ar-local'")
             room = page.evaluate("""() => {
                 const before=sent.length;
                 xrFrame.getViewerPose().transform.position.x=0;
@@ -249,11 +265,7 @@ class ControllerHUD(unittest.TestCase):
                 step(170,xrFrame);
                 const zoomed=redWidth();
                 receive(props);
-                session.inputSources[1].gamepad.axes=[0,0,0,-1];
-                step(175,xrFrame);
-                session.inputSources[1].gamepad.axes=[];
-                receive(props);
-                session.dispatchEvent(Object.assign(new Event("selectstart"),{inputSource:session.inputSources[1]}));
+
                 step(180,xrFrame);
                 const result={mode,alpha:pixel(0,0)[3],model,other,dark,edge,zoomed,error:gl.getError(),sent:sent.slice(before)};
                 session.end();
@@ -267,10 +279,10 @@ class ControllerHUD(unittest.TestCase):
             self.assertLess(room["dark"][0],room["model"][0]-30)
             self.assertGreater(room["zoomed"],room["edge"])
             self.assertEqual(room["error"],0)
-            self.assertEqual(room["sent"],[{"mm":55.47}])
+            self.assertTrue(any("p" in m for m in room["sent"]))
             # Pinch to open the tab, play, then drag from frame 5 to frame 10.
             page.click("#ar")
-            page.wait_for_function("sent.at(-1)?.mode==='ar'")
+            page.wait_for_function("sent.at(-1)?.mode==='ar-local'")
             actions=page.evaluate("""async () => {
                 const T=await import("/three.module.js");
                 const input=session.inputSources[1];
@@ -284,23 +296,12 @@ class ControllerHUD(unittest.TestCase):
                 const click=()=>{select("selectstart");select("selectend")};
                 const before=sent.length;
                 receive({type:"timeline",frame:0,start:0,end:10,playing:false,rate:0});
-                aim.set(-.11,.26,-1.2);step(210,frame);click();
-                aim.set(0,-.07,-1.2);step(230,frame);
-                // The expanded bar stays in place while looking towards one end.
-                head.orientation.setFromAxisAngle(new T.Vector3(0,1,0),.24);
-                step(235,frame);click();
-                head.orientation.identity();
-                aim.set(0,.01,-1.2);step(245,frame);select("selectstart");
-                aim.x=.40;step(260,frame);select("selectend");
-                // Hide and enable Camera. Both grips should frame the model
-                // without the desktop having sent a VR calibration origin.
-                aim.set(.37,.08,-1.2);step(263,frame);click();
-                socket.bufferedAmount=5000; // Mode changes must survive a busy link.
-                aim.set(.185,.26,-1.2);step(265,frame);click();
-                socket.bufferedAmount=0;
+                aim.set(0,-.26,-1.15);step(210,frame);click();
+                aim.set(0,-.37,-1.15);step(230,frame);click();
+                aim.set(0,-.30,-1.15);step(245,frame);select("selectstart");
+                aim.x=.36;step(260,frame);select("selectend");
+                aim.set(.31,-.245,-1.15);step(263,frame);click();
                 aim.set(0,0,-1);step(275,frame);
-                // Same stereo view in both modes. The transparent opening
-                // above the triangle must still show the room, not a screen.
                 const rimX=()=>{
                     const row=new Uint8Array(320*4);
                     gl.readPixels(0,160,320,1,gl.RGBA,gl.UNSIGNED_BYTE,row);
@@ -321,15 +322,40 @@ class ControllerHUD(unittest.TestCase):
                 window.expandedWidth=redWidth();
                 select("squeezeend");step(295,frame);
                 window.normalWidth=redWidth();
-                click();
-                receive({type:"settings",recording:true,aspect:2,mm:200,filmHeight:18,scale:1,clip:[.1,100],shift:[0,0]});
-                input.gamepad.buttons[4].pressed=true;
-                step(305,frame);click();
-                receive({type:"settings",recording:false,aspect:2,mm:200,filmHeight:18,scale:1,clip:[.1,100],shift:[0,0]});
-                aim.set(.185,.26,-1.2);step(315,frame);click();
-                const count=sent.length;
-                step(325,frame);
-                window.placedAgain=sent.length===count;
+                // Hide and restore the rim without affecting tracking. Roll
+                // the grips 90 degrees and hit REC at its rotated position.
+                aim.set(.25,.25,-1.15);step(300,frame);click();step(310,frame);
+                window.hiddenRim=rimX();
+                click();step(320,frame);window.restoredRim=rimX();
+                const rolled={...frame,getPose:id=>{
+                    const pose=frame.getPose(id);
+                    if(id!=="ray") pose.transform.position.set(0,id==="left"?-.2:.2,-.5);
+                    return pose;
+                }};
+                const left=session.inputSources[0];
+                left.targetRaySpace="ray";
+                aim.set(-.25,-.25,-1.15);step(330,rolled);
+                for(const type of ["selectstart","selectend"])
+                    session.dispatchEvent(Object.assign(new Event(type),{inputSource:left}));
+                delete left.targetRaySpace;
+                const props={type:"settings",recording:true,aspect:2,mm:50,focus:2,aperture:0,filmHeight:18,scale:1,clip:[.1,100],shift:[0,0]};
+                receive(props);
+                const pad=input.gamepad;
+                pad.buttons[4].pressed=true;
+                pad.axes=[0,0,1,-1];
+                step(350,frame);
+                window.travel=sent.at(-1);
+                // Open lens via the middle button, then exit via stick click.
+                aim.set(0,.25,-1.15);step(360,frame);click();
+                pad.axes=[0,0,0,0];step(370,frame);
+                pad.axes[3]=-1;step(380,frame);
+                pad.buttons[3]={pressed:true};step(390,frame);
+                pad.axes[3]=0;step(400,frame);
+                pad.axes[3]=-1;step(410,frame);
+                window.travelAgain=sent.at(-1);
+                aim.set(-.25,.25,-1.15);step(420,frame);click();
+                receive({...props,recording:false});
+                pad.axes=[];pad.buttons=[];
                 const events=sent.slice(before);
                 session.end();
                 return events;
@@ -340,23 +366,25 @@ class ControllerHUD(unittest.TestCase):
             self.assertTrue(centred and moved,(centred,moved))
             self.assertGreater(max(moved),max(centred)+15)
             self.assertGreater(page.evaluate("expandedWidth"),page.evaluate("normalWidth"))
-            self.assertTrue(page.evaluate("placedAgain"))
-            self.assertEqual([m["mode"] for m in actions if m.get("action")=="preview"], ["ar-local","ar"])
+            self.assertEqual(page.evaluate("hiddenRim"), [])
+            self.assertEqual(page.evaluate("restoredRim"), centred)
             self.assertEqual([m["action"] for m in actions if m.get("action")!="transport" and "action" in m],
-                             ["preview","record","record","preview"])
-            poses=[m for m in actions if m.get("source")=="Passthrough hands"]
-            self.assertTrue(poses)
-            # Original triangle is centred at z=-2, scaled by .8/.3 in the room.
-            for pose in poses:
-                for v,expect in zip(pose["p"],[0,.35*.3/.8,-2+1.3*.3/.8]):
-                    self.assertAlmostEqual(v,expect,places=5)
+                             ["record","record"])
+            self.assertEqual([m["mm"] for m in actions if "mm" in m],[51])
+            pose=next(m for m in actions if m.get("source")=="Passthrough hands")
+            for v,expect in zip(pose["p"],[0,.35*.3/.8,-2+1.3*.3/.8]):
+                self.assertAlmostEqual(v,expect,places=5)
+            travel=page.evaluate("travel")
+            self.assertGreater(travel["p"][1],pose["p"][1])
+            self.assertLess(travel["q"][1],0)
+            self.assertGreater(page.evaluate("travelAgain.p[1]"),travel["p"][1])
             self.assertEqual([m for m in actions if m.get("action")=="transport"],
                              [{"action":"transport","command":"toggle"},
                                       {"action":"transport","command":"seek","frame":5},
                                       {"action":"transport","command":"seek","frame":10}])
             # Start directly in Camera with Touch controllers well below the
-            # field of view. Even losing a grip must leave lens controls visible.
-            page.click("#arCamera")
+            # field of view. Even losing a grip must leave the frame available.
+            page.click("#ar")
             page.wait_for_function("sent.at(-1)?.mode==='ar-local'")
             result = page.evaluate("""() => {
                 const head=xrFrame.getViewerPose().transform;
@@ -377,20 +405,47 @@ class ControllerHUD(unittest.TestCase):
                 const waiting=[pixel(164,150),pixel(164,110),sent.length-start];
                 missing=false;
                 const pad=session.inputSources[1].gamepad;
-                pad.axes=[0,0,0,-1];
-                step(360,low);
+                pad.buttons[3]={pressed:true};pad.axes=[0,0,0,0];step(350,low);
+                pad.axes=[0,0,0,-1];step(360,low);
                 const live=[pixel(164,129),pixel(164,110),gl.getError()];
                 const events=sent.slice(start);
                 session.end();
                 return {waiting,live,events};
             }""")
             self.assertEqual(errors, [])
-            self.assertEqual(result["waiting"], [255,255,0])
-            self.assertEqual(result["live"], [255,255,0])
+            self.assertEqual(result["waiting"][::2], [255,0])
+            self.assertEqual(result["live"][::2], [255,0])
             self.assertTrue(any(m.get("mm")==51 for m in result["events"]))
             pose=next(m for m in result["events"] if m.get("source")=="Passthrough hands")
             self.assertAlmostEqual(pose["p"][1],.35*.3/.8,places=5)
             self.assertLess(pose["q"][0],0)
+            # A new pairing can stream directly, with no scene request.
+            page.goto("https://controller.test/?stream#stream")
+            page.evaluate("""receive({type:"settings",aspect:2,mm:50,filmHeight:18,scale:1,clip:[.1,100],shift:[0,0]})""")
+            page.click("#desktop")
+            page.select_option("#source","head")
+            page.click("#ar")
+            page.wait_for_function("sent.some(m=>m.mode==='desktop')")
+            page.evaluate("""async () => {
+                const c=document.createElement("canvas"),ctx=c.getContext("2d");
+                ctx.fillStyle="#00ff00";ctx.fillRect(0,0,c.width,c.height);
+                socket.onmessage({data:await new Promise(r=>c.toBlob(r))});
+            }""")
+            page.wait_for_function("sent.some(m=>m.action==='decoded')")
+            stream=page.evaluate("""async () => {
+                const T=await import("/three.module.js");
+                const transform={position:new T.Vector3(),orientation:new T.Quaternion(),matrix:new T.Matrix4().elements};
+                const views=["left","right"].map(eye=>({eye,transform,
+                    projectionMatrix:new T.PerspectiveCamera(80,1,.1,100).projectionMatrix.elements}));
+                step(110,{getViewerPose:()=>({transform,views}),getPose:()=>null});
+                const pixel=new Uint8Array(4);
+                gl.readPixels(160,160,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+                return {sent,pixel:[...pixel]};
+            }""")
+            self.assertEqual(errors, [])
+            self.assertEqual(stream["pixel"], [0,255,0,255])
+            self.assertTrue(any(m.get("source")=="Passthrough head" for m in stream["sent"]))
+            self.assertFalse(any(m.get("action")=="scene" for m in stream["sent"]))
             browser.close()
 
     def test_room_depth_and_exposure(self):

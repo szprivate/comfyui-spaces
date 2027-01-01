@@ -8,31 +8,38 @@ Use a phone or Quest as a camera in Image Viewer’s 3D space. Each take is an i
 
 Open **Window → Virtual Camera** in 3D. Choose a perspective camera under **Start from**, or use the current view. **Camera rig** creates a moving platform. **Lens** controls the shot and **Tracking** controls smoothing, scale, horizon and axis locks. While paired, the connection and recording controls stay at the top. Expand **Takes** to open a saved camera.
 
-For a Quest, set up **Quest scene** before pairing. Use **Quest USB** with a data cable or **Pair device · Wi-Fi** with trusted HTTPS. In Quest Browser, **Enter VR** puts you inside the scene to film it. **Passthrough · Place** lets you position the model in your room. **Passthrough · Camera** opens the director’s frame directly.
+For a Quest, set up **Quest scene** before pairing. Use **Quest USB** with a data cable or **Pair device · Wi-Fi** with trusted HTTPS. In Quest Browser, choose a tracking source and camera view. **Enter AR** opens Passthrough with the frame visible. **Enter VR** opens an immersive workspace.
+
+![Quest camera setup with desktop streaming selected](../images/quest-start.png)
+
+- **Load scene** transfers the geometry and animation that you enabled in Spaces. Quest renders the virtual scene in stereo. Wait for **Scene ready**.
+- **Stream desktop** shows the live camera picture inside the frame. It skips scene transfer and works with large projects. Expect some delay. The picture is flat and the rest of the room stays visible in AR.
+
+Exit the immersive session to change the view or tracking source.
 
 ## Send an animated scene to Quest
 
 1. Set a short playback range for a first test. Wait for imported models and textures to finish loading.
 2. In **Quest scene → Send**, choose **Animated scene**. Under **Include**, choose **Visible scene**, or select objects or groups in the Outliner and choose **Selected objects**. Groups include their visible descendants. A selection with no supported meshes produces a warning.
 3. **Texture maps** starts off. Choose **512 px** for a first textured preview. Higher values increase transfer and GPU memory. Full-scene sharing also includes a supported sky panorama when textures are enabled.
-4. Pair and wait for **Scene ready** in Quest Browser. Scrub or play the Spaces timeline. The headset renders the transferred motion locally and follows the desktop playhead. Frames outside the transferred range hold the closest end pose.
+4. Pair, choose **Load scene** and wait for **Scene ready** in Quest Browser. Scrub or play the Spaces timeline. The headset renders the transferred motion locally and follows the desktop playhead. Frames outside the transferred range hold the closest end pose.
 5. After edits, open **Quest scene → Update scene**. This sends changed data and uses the current selection and playback range. Stop recording before updating. Disconnect to change the transfer mode or texture size.
 
 The headset receives a renderable copy, including indexed meshes, instances, materials, lights, bone poses and blendshape weights. Spaces samples transforms after evaluating constraints, rigs and imported clips. The original project, source paths and scripts stay on the computer. The separate desktop picture can show everything in the viewport, even with selected-object transfer.
 
-Animated transfers support up to one million triangles including instances, 1,024 meshes, 4,096 transforms, 16 lights and 18,000 frames. Geometry and motion also have separate size limits of 32 and 16 MiB. Texture sharing is limited to 32 supported material maps within a compressed size budget. Custom shaders, path tracing, baked vertex caches, video playback on surfaces and desktop post effects can differ or be absent. Reduce the selection or shorten the playback range if preparation fails.
+Animated transfers support up to one million triangles including instances, 1,024 meshes, 4,096 transforms, 16 lights and 18,000 frames. Spaces caps the encoded scene at 80 MiB, geometry at 32 MiB and motion at 16 MiB. The headset needs memory for the received data, decoded assets and graphics buffers. Texture sharing is limited to 32 supported material maps within a compressed size budget. Custom shaders, path tracing, baked vertex caches, video playback on surfaces and desktop post effects can differ or be absent. Reduce the selection or shorten the playback range if preparation fails.
 
-For heavy scenes, **Snapshot** shares a static preview of up to 65,000 triangles, with optional 256 px base colour thumbnails. **Monitor only** skips the 3D transfer and uses the desktop picture. Passthrough needs a local model.
+For heavy scenes, **Snapshot** shares a static preview of up to 65,000 triangles, with optional 256 px base colour thumbnails. **Monitor only** skips the 3D transfer and uses the desktop picture. Choose **Stream desktop** on Quest when using **Monitor only**.
 
 ## Control the timeline from Quest
 
-In **Enter VR** or **Passthrough**, look just above the centre of your view for **Timeline**. Point either hand or controller at it. A mint dot shows where you are pointing. Pinch or pull the trigger to open the controls at eye level. They stay still as you look along the bar and follow you when you turn away or walk away.
+In AR, find **Timeline** below the frame. If lens settings are open, select **Done** first. In VR, look just above the centre of your view. Point either hand or controller at the bar. A mint dot shows where you are pointing. Pinch or pull a trigger to open the controls.
 
 ![Expanded Quest timeline with the playback range, scrub bar and frame controls](../images/quest-timeline.png)
 
 - **Play / Pause** controls the Spaces playhead. The three numbers show the range start, current frame and range end.
 - Hold a pinch or trigger and drag along the bar to scrub. Scrubbing pauses playback. Use **−1** and **+1** for precision or **Start** and **End** to jump.
-- Select **Hide** to return the pinch and trigger gestures to camera control or room placement. Playback can continue with the bar closed.
+- Select **Hide** to collapse the controls. Playback can continue with the bar closed.
 
 With Quest Touch controllers, use these shortcuts even when the bar is closed.
 
@@ -46,35 +53,32 @@ During a take the recording controls the clock. Timeline commands become availab
 
 ## Quest 3 Passthrough
 
-In Quest Browser, choose **Two hands** to aim with both controllers. The headset renders the virtual scene locally in both Passthrough modes. The monitor source selector applies only to VR. After the transfer, choose **Passthrough · Camera** to start filming or **Passthrough · Place** to position the scene first. Allow immersive AR if asked. Passthrough requires WebXR immersive AR support on a secure origin. Start in a clear area with the headset boundary enabled.
+Choose **Enter AR** and allow immersive AR in Quest Browser. Keep the headset boundary enabled in a clear area.
 
-If the old Timeline still appears in a corner without **Camera**, [update the installed desktop app](../../install.md#update-spaces-desktop), restart the ComfyUI server that serves Spaces, close the old Quest Browser tab and pair again.
+### Frame and record
 
-The lens affects the entire virtual scene, including the area outside the outline. The real room stays visible through gaps in the model. Switching to **Camera** adds the recording boundary and locks placement. It keeps the same stereo view.
+![Upper frame controls for recording, lens settings and frame visibility](../images/quest-camera.png)
 
-### Place the scene
+1. With **Both controllers**, hold the grips in front of you about 32 cm apart. Move the pair together to aim and raise one hand to roll. The controls rotate with the frame. The camera looks from your eyes through the midpoint of the grips. Choose **Headset** to centre the frame on your gaze, or either grip to aim with one hand.
+2. Point at **REC** and pull a trigger or pinch. Select **STOP** to save. The right trigger away from the controls is a shortcut for both actions. A red rim indicates recording. Squeeze the left grip to save a still pose.
+3. **Hide frame** removes the outline while tracking continues. Select **Show frame** to restore it. Hold the right grip to magnify the view for inspection. This leaves the recorded focal length unchanged.
 
-- The model appears about 1.3 metres ahead, scaled to 80 cm along its longest axis. Walk around it or play the animation from Spaces.
-- Hold one trigger or pinch and move your hand to reposition the model. Release to leave it in place.
-- Hold both triggers or pinch with both hands. Spread or close your hands to resize the model and turn the pair to rotate it. Turn with the left stick. Hold a trigger while moving the right stick up or down to resize the model.
-- Squeeze a controller grip to bring the model back in front of you. Exit the immersive session to switch back to **Enter VR**.
+### Move during a take
 
-Placement lasts for this session. It does not edit the scene or snap objects to real surfaces.
+- Push the left stick to move forward, back or sideways. Use the right stick to turn or change height.
+- Select **Lens** or click the right stick. Flick left or right to choose a setting, then push up or down to adjust it. The left stick still moves the camera.
+- Select **Done** or click the right stick again. Let it return to centre before moving. With hand tracking, adjust the lens on the computer.
 
-### Film the placed scene
+### Position a loaded scene
 
-![Passthrough toolbar with Timeline and Camera](../images/quest-camera.png)
+The model starts about 1.3 metres ahead and measures 80 cm along its longest axis. The lens affects the entire virtual scene, including the area outside the frame. The real room stays visible through gaps.
 
-1. If the toolbar says **Place**, you are already in Camera mode. Otherwise point at **Camera** beside **Timeline** and pinch or pull a trigger. If the timeline is expanded, select **Hide** first. The model stays fixed while you film.
-2. Hold the Touch controllers about 32 cm apart. Move the pair together to aim the outline. Raise one controller to roll it. The shot starts at your eye position and points through the midpoint between the controllers. Walk to change perspective. **Head** centres the frame on your gaze. **Left grip** or **Right grip** uses one controller to aim. The left trigger clears the movement offset.
-3. Point away from the toolbar and use the right trigger or right pinch to start a take. Repeat to stop and save. Squeeze the left grip to save a still camera pose. The left stick moves the virtual camera and the right stick controls the [lens](#quest-3).
-4. Select **Place** to adjust the scene again. While recording, stop and save first.
+- While idle, hold the left trigger or pinch with your left hand and drag the model. Add the right trigger or a second pinch to resize and rotate it with both hands. Release to leave it in place.
+- While holding the left trigger, turn with the left stick or resize with the right stick. Squeeze a grip to reset the model in front of you.
 
-#### Check the shot
+Placement lasts for this session. It leaves the original scene unchanged.
 
-Hold the **right grip** in Camera to magnify the virtual scene and the guide together for inspection. Release to return to the original view. The recorded focal length stays the same. A red border indicates recording.
-
-In either mode, release the triggers and flick the **right stick** left or right to select a lens setting. Push up or down to adjust it. With hand tracking, set the same values in **Virtual Camera → Lens** on the computer.
+### Lens settings
 
 | Setting | Effect |
 | --- | --- |
@@ -83,9 +87,9 @@ In either mode, release the triggers and flick the **right stick** left or right
 | F-stop | Choose a low number such as 1.8 for shallow focus. Zero disables blur. |
 | EV | Brightens or darkens the preview only. |
 
-Passthrough estimates depth of field from the virtual scene depth. Transparent objects and fine edges can look different in a final render. The take records motion and field of view over time. Focus distance, f-stop and preview EV are saved as single values when you stop.
+With **Load scene**, Passthrough estimates depth of field from the virtual scene depth. Transparent objects and fine edges can look different in a final render. The take records motion and field of view over time. Focus distance, f-stop and preview EV are saved as single values when you stop.
 
-Spaces converts the camera position and orientation back into scene coordinates, including when you turn the model or scale it down to tabletop size. Model scale sets the camera’s travel distance in Passthrough. **Units per metre** applies in VR. The Quest keeps the room view local. The saved take contains the virtual camera animation, with no passthrough video.
+Spaces converts the camera position and orientation back into scene coordinates, including when you turn the model or scale it down to tabletop size. Model scale sets travel distance in local AR. **Units per metre** applies to streaming and VR. The Quest keeps the room view local. The saved take contains the virtual camera animation, with no passthrough video.
 
 ## Camera rigs
 
@@ -122,7 +126,7 @@ Running `python install.py install --devices` checks for an existing Android Deb
 1. Enable Developer Mode for your headset in the Meta Horizon app. Meta may require developer account verification.
 2. Connect the Quest with a USB data cable. Put on the headset and allow USB debugging for your own Mac when prompted, which can happen on the first **Quest USB** click. If prompted during pairing, click **Quest USB** again after approval. Leave only the Quest connected as an Android device. For diagnostics with the private Mac copy, run `~/.imageviewer/platform-tools/36.0.2-darwin/adb devices`.
 3. In a 3D scene, choose **Window → Virtual Camera**. Choose what to send under **Quest scene** and click **Quest USB**. The viewer forwards only the controller service and asks the headset to open it. If needed, open **http://localhost:9443** manually in Quest Browser.
-4. Enter the six digits on the Mac, press **Connect**, then wait for **Scene ready** and select **Enter VR**, **Passthrough · Place** or **Passthrough · Camera**. Keep the cable connected and clear of your feet. Click **Disconnect** when finished.
+4. Enter the six digits on the Mac, press **Connect**, choose a camera view, then select **Enter AR** or **Enter VR**. Keep the cable connected and clear of your feet. Click **Disconnect** when finished.
 
 On subsequent sessions start at step 3. For the following commands substitute the full path above if using the private copy. If port 9443 is occupied, check `adb -d reverse --list`. Image Viewer will not overwrite an existing mapping. If an interrupted session left its own mapping behind, remove it with `adb -d reverse --remove tcp:9443`.
 
@@ -177,15 +181,15 @@ The icon opens the controller address without the previous pairing token. Keep t
 
 ![Landscape browser viewfinder with Move and Look sticks](../images/virtual-camera-phone.png)
 
-### Quest 3
+### Quest 3 in VR
 
 1. In **Window → Virtual Camera**, choose the starting camera and set **Quest scene → Send** to **Animated scene**. Pair over USB or Wi-Fi.
-2. In Quest Browser, select **Two hands** and **Quest preview**. Wait for **Scene ready**, select **Enter VR** and allow immersive VR. Keep the headset boundary enabled in a clear play area.
+2. In Quest Browser, select **Both controllers** and **Load scene**. Wait for **Scene ready**, select **Enter VR** and allow immersive VR. Keep the headset boundary enabled in a clear play area.
 3. Hold both controllers or tracked hands in front of you, level and about 32 cm apart. The first pose sets the starting camera and neutral wrist angle. Use the left trigger to recenter.
 4. Look around the scene with your head. Frame the shot with your hands. Move both together to move the camera, turn the pair to pan, tip both wrists to tilt, or lift one hand to roll. The monitor stays the same physical size when you spread your hands. Bring it closer to see it larger.
 5. Keep both hands visible. If tracking drops, the monitor hides and the camera stops receiving poses. A gap over 1.5 seconds ends a take. Use controllers for the buttons and sticks below.
 
-Choose **Head** to film where you look, or **Left grip** or **Right grip** to use a single controller. In these modes the monitor faces you and can sit above one grip.
+Choose **Headset** to film where you look, or **Left grip** or **Right grip** to use a single controller. In these modes the monitor faces you and can sit above one grip.
 
 | Control | Action |
 | --- | --- |
@@ -198,8 +202,8 @@ Choose **Head** to film where you look, or **Left grip** or **Right grip** to us
 
 #### Which monitor should I use?
 
-- **Quest preview** draws the monitor from the current pose on the headset each VR frame. Use it for responsive framing. Set **Smoothing (ms)** to **0** for direct tracking on the desktop too.
-- **Desktop feed** streams the camera gate from Spaces. Choose it to check desktop shading, axis locks, horizon lock or the smoothed take. Encoding and transport add delay. Without supported shared meshes, this is the only feed and the surrounding VR space is empty.
+- **Load scene** draws the monitor from the current pose on the headset each VR frame. Use it for responsive framing. Set **Smoothing (ms)** to **0** for direct tracking on the desktop too.
+- **Stream desktop** streams the camera gate from Spaces. Choose it to check desktop shading, axis locks, horizon lock or the smoothed take. Encoding and transport add delay. The surrounding VR space stays empty.
 
 Both use the shot’s aspect ratio and lens. A free perspective view uses the active pane. Use **Animated scene** to see motion in the VR world and on the local monitor. A static **Snapshot** requires pairing again to refresh.
 

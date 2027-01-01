@@ -22,10 +22,27 @@ header{justify-content:space-between}
 button,select,#status,footer{font:600 13px system-ui;background:var(--glass,#171d25);color:inherit;border:1px solid #ffffff36;border-radius:12px;box-shadow:0 2px 8px #0003}
 button,select{min-height:42px;min-width:42px;padding:0 12px;white-space:nowrap;touch-action:none}
 select{font-size:16px}
-#vrControls{position:absolute;display:flex;gap:6px;justify-content:center;flex-wrap:wrap;width:100%;top:56px;left:50%;transform:translateX(-50%)}
-#arHelp,#timelineHelp{flex-basis:100%;text-align:center;text-shadow:0 1px 3px #000;background:var(--glass);padding:5px}
-#vr,#ar,#arCamera{background:#83f0d7;color:#11161a}
-#vr:disabled,#ar:disabled,#arCamera:disabled{opacity:.55}
+#vrControls{--mint:#83f0d7;position:fixed;inset:0;overflow:auto;touch-action:pan-y;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 0,#172d33,transparent 70%),#090e14;padding:24px}
+.quest{width:min(580px,100%);background:#121b24;border:1px solid #ffffff20;border-radius:24px;padding:32px;box-shadow:0 20px 70px #0005}
+.quest h1{font-size:30px;letter-spacing:-.03em;margin:8px 0 24px}
+.quest small{color:var(--mint);letter-spacing:.14em;font-weight:700}
+.quest label{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;gap:12px}
+.quest label,.quest legend{font-size:16px;font-weight:600}
+.quest select{min-width:50%;background:#0b131b}
+.quest fieldset{margin:0;padding:0;border:0;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.quest legend{padding:0;margin-bottom:10px}
+.quest button{font-size:16px;min-height:48px}
+.quest fieldset button{padding:16px;white-space:normal;text-align:left;line-height:1.4}
+.quest fieldset span{display:block;color:#b9cad8;font-size:14px;font-weight:400;margin-top:5px}
+.quest fieldset button::before{content:"";float:right;width:12px;height:12px;border:2px solid #8394a3;border-radius:50%;margin:4px 0 0 5px}
+.quest [aria-pressed=true]::before{border-color:var(--mint);background:var(--mint);box-shadow:inset 0 0 0 3px #123d39}
+.quest p{margin:18px 0;color:#c7d6e0;line-height:1.5}
+#questStatus{color:var(--mint)}
+#ar,#vr{width:100%}
+#ar{background:var(--mint);color:#08231d}
+#vr{background:none;box-shadow:none;border:0;color:#bad0db;font-size:14px}
+.quest button:disabled{opacity:.5}
+@media(max-height:520px){#vrControls{padding:6px}.quest{padding:14px 22px}.quest p,.quest h1,.quest label{margin:5px 0}.quest h1{font-size:21px}.quest fieldset button{padding:8px}.quest button{min-height:40px}}
 button:active,button[aria-pressed=true]{color:var(--mint);border-color:var(--mint);background:#123d39eb}
 #status{padding:7px 12px;font-size:12px;font-weight:500;max-width:45%;text-align:center}
 #full{font-size:21px;padding:0 8px}
@@ -70,16 +87,25 @@ section{gap:4px}footer{bottom:48px}
 <div class="pad" id="move"><span>MOVE</span></div><div class="pad" id="look"><span>LOOK</span></div>
 <section><button id="motion">Motion</button><button id="reset">Recenter</button>
 <button id="rec">● Rec</button><button id="still">Save pose</button></section>
-<div id="vrControls"><select aria-label="Track camera with" id="source"><option value="hands">Two hands</option><option value="head">Head</option><option value="left">Left grip</option><option value="right">Right grip</option></select>
-<select aria-label="VR monitor picture" id="feed"><option value="local">Quest preview</option><option value="desktop">Desktop feed</option></select>
-<button id="vr">Enter VR</button><button id="ar" hidden disabled>Passthrough · Place</button>
-<button id="arCamera" hidden disabled>Passthrough · Camera</button>
-<small id="timelineHelp">Point at Timeline and pinch or pull a trigger. A plays or pauses, B returns to start, X and Y step frames.</small>
-<small id="arHelp" hidden>Passthrough · Right stick adjusts the lens in both modes. Choose Camera to aim the outline with your controllers. Monitor source applies to VR only.</small></div>
+
 <footer id="sliders" hidden><label><span id="mmLabel">mm</span><input id="mm" type="range" min="5" max="250"></label>
 <label><span id="focusLabel">Focus</span><input id="focus" type="range" min=".1" max="30" step=".1"></label>
 <label><span id="apertureLabel">F-stop</span><input id="aperture" type="range" min="0" max="22" step=".1"></label></footer>
 </div></main>
+<div id="vrControls" hidden>
+<div class="quest">
+<small>SPACES &nbsp; / &nbsp; QUEST</small>
+<h1>Virtual Camera</h1>
+<label>Track camera with <select id="source"><option value="hands">Both controllers</option><option value="head">Headset</option><option value="left">Left grip</option><option value="right">Right grip</option></select></label>
+<fieldset><legend>Camera view</legend>
+<button id="local" aria-pressed="false" disabled>Load scene<span>Explore the 3D scene in your room. Renders on Quest.</span></button>
+<button id="desktop" aria-pressed="false" disabled>Stream desktop<span>See the live camera feed in the frame. No scene download.</span></button>
+</fieldset>
+<p>Move with the left stick. Turn or change height with the right stick. Click it to enter or leave lens settings.</p>
+<p role="status" id="questStatus">Connecting…</p>
+<button id="ar" disabled>Enter AR</button>
+<button id="vr" disabled>Enter VR</button>
+</div></div>
 <div id="rotate"><strong>Turn your phone sideways</strong>Unlock portrait orientation to use the 16:9 viewfinder.</div><form id="login" hidden><label for="code" id="prompt">Enter the six-digit Image Viewer code</label><input id="code" inputmode="numeric" placeholder="000000" autocomplete="off" required autofocus><button>Connect</button></form>
 <dialog id="install" aria-labelledby="install-title">
 <strong id="install-title">Use Virtual Camera without tabs</strong>

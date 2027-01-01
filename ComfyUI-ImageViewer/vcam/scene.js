@@ -224,5 +224,14 @@ export function roomPlacement(T,world) {
         world.position.copy(pivot).multiplyScalar(-scale).applyQuaternion(world.quaternion).add(anchor);
         world.visible=true;
     }
-    return {reset,select,update};
+    // Move the scene inversely around the eye. Persist this in the placement
+    // anchor so a subsequent grab still pivots at the controller.
+    function travel(eye,delta,angle) {
+        if(!ready) return;
+        yaw+=angle;
+        anchor.sub(eye).applyAxisAngle(up,angle).add(eye).sub(delta);
+        world.quaternion.setFromAxisAngle(up,yaw);
+        world.position.copy(pivot).multiplyScalar(-scale).applyQuaternion(world.quaternion).add(anchor);
+    }
+    return {reset,select,update,travel};
 }

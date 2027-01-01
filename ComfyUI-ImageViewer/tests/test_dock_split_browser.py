@@ -368,6 +368,7 @@ class DockSplitTests(unittest.TestCase):
             window.WebSocket=class {
                 constructor(){this.readyState=1;this.bufferedAmount=0;window.socket=this;}
                 send(x){
+                    if(x instanceof Blob) {window.streamed=x.type;return;}
                     if(typeof x!=='string') return;
                     const m=JSON.parse(x);
                     messages.push(m);
@@ -381,13 +382,20 @@ class DockSplitTests(unittest.TestCase):
         body.get_by_text("Quest USB", exact=True).click()
         pg.evaluate("""() => {
             socket.onmessage({data:JSON.stringify({event:'paired'})});
-            input({action:'scene'});
+            input({action:'preview',mode:'standby'});
+            window.streamed=null;
+            input({action:'preview',mode:'desktop'});
+            input({action:'transport',command:'seek',frame:3});
         }""")
+        pg.wait_for_function("messages.some(m=>m.type==='timeline' && m.frame===3)",timeout=5000)
+        pg.wait_for_function("window.streamed==='image/jpeg'",timeout=5000)
+        self.assertFalse(pg.evaluate("messages.some(m=>m.type==='beginScene')"))
+        pg.evaluate("input({action:'scene'})")
         pg.wait_for_function("messages.some(m=>m.type==='endScene')", timeout=10000)
         body.get_by_text("12 frames", exact=True).wait_for(timeout=5000)
         self.assertTrue(pg.evaluate("messages.some(m=>m.type==='scenePart' && m.data.includes('motion'))"))
         pg.evaluate("""() => {
-            input({action:'preview',mode:'ar'});
+            input({action:'preview',mode:'standby'});
             __panel.setFrame(6);
             messages.length=0;
         }""")
@@ -417,7 +425,7 @@ class DockSplitTests(unittest.TestCase):
         self.assertFalse(pg.evaluate("messages.some(m=>m.key?.startsWith('geometries/'))"))
         pg.wait_for_function("messages.some(m=>m.type==='settings' && !m.recording)", timeout=5000)
         pg.evaluate("""() => {
-            input({action:"preview",mode:"ar"});
+            input({action:"preview",mode:"standby"});
             input({mm:50,focus:2.5,aperture:1.8,ev:-1});
             input({action:"preview",mode:"ar-local"});
             input({p:[4,3,2],q:[0,0,0,1],source:"Passthrough hands",filtered:true});
@@ -429,7 +437,7 @@ class DockSplitTests(unittest.TestCase):
         body.get_by_text("Stop & save",exact=True).click(timeout=5000)
         saved = pg.evaluate("""() => {
             const take=__panel.previzScene().items.at(-1);
-            input({action:"preview",mode:"ar"});
+            input({action:"preview",mode:"standby"});
             return [take.kind,take.tracks.position[0].v,take.focusDistance,take.fStop,take.previewEV];
         }""")
         self.assertEqual(saved, ["camera",[4,3,2],2.5,1.8,-1])

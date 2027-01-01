@@ -68,7 +68,7 @@ export function placeMonitor(T, monitor, head, left, right, aspect, rig=null) {
 const gateDistance=1.15;
 const gateHeight=aspect=>Math.min(.48,.76/aspect);
 
-// Keep the lens controls steady while the separate outline follows the hands.
+// Physical gate size used for stereo optics and the projected outline.
 export function placeFrame(frame,head,aspect,expanded) {
     const height=expanded ? Math.min(.91,1.48/aspect) : gateHeight(aspect);
     frame.scale.set(height*aspect,height,1);
@@ -373,16 +373,17 @@ export function createLensHud(T,monitor,send,director=false) {
         strip.renderOrder=9902;
     }
     let last;
-    function update(axes,time,settings) {
-        const change=stick.update(monitor.visible ? axes : null,time,settings);
-        if (!monitor.visible) return;
+    function update(axes,time,settings,enabled=true,gate=monitor) {
+        strip.visible=enabled && monitor.visible;
+        const change=stick.update(strip.visible ? axes : null,time,settings);
+        if (!strip.visible) return;
         if (change) {
             send(change);
             Object.assign(settings,change);
         }
         // Cancel the parent's nonuniform scale to keep text readable in portrait.
-        const width=Math.min(director ? .94 : .44,Math.max(director ? .70 : .29,monitor.scale.x));
-        strip.scale.set(width/monitor.scale.x,width*canvas.height/canvas.width/monitor.scale.y,1);
+        const width=Math.min(director ? .94 : .44,Math.max(director ? .70 : .29,gate.scale.x));
+        strip.scale.set(width/gate.scale.x,width*canvas.height/canvas.width/gate.scale.y,1);
         strip.position.y=-.5-strip.scale.y*.56;
         const {mm,focus,aperture,ev=0}=settings;
         const signature=[stick.selected,mm,focus,aperture,ev,settings.recording].join("/");

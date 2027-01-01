@@ -130,7 +130,7 @@ export function initVirtualCamera(panel) {
     const focus=number(lensBox,"Focus distance",.01,10000,5,.1);
     const aperture=number(lensBox,"F-stop (0 = off)",0,64,0,.1);
     const ev=number(lensBox,"Passthrough preview (EV)",-6,6,0,.1);
-    add(lensBox,"small","In Passthrough the lens affects the whole virtual scene. EV affects the preview only.");
+    add(lensBox,"small","In AR with Load scene, the lens affects the whole virtual scene. EV affects the preview only.");
     const tracking=section("Tracking");
     const scale=number(tracking,"Units per metre",.1,100,1,.1);
     const smooth=number(tracking,"Smoothing (ms)",0,1500,60,10);
@@ -268,12 +268,12 @@ export function initVirtualCamera(panel) {
         scope.disabled=!!session?.busy || !!session?.samples;
         disconnect.hidden=!session;
         pair.hidden=quest.hidden=!!session;
-        center.hidden=actions.hidden=!session?.paired || !!session?.placing;
+        center.hidden=actions.hidden=!session?.paired || !!session?.standby;
         bar.classList.toggle("live",!!session?.paired);
         start.hidden=!!session?.paired;
         update.hidden=!session?.sceneSent || share.value!=="animated";
         update.disabled=!!session?.busy || !!session?.samples;
-        edit.disabled=!!session?.busy || !!session?.samples || !!session?.placing || !!session?.roomCamera;
+        edit.disabled=!!session?.busy || !!session?.samples || !!session?.standby || !!session?.roomCamera;
         scale.disabled=!!session?.roomCamera;
         center.disabled=record.disabled=still.disabled=!session?.pose || !!session?.busy;
         still.disabled ||= !!session?.samples;
@@ -320,7 +320,7 @@ export function initVirtualCamera(panel) {
         timeline(session,true);
         const {base,view,entry,cam}=session;
         const [w,h]=S.cameraResolution(base);
-        const aspect=entry || session.roomCamera || session.placing ? w/h : viewfinderRect(view,null)?.aspect || cam.aspect;
+        const aspect=entry || session.roomCamera ? w/h : viewfinderRect(view,null)?.aspect || cam.aspect;
         send({type:"settings",aspect,ev:+ev.value,smoothing:+smooth.value,constrained:constrained(session),filmHeight:pictureOnFilm(base,w/h)[1],
             shift:shiftOf(base),clip:entry ? clipOf(base) : [cam.near,cam.far],recording:!!session.samples,mm:+focal.value,focus:+focus.value,aperture:+aperture.value,
             scale:+scale.value,edit:edit.checked});
@@ -450,7 +450,7 @@ export function initVirtualCamera(panel) {
         return {start,end:Math.max(start,clamp(panel.playbackRange?.end??bounds.max))};
     }
     function timeline(s,force=false) {
-        if(!s.sceneSent) return;
+        if(!s.quest) return;
         const frame=panel.currentFrame||0;
         const rate=s.samples ? s.scene.fps : panel.isPlaying ?
             (panel.fps||s.scene.fps)*speedFactor(panel.playbackSpeed())*(panel.direction||1) : 0;
@@ -462,7 +462,7 @@ export function initVirtualCamera(panel) {
     // Only the active 3D tab owns the clock. Recording drives it directly
     // from tracking timestamps and must never be interrupted by a seek.
     function transport(s,d) {
-        if(!s.sceneSent || s.busy || s.samples || !panel.isPrevizTab()) return;
+        if(!s.quest || s.busy || s.samples || !panel.isPrevizTab()) return;
         const {start,end}=playbackRange(s);
         const current=panel.currentFrame||0;
         if(d.command==="toggle") {
@@ -575,11 +575,11 @@ export function initVirtualCamera(panel) {
             if (session!==s || scene()!==s.scene || busy || s.busy || s.localPreview ||
                 now-last<(s.desktopPreview ? 33 : 100) || s.ws.bufferedAmount>150000 ||
                 (s.inFlight!=null && now-s.inFlight<500) || !src.width || !src.height) return;
-            const frame=s.sceneSent ? viewfinderRect(s.view,s.entry?.item) :
+            const frame=s.quest ? viewfinderRect(s.view,s.entry?.item) :
                 {x:0,y:0,w:src.width,h:src.height,aspect:src.width/src.height};
             if (!frame) return;
             last=now; busy=true;
-            const width=Math.min(s.sceneSent ? 960 : 480,800*frame.aspect);
+            const width=Math.min(s.quest ? 960 : 480,800*frame.aspect);
             canvas.width=Math.max(1,Math.round(width));
             canvas.height=Math.max(1,Math.round(width/frame.aspect));
             try {
@@ -599,8 +599,8 @@ export function initVirtualCamera(panel) {
         const now=performance.now(), v=s.view;
         if (v._rendering || !panel.isPanelDocked("vcam") || s.cam!==v.activeCameraObject()) return stop("Camera changed");
         if (d.action==="scene") {
-            if (s.sceneSent) return;
-            s.sceneSent=true;
+            if(s.busy || s.samples) return send({type:"sceneError",message:"Finish the current take or transfer first."});
+            s.quest=s.sceneSent=true;
             void upload(s);
             return;
         }
@@ -609,22 +609,20 @@ export function initVirtualCamera(panel) {
             return;
         }
         if(s.busy && ["record","still","move"].includes(d.action)) return;
-        if (d.action==="preview" && s.sceneSent) {
-            const placing=d.mode==="ar", roomCamera=d.mode==="ar-local" || d.mode==="ar-desktop";
-            if(placing || roomCamera || s.roomCamera || s.placing) {
-                if(s.samples) save(false);
-                s.pose=null;
-                s.last=undefined;
-                reset();
-            }
-            s.placing=placing;
-            s.roomCamera=roomCamera;
-            if(placing) status.textContent="Quest · Passthrough · Place";
-            else if(roomCamera) status.textContent="Passthrough · Waiting for camera";
-            else if(d.mode==="browser") status.textContent="Paired · ready";
-            s.localPreview=placing || d.mode==="ar-local" || d.mode==="local";
+        if (d.action==="preview" && (s.sceneSent || ["desktop","standby"].includes(d.mode))) {
+            // A Quest can stream without ever requesting a model. Reset
+            // tracking when switching between absolute and relative poses.
+            if(s.samples) save(false);
+            s.quest=true;
+            s.standby=d.mode==="standby";
+            s.roomCamera=d.mode==="ar-local";
+            s.desktopPreview=d.mode==="desktop";
+            s.localPreview=!s.desktopPreview;
+            s.pose=null;
+            s.last=undefined;
+            reset();
+            status.textContent=s.standby ? "Quest · Choose a camera view" : "Quest · Waiting for camera";
             refresh();
-            s.desktopPreview=d.mode==="desktop" || d.mode==="ar-desktop";
             sync();
             s.inFlight=null;
             v.requestRender();
@@ -634,7 +632,7 @@ export function initVirtualCamera(panel) {
         for(const [key,field] of [["mm",focal],["focus",focus],["aperture",aperture],["ev",ev]]) {
             if (Number.isFinite(d[key])) field.value=Math.min(+field.max,Math.max(+field.min,d[key]));
         }
-        if (s.placing) return;
+        if (s.standby) return;
         if (d.action==="decoded") {s.inFlight=null;return;}
         if (d.action==="recenter") return recenter();
         if (d.action==="rebase") return reset();
