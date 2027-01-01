@@ -257,7 +257,7 @@ class BrowserTests(unittest.TestCase):
         canvas.hover(position={"x": 330, "y": 95})
         pg.keyboard.press("Tab")
         pg.keyboard.type("qa")
-        self.assertEqual(options.all_inner_texts(), ["Shot QA", "Sequence QA"])
+        self.assertEqual(options.all_inner_texts(), ["Shot QA", "Sequence QA", "Technical QA"])
         pg.keyboard.press("ArrowDown")
         pg.keyboard.press("Enter")
         review = canvas.locator('[data-kind="sequence"]')
@@ -704,6 +704,68 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(pg.evaluate("plates"), [["/seq/a.png", "/seq/look.png"]])
         self.assertEqual(self.errors, [])
 
+    def test_automation_subgraph_round_trip(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(6000)
+        pg.on("dialog",lambda d:d.accept())
+        pg.evaluate("""() => {
+            window.team=[];
+            const orig=window.__fetchApi;
+            window.__fetchApi=async (url,opts)=>{
+                if (url==="/imageviewer/automation") {
+                    const {action,data}=JSON.parse(opts.body);
+                    if (action==="team") return Response.json({items:team});
+                    if (action==="publish") { team.push(data); return Response.json({id:data.id}); }
+                    if (action==="fetch") return Response.json(team.find(x=>x.id===data));
+                }
+                return orig(url,opts);
+            };
+            __panel.newSpaceTab("automation");
+        }""")
+        root = self.automation_ui(pg)
+        canvas = root.locator(".au-stage")
+        lib = root.locator(".au-lib")
+        root.locator(".au-empty").get_by_text("Matchmove plates",exact=True).click()
+        canvas.locator("[data-kind=group] .au-head").dblclick()
+        self.assertEqual(canvas.locator(".au-node").count(),10)
+        self.assertEqual(canvas.locator(".au-in .wired").count(),11)
+        root.get_by_text("Create subgraph",exact=True).click()
+        self.assertEqual(canvas.locator(".au-node").count(),2)
+        root.get_by_label("Node name",exact=True).fill("Studio cameras")
+        root.get_by_label("Node name",exact=True).blur()
+        root.get_by_text("Save to library",exact=True).click()
+        lib.get_by_text("Studio cameras · v1",exact=True).wait_for()
+        root.get_by_text("Save to library",exact=True).click()
+        lib.get_by_text("Studio cameras · v2",exact=True).wait_for()
+        root.get_by_text("Publish to team",exact=True).click()
+        lib.get_by_text("Team · Studio cameras · v1",exact=True).click()
+        self.assertEqual(pg.evaluate("team.length"),1)
+        canvas.locator("[data-kind=group]").nth(1).wait_for()
+        root.get_by_text("Expose ports & parameters",exact=True).click()
+        root.get_by_text("In · Track features · Features",exact=True).click()
+        root.get_by_label("Track features · Features",exact=True).wait_for()
+        self.assertEqual(self.errors,[])
+
+    def test_automation_typed_agent_and_storyboard(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(6000)
+        pg.on("dialog",lambda d:d.accept())
+        pg.evaluate("()=>__panel.newSpaceTab('automation')")
+        root = self.automation_ui(pg)
+        root.locator(".au-empty").get_by_text("Storyboard from script",exact=True).click()
+        root.locator(".au-stage [data-kind=group] .au-head").dblclick()
+        root.locator(".au-stage [data-kind=structured] .au-sub").click()
+        root.get_by_text("Add output",exact=True).click()
+        root.get_by_role("combobox",name="Output type 2",exact=True).select_option("int")
+        root.get_by_label("Output 2",exact=True).fill("Scene number")
+        root.get_by_label("Output 2",exact=True).blur()
+        root.locator(".au-stage").get_by_text("Scene number",exact=True).wait_for()
+        root.get_by_role("combobox",name="Execution",exact=True).select_option("batch")
+        root.get_by_role("combobox",name="Agent",exact=True).select_option("spaces")
+        root.get_by_label("Inspect attached media",exact=True).uncheck()
+        self.assertFalse(root.get_by_label("Inspect attached media",exact=True).is_checked())
+        self.assertEqual(self.errors,[])
+
     def test_automation_matchmove_plates(self):
         pg = self.page("tabs")
         pg.set_default_timeout(7000)
@@ -739,7 +801,8 @@ class BrowserTests(unittest.TestCase):
                     return Response.json({state:"done",result:{mode:"free",rms:0.31,focal_px:400,
                         frames:{0:{R,t:[2,0,0]},1:{R,t:[1,0,0]}},points:[{X:[-2,0,5],error:.2}]}});
                 }
-                if (url === "/imageviewer/scene") {
+                if (url.startsWith("/imageviewer/scene")) {
+                    if (!opts?.body) return Response.json({scene:saved[0].scene});
                     saved.push(JSON.parse(opts.body));
                     return Response.json({path:"/out/matchmove.scene.json"});
                 }
@@ -750,18 +813,18 @@ class BrowserTests(unittest.TestCase):
         root = self.automation_ui(pg)
         root.locator(".au-empty").get_by_text("Matchmove plates",exact=True).click()
         root.locator("textarea").fill("/a.mov\n/b.mov\n/c.png")
-        root.locator("[data-kind=matchmove] .au-head").click()
+        root.locator("[data-kind=group] .au-head").click()
         self.assertEqual(root.get_by_role("combobox",name="Agent",exact=True).input_value(),"codex")
         root.get_by_role("combobox",name="Camera motion").select_option("free")
         root.get_by_text("Run all",exact=True).click()
         root.get_by_text("Complete",exact=True).wait_for()
         self.assertEqual(pg.evaluate("tracks"),["/a.mov","/b.mov"])
-        self.assertEqual(pg.evaluate("[tasks.length,tasks[0].kind,saved.length]"),[1,"matchmove",1])
+        self.assertEqual(pg.evaluate("[tasks.length,tasks[0].kind,saved.length]"),[1,"matchmove",2])
         self.assertEqual(pg.evaluate("tasks[0].plates.map(p=>p.images.length)"),[2,2,1])
         self.assertEqual(pg.evaluate("tasks[0].plates[0].landmarks"),[{"uv":[.5,.5],"xyz":[0,0,-5]}])
         self.assertTrue(pg.evaluate("""async () => {
             const {parseScene}=await import("/extensions/viewer/imageViewer_scene3d.js");
-            const scene=parseScene(saved[0].scene);
+            const scene=parseScene(saved[1].scene);
             const [a,b,c]=scene.items.filter(i=>i.kind==="camera" && i.parent);
             return scene.length===2 && scene.fps===25 && a.id===scene.activeCamera &&
                 a.tracks.position[1].v[0]===2 && b.tracks.position[1].v[0]===4 &&
@@ -770,7 +833,7 @@ class BrowserTests(unittest.TestCase):
                 scene.items.some(i=>i.parent===b.id && !i.visible && i.src.path==="/b.mov") &&
                 a.fov!==55 && c.fov===55 && !c.tracks.position && c.reference.src.path==="/c.png";
         }"""))
-        root.locator(".au-state").nth(1).click()
+        root.locator(".au-state").nth(9).click()
         root.get_by_text("3D scene ↗",exact=True).wait_for()
         root.get_by_text("0.31 px RMS",exact=False).wait_for()
         self.assertEqual(self.errors,[])
@@ -808,7 +871,7 @@ class BrowserTests(unittest.TestCase):
         root = self.automation_ui(pg)
         root.get_by_text("Environment to 3D",exact=True).click()
         root.locator("textarea").fill("Desert station at sunset")
-        root.locator("[data-kind=buildScene] .au-head").click()
+        root.locator("[data-kind=group] .au-head").click()
         self.assertEqual(root.get_by_role("combobox",name="Agent",exact=True).input_value(),"codex")
         root.get_by_text("Run all",exact=True).click()
         root.get_by_text("Copy Codex prompt",exact=True).wait_for()

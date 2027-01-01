@@ -144,6 +144,7 @@ from strands_tools import stop  # noqa: F401
 # are already ``@tool``-decorated in their own modules and are left untouched.
 # ---------------------------------------------------------------------------
 from strands import tool as _strands_tool
+from agenty_core.automation import automation_capabilities as _capabilities
 from src.utils.spaces_docs import search_spaces_docs as _search_spaces_docs
 
 # Finding models on Hugging Face, on this machine and in workflow files — what
@@ -370,6 +371,7 @@ _lora_host.install()
 # Info-agent tools – read-only; answers questions about capabilities/models/workflows.
 # ---------------------------------------------------------------------------
 search_spaces_docs = _strands_tool(_search_spaces_docs)
+automation_capabilities = _strands_tool(_capabilities)
 
 INFO_TOOLS: list = [
     search_spaces_docs,
@@ -623,6 +625,7 @@ GENERATE_NEW_WORKFLOW_TOOLS: list = [
 # NOT here — they need the running specialist agents.
 # ---------------------------------------------------------------------------
 ORCHESTRATOR_TOOLS: list = [
+    automation_capabilities,
     search_spaces_docs,
     # Execution / queue / history / diagnostics
     interrupt_execution,

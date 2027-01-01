@@ -1687,7 +1687,7 @@ def create_qa_agent(
     # The QA prompt file is sectioned (## system / ## question / …) because the
     # question templates are data for the caller, not part of the agent's role.
     from src.utils.qa import load_qa_prompts
-    system_prompt = load_qa_prompts().get("system", "") or _load_system_prompt("qa_checker")
+    system_prompt = kwargs.pop("task_prompt", None) or load_qa_prompts().get("system", "") or _load_system_prompt("qa_checker")
     agent = _make_agent(
         role="qa_checker",
         llm=resolved_llm,

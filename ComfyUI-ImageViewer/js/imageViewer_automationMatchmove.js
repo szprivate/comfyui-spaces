@@ -36,7 +36,7 @@ export function relativeSolve(p, solve) {
     return {fov:fovV(focal_px,height),rms,mode,keys,landmarks:[...cells.values()]};
 }
 
-function sameSequence(plate, file) {
+export function sameSequence(plate, file) {
     if (plate.path === file) return true;
     if (plate.kind !== "sequence" || file.length !== plate.path.length) return false;
     const m = /#+(?=\.[^.]+$)/.exec(plate.path);
@@ -50,19 +50,7 @@ function sameSequence(plate, file) {
 export async function trackSet(files, options, job, save, stop, {request,preview,wait}) {
     const single = options.images === "single" ? "1" : "0";
     const solves = job.solves ??= [];
-    async function run(stage,body) {
-        if (!job.active) {
-            const {job:id} = await request("/imageviewer/mm_"+stage,body);
-            job.active = {stage,id};
-            await save();
-        }
-        while (!stop()) {
-            const r = await request("/imageviewer/mm_job?job="+encodeURIComponent(job.active.id));
-            if (r.state === "done") return r;
-            if (r.state !== "running") throw Error(r.error || "Matchmove "+r.state);
-            await wait(600);
-        }
-    }
+    const run=(stage,body)=>nativeJob(stage,body,job,save,stop,{request,wait});
     for (const file of files) {
         if (stop()) return;
         if (solves.some(p => sameSequence(p,file))) continue;
@@ -103,6 +91,27 @@ export async function trackSet(files, options, job, save, stop, {request,preview
         job.progress = solves.length+" cameras ready";
         await save();
     }
+    return cameraPreviews(solves,stop,preview,single);
+}
+
+export async function nativeJob(stage,body,job,save,stop,{request,wait}) {
+        if (!job.active) {
+            const {job:id} = await request("/imageviewer/mm_"+stage,body);
+            job.active = {stage,id};
+            await save();
+        }
+        while (!stop()) {
+            const r = await request("/imageviewer/mm_job?job="+encodeURIComponent(job.active.id));
+            if (r.state === "done") return r;
+            if (r.state !== "running") throw Error(r.error || "Matchmove "+r.state);
+            await wait(600);
+        }
+    }
+
+export async function cameraPreviews(solves,stop,preview,single="1") {
+    if (!solves.length || solves.length>16) throw Error("Use 1–16 cameras per layout");
+    const rate=solves.find(p=>p.frames>1)?.fps;
+    if (solves.some(p=>p.frames>1 && Math.abs(rate-p.fps)>0.001)) throw Error("Conform moving plates to one frame rate");
     const plates = [];
     for (const {path,name,width,height,frames,fps,mode,fov,rms,keys,landmarks} of solves) {
         const images = [];
@@ -118,19 +127,22 @@ export async function trackSet(files, options, job, save, stop, {request,preview
 }
 
 export function addCameras(scene, solves, placements) {
+    if (!solves.length || placements.length!==solves.length) throw Error("Supply one placement per camera");
     scene.fps = solves.find(s => s.frames>1)?.fps || scene.fps;
     scene.length = Math.max(...solves.map(s => s.frames));
     scene.lengthSet = true;
     const notes = ["Check shared landmarks in each camera. RMS measures tracking within a plate only."];
     for (const [i,p] of solves.entries()) {
-        const {position,target,roll,scale,fov,note} = placements.find(c => c.plate === i+1);
+        const placement=placements.find(c=>c.plate===i+1);
+        if (!placement || !(placement.scale>0)) throw Error("Invalid placement for plate "+(i+1));
+        const {position,target,roll,scale,fov,note}=placement;
         const label = (i+1)+" · "+p.name;
         const group = makeGroupItem("Placement "+label);
         group.position = position;
-        group.rotation = lookRotation(position,target);
-        group.rotation[2] += roll;
+        group.rotation = placement.rotation?.slice() || lookRotation(position,target);
+        group.rotation[2] += roll || 0;
         const cam = makeCameraItem("Camera "+label,{parent:group.id,position:[0,0,0],
-            resolution:[p.width,p.height],fov:p.fov ?? fov});
+            resolution:[p.width,p.height],fov:p.fov ?? fov ?? 45});
         if (!i) scene.activeCamera = cam.id;
         scene.items.push(group,cam);
         if (p.keys) {

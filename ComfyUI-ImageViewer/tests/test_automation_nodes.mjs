@@ -1,0 +1,192 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {make,copy,mediaSource,ports,blank,connect,invalidate} from "../js/imageViewer_automationModel.js";
+import {compile,collapse,expand,published} from "../js/imageViewer_automationGroups.js";
+import {execute,planRun,approve,cachedRuns} from "../js/imageViewer_automationRun.js";
+import {viewerOperations,compFor} from "../js/imageViewer_automationViewer.js";
+import {cameraGroup,starter,environmentGroup,reviewGroup} from "../js/imageViewer_automationTemplates.js";
+import {presetData} from "../js/imageViewer_automationRegistry.js";
+import {normalizeComp} from "../js/imageViewer_compModel.js";
+import {parseScene} from "../js/imageViewer_scene3d.js";
+const graph=(...nodes)=>({...blank(),nodes});
+const wire=(g,a,b,input,out="result")=>connect(g,{from:a.id,to:b.id,out,in:input});
+const typed=(kind,type)=>make(kind,{type});
+const value=(g,n,i=0)=>g.runs[n.id][i].out.result;
+
+test("Group a graph during review, expand and retain every live wire, parameter and decision",async()=>{
+    const src=make("variants"), edit=make("case"),join=make("join"), cache=typed("cache","text"), end=typed("gate","text");
+    src.values.lines="a\nb";join.values.b="!";end.values.pass=false;
+    const g=graph(src,edit,join,cache,end);
+    wire(g,src,edit,"string");wire(g,edit,join,"a");wire(g,join,cache,"item");wire(g,cache,end,"item");
+    assert.equal(await execute(g,{}),"Needs attention");
+    approve(g,end,0);
+    const group=collapse(g,new Set([edit.id,join.id]),"Label");
+    const inner=compile(g);
+    const last=inner.nodes.find(n=>n.kind==="join");
+    assert.equal(value(g,last,1),"B!");
+    assert.equal(g.runs[end.id][0].state,"done");
+    assert.equal(ports(group).outputs.length,1);
+    const publishedCopy=published(group,4);
+    assert.equal(publishedCopy.node.data.version,4);
+    const id=JSON.stringify([join.id,"b"]);
+    group.exposed.push(id);group.values[id]="?";
+    invalidate(g,last.id);
+    assert.ok(!g.runs[end.id]);
+    assert.equal(await execute(g,{}),"Needs attention");
+    assert.equal(value(g,end,1),"B?");
+    const keep=cachedRuns(g);
+    assert.ok(keep[cache.id]);assert.ok(!keep[end.id]);
+    const members=expand(g,group);
+    assert.equal(members.find(n=>n.kind==="join").values.b,"?");
+    assert.equal(g.wires.length,4);
+    assert.equal(value(g,members[1],1),"B?");
+    assert.equal(publishedCopy.node.data.nodes[1].values.b,"!");
+});
+
+test("Nested copies stay independent and grouping across a cycle is rejected atomically",async()=>{
+    const src=make("string"), a=make("case"), b=make("case");
+    src.values.value="alpha";
+    const g=graph(src,a,b);
+    wire(g,src,a,"string");wire(g,a,b,"string");
+    assert.throws(()=>collapse(g,new Set([src.id,b.id])),/Circular/);
+    const inner=collapse(g,new Set([a.id]));
+    const group=collapse(g,new Set([inner.id,b.id]));
+    const clone={...copy(group),id:"clone"};
+    g.nodes.push(clone); wire(g,src,clone,clone.exposed[0]);
+    assert.equal(await execute(g,{}),"Complete");
+    const before=Object.keys(g.runs);
+    assert.equal(before.length,5);
+    invalidate(g,clone.id);
+    assert.equal(Object.keys(g.runs).length,3);
+    const bad=copy(group);
+    bad.data.nodes[0].id="__proto__";
+    assert.throws(()=>compile(graph(bad)),/Invalid/);
+});
+
+test("Collection operators broadcast, preserve types and expand dynamically on resume",async()=>{
+    const src=make("variants"),collect=typed("collect","text"),sort=typed("sortList","text"),spread=typed("spread","text"), each=typed("each","text");
+    src.values.lines="clip20\nclip1\nclip2";
+    const g=graph(src,collect,sort,spread,each);
+    wire(g,src,collect,"item");wire(g,collect,sort,"items");wire(g,sort,spread,"items");wire(g,spread,each,"item");
+    assert.equal(await execute(g,{}),"Complete");
+    assert.deepEqual(value(g,sort),["clip1","clip2","clip20"]);
+    assert.equal(value(g,each,2),"clip20");
+    assert.equal(planRun(g).at(-1).count,3);
+    invalidate(g,src.id,1); assert.ok(!g.runs[spread.id]);
+    const cam=typed("collect","camera");g.nodes.push(cam);
+    assert.throws(()=>wire(g,src,cam,"item"),/Cannot connect/);
+});
+
+test("Bounded While supports zero iterations and rejects infinite loops",async()=>{
+    const loop=make("whileLoop"),g=graph(loop);
+    loop.values={start:1,step:2,limit:8};
+    assert.equal(await execute(g,{}),"Complete");assert.equal(value(g,loop,3),7);
+    loop.values.step=0;assert.throws(()=>planRun(g),/positive step/);
+    loop.values.step=1;loop.values.max=2;assert.throws(()=>planRun(g),/iteration limit/);
+    loop.values.limit=0;g.runs={};assert.equal(await execute(g,{}),"Complete");
+    assert.equal(g.runs[loop.id][0].state,"skipped");
+});
+
+test("A typed task authorises only selected capabilities and bounded retries use fresh attempts",async()=>{
+    const src=mediaSource(["/shot.png"]),a=make("structured"),r=typed("retry","report");
+    a.data.outputs.push({id:"pass",name:"Pass",type:"boolean"});a.outputs.push("pass");
+    const g=graph(src,a,r);wire(g,src,a,"source");wire(g,a,r,"item");wire(g,a,r,"pass","pass");
+    const seen=[];
+    const host={enqueue:async data=>seen.push(data),collect:async()=>({values:{result:{summary:"inspect",pass:false},pass:false}})};
+    a.data.permissions=[];
+    await assert.rejects(execute(g,host),/Inspect attached/); assert.equal(seen.length,0);
+    a.data.permissions=["inspect"];
+    assert.equal(await execute(g,host),"Needs attention");
+    assert.equal(seen.length,2);assert.notEqual(seen[0].id,seen[1].id);
+    assert.deepEqual(seen[0].contract.inputs.source,{image:1});
+    assert.deepEqual(seen[0].files,["/shot.png"]);
+    assert.equal(g.runs[r.id][0].state,"waiting");
+    approve(g,r,0);
+    assert.equal(await execute(g,host),"Complete");assert.equal(seen.length,2);
+});
+
+test("Storyboard asks before expanding extra generation calls and resumes without another plan",async()=>{
+    const g=starter("boards");g.nodes[0].values.text="Screenplay";
+    let calls=0,plans=0,reviews=0;
+    const host={enqueue:async data=>{plans++;assert.equal(data.contract.inputs.source,"Screenplay");},
+        collect:async()=>({values:{result:["One","Two"]}}),confirmBatch:()=>false,
+        review:async(files,brief)=>{
+            reviews++;
+            assert.deepEqual(files,["One.png","Two.png"]);
+            assert.match(brief,/screen direction/);
+            return {state:"passed",summary:"Cut reads well"};
+        },
+        run:async(n,v)=>{assert.ok(n.data.panel);calls++;return {result:v.brief+".png"};},
+        operation:ctx=>viewerOperations({post:async(route,data)=>{
+            assert.equal(route,"timeline");assert.deepEqual(data.edit.clips.map(c=>c.file),["One.png","Two.png"]);
+            return {otio:"/cut.otio"};
+        }})[ctx.n.kind](ctx)};
+    assert.match(await execute(g,host),/Paused/);assert.equal(calls,0);
+    assert.equal(await execute(g,host),"Complete");assert.equal(plans,1);assert.equal(calls,2);assert.equal(reviews,1);
+    assert.equal(value(g,compile(g).nodes.at(-1)),"/cut.otio");
+});
+
+test("Native Comp and 3D nodes build editable editor documents",async()=>{
+    const v={width:1920,height:1080,fps:24,frames:18,scene:"/a.json",label:"View",file:"/a.png",foreground:"/b.png",
+        reference:"/c.png",amount:1,settings:{gain:1,gamma:1,offset:0}};
+    for (const kind of ["renderScene","colorMatch","applyGrade","composite"]) {
+        const c=compFor(kind,v);
+        assert.deepEqual(normalizeComp(c).errors,[],kind);
+        if (kind==="renderScene") assert.equal(c.nodes.find(n=>n.type==="camera3d").from_scene,"View");
+    }
+    const scenes=[],ops=viewerOperations({environmentScene:()=>({items:[],version:1}),
+        documentPath:async(kind,s)=>{scenes.push(s);return "/s"+scenes.length;},
+        request:async()=>({scene:scenes.at(-1)})});
+    const host={operation:ctx=>ops[ctx.n.kind](ctx)};
+    const create=make("newScene"),object=make("addObject"),camera=make("addCamera"),light=make("addLight");
+    const g=graph(create,object,camera,light);
+    wire(g,create,object,"scene");wire(g,object,camera,"scene");wire(g,camera,light,"scene");
+    assert.equal(await execute(g,host),"Complete");
+    const s=parseScene(scenes.at(-1));
+    assert.equal(scenes.length,4);
+    assert.ok(s.items.some(i=>i.kind==="light"));
+    assert.ok(s.items.some(i=>i.kind==="primitive"));
+    assert.ok(s.items.some(i=>i.id===s.activeCamera));
+});
+
+test("All supplied groups expand to native or agent operations with real typed connections",()=>{
+    for (const group of [environmentGroup(),reviewGroup(),reviewGroup(true),cameraGroup()]) {
+        const doc=compile(graph(group));
+        assert.ok(doc.nodes.length>=2);
+        assert.ok(doc.nodes.every(n=>n.kind!=="group"));
+    }
+    assert.equal(compile(starter("dmp")).nodes.length,7);
+    assert.equal(make("structured",presetData("storyboard")).outputs.length,1);
+});
+
+test("An agent report can hold an entire collection at a review gate",async()=>{
+    const media=mediaSource(["a.png","b.png"]),task=make("structured",presetData("continuity"));
+    const read=make("readReport"), gate=make("gate"),g=graph(media,task,read,gate);
+    wire(g,media,task,"source");wire(g,task,read,"data");wire(g,read,gate,"pass","pass");
+    wire(g,read,gate,"note");wire(g,media,gate,"item");
+    const host={enqueue:async data=>{
+        assert.deepEqual(data.contract.inputs.source,[{image:1},{image:2}]);
+    },collect:async()=>({values:{result:{summary:"Direction changes",pass:false}}})};
+    assert.equal(await execute(g,host),"Needs attention");
+    assert.equal(g.runs[gate.id][1].note,"Direction changes");
+    assert.equal(g.runs[gate.id][0].state,"waiting");
+});
+
+test("Fixed parameters remain unwireable through multiple group boundaries",()=>{
+    const node=make("whileLoop"), number=make("float"),g=graph(node,number);
+    const group=collapse(g,new Set([node.id]));
+    group.exposed=[JSON.stringify([node.id,"step"])];
+    const parent=collapse(g,new Set([group.id]));
+    parent.exposed=[JSON.stringify([group.id,group.exposed[0]])];
+    assert.throws(()=>wire(g,number,parent,parent.exposed[0]),/invalid or locked/);
+});
+
+test("Editing and regrouping preserves the public ports and snapshot name",()=>{
+    const group=cameraGroup(), g=graph(group);
+    const visible=n=>Object.values(ports(n)).flat().map(p=>p.name).sort();
+    const before=visible(group);
+    const nodes=expand(g,group);
+    const restored=collapse(g,new Set(nodes.map(x=>x.id)));
+    assert.equal(restored.name,group.name);
+    assert.deepEqual(visible(restored),before);
+});

@@ -96,9 +96,10 @@ export function loopOverlay(svg,div,cards) {
     }
     function captions() {
         for (const {root,label} of scopes) {
-            const count = Number(loopCount(root));
+            let count;
+            try { count=Number(loopCount(root)); } catch { count=NaN; }
             const unit = root.kind === "each" ? "per item" : count === 1 ? "iteration" : "iterations";
-            label.textContent = "↻  " + (Number.isInteger(count) && count > 0 && count <= maxLoopRows ?
+            label.textContent = "↻  " + (Number.isInteger(count) && count >= (root.kind==="whileLoop"?0:1) && count <= maxLoopRows ?
                 count+" "+unit : "Check count");
         }
         for (const [id,{loops}] of membership) {

@@ -1,5 +1,6 @@
 // Production adapters. Use the same host, auth and document formats as each editor.
-import { trackSet, addCameras } from "./imageViewer_automationMatchmove.js";
+import {viewerOperations} from "./imageViewer_automationViewer.js";
+import { trackSet, addCameras, cameraPreviews } from "./imageViewer_automationMatchmove.js";
 import { api } from "../../scripts/api.js";
 import { makeScene, makePrimitiveItem, makeCameraItem, lookRotation, newId } from "./imageViewer_scene3d.js";
 import { makeLightItem } from "./imageViewer_worldData.js";
@@ -239,7 +240,7 @@ function environmentScene({camera,objects,lights},concept) {
     if (camera) {
         const cam = makeCameraItem("Concept camera", {position:camera.position, fov:camera.fov,
             resolution:camera.resolution, rotation:lookRotation(camera.position,camera.target),
-            reference:{src:{path:concept},opacity:0,wipe:1}});
+            ...(concept && {reference:{src:{path:concept},opacity:0,wipe:1}})});
         scene.items.push(cam);
         scene.activeCamera = cam.id;
     }
@@ -276,7 +277,11 @@ async function preview(url) {
     return btoa(binary);
 }
 
+const operations=viewerOperations({request,post,wait,documentPath,environmentScene,render});
+export const teamLibrary=(action,data)=>post("automation",{action,data});
 export const host = {
+    previews:(cameras,stop)=>cameraPreviews(cameras,stop,preview),
+    operation:ctx=>operations[ctx.n.kind](ctx),
     matchmove: (...args) => trackSet(...args,{request,preview,wait}),
     async saveMatchmove(layout,attempt,solves) {
         const scene = environmentScene(layout);
@@ -303,7 +308,8 @@ export const host = {
             if (!values.brief?.trim()) throw Error("Enter a brief before starting the Agent");
             if (!job.turn_id) {
                 const message = n.kind === "concept" ?
-                    "Generate one environment concept image for this brief. Deliver a saved image output and "+
+                    (n.data.panel ? "Generate one storyboard panel for this shot. Do not add a border, captions or other panels. " :
+                    "Generate one environment concept image for this brief. ")+ "Deliver a saved image output and "+
                     "reply with only its absolute path. Do not build the 3D scene.\n"+values.brief : values.brief;
                 const r = await agent("start", {message, canvas:"none", title:n.name,
                     attachments:values.reference ? [values.reference] : []});

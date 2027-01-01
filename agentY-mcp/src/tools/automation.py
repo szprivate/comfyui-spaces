@@ -52,6 +52,7 @@ async def automation_submit_result(task_id: str, receipt: str, result: dict) -> 
     camera, objects and lights. Spaces saves a fresh editable document.
     For matchmove return one scene with placements for every plate, objects
     and lights. Spaces preserves the measured camera motion.
+    For structured tasks submit {"values":{...}} with exactly the requested output keys and types.
     Agent task result is {"reply":"your text"}. Review result is
     {"state":"passed","summary":"...","checks":[{"shot":1,"criterion":"...",
     "result":"pass","note":"visible evidence"}]}. Use absolute shot numbers

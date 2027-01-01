@@ -65,6 +65,7 @@ set_project_root(Path(__file__).resolve().parent.parent)
 from src import tools as T
 from src import skills_mcp
 from src.tools import automation
+from agenty_core.automation import automation_capabilities
 
 logging.basicConfig(level=logging.INFO, stream=sys.stderr)
 logger = logging.getLogger("agentY.mcp")
@@ -137,6 +138,7 @@ _TOOLS = [
     # ── Skills, for clients that cannot load them themselves ───────────────
     skills_mcp.list_skills,
     skills_mcp.read_skill,
+    automation_capabilities,
     automation.automation_pending_tasks,
     automation.automation_get_task,
     automation.automation_submit_result,

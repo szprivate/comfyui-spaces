@@ -12,9 +12,12 @@ For connected [Automation reviews](spaces/pages/automation.md#use-gpt-in-codex-f
 
 | Tool | Purpose |
 | --- | --- |
+| `automation_capabilities` | Search Automation nodes by name, category or ID. Set `detail` to true for port types, defaults and typed task permissions. |
 | `automation_pending_tasks` | List pending work filtered by run and provider. |
 | `automation_get_task` | Retrieve the brief, a receipt and ordered images for one task. |
-| `automation_submit_result` | Return the receipt with a text reply, structured QA findings, a 3D layout or an unavailable verdict. |
+| `automation_submit_result` | Return the receipt with a text reply, structured QA findings, a 3D layout, named typed values or an unavailable verdict. |
+
+For a [typed task](spaces/pages/automation.md#configure-a-typed-task), follow the supplied contract and return the exact output keys under `values`. Use `result_example` to see the required structure. Capability discovery is read-only. The artist's graph runs the operations.
 
 For [Build 3D scene](spaces/pages/automation.md#turn-an-environment-brief-into-a-3d-scene), follow the example returned by `automation_get_task`. Submit camera, object and light data. Spaces saves a new scene and attaches the original concept as a camera reference. The client does not need to modify the open 3D tab.
 

@@ -22,6 +22,8 @@ Use **Review a sequence** to check existing media without rendering a grade. Sta
 4. Choose **Run all**. When the request appears, copy the prompt from **Run** and paste it into that client. Leave Automation open. Spaces checks the returned layout and saves a new document.
 5. Click the completed scene result and choose **3D scene ↗** in the Inspector. Look through **Concept camera** and increase the reference opacity to check the match against the original image.
 
+Double-click the **Build 3D scene** header to see **Design environment → Create scene**. You can connect the same layout to another scene, add lights, or insert a **Render preview** before review.
+
 The result is an editable blockout with a camera, lights and coloured primitives. Use it for framing, scale and staging. Detailed modelling and texturing are separate steps. The camera uses the concept image’s resolution. The reference links to that file, so keep it available.
 
 ## Matchmove plates in one environment
@@ -32,13 +34,42 @@ The result is an editable blockout with a camera, lights and coloured primitives
 4. Choose **Run all**. **Test one** skips this group stage. [Matchmove](matchmove.md) tracks and solves moving plates locally. When the request appears, copy the prompt into [Codex](#use-gpt-in-codex-for-one-stage) or your chosen vision-capable MCP client. The local queue holds labelled JPEG previews of the first and last views, camera data and available 3D landmarks. The agent uses them to build one blockout with lights and place each camera.
 5. Click the completed result and choose **3D scene ↗**. Shots start together at frame zero. The timeline spans the longest shot. Look through each camera, enable its **Plate** image plane for comparison and scrub the shot. For stills, raise the camera reference opacity. Adjust the **Placement** group to move or rotate a camera without changing its animation.
 
+![The expanded Matchmove group tracks each plate, collects cameras, asks Codex to reconstruct the environment and saves an aligned scene.](../images/automation-matchmove.png)
+
+Double-click **Matchmove plates** to edit the nine stages. **Group plates** identifies sequences, **Unpack list** starts one row per plate, and **Track features → Solve camera → Evaluate solve** runs locally. **Collect** brings all cameras together. Only **Reconstruct environment** requests an agent. **Create scene → Align cameras** saves the editable result.
+
+**Evaluate solve** reports a pass when the measured RMS is within the limit. A still has no measured error. To require a decision for failures and static cameras, insert **Review gate** before **Collect**, choose **Camera** as the item type and connect both the camera and the pass output to the gate. The supplied group records the measurements and continues by default.
+
 The result is a starting point for layout. **RMS** measures how closely the local solve reprojects tracked features within one plate. Check cross-shot alignment and scale against common landmarks yourself. Low parallax, moving foregrounds and unknown lenses can make the match ambiguous. An incomplete solve stops the stage. Check the named plate in Matchmove, then reset the stage and resume. Reset after replacing source files on disk as well.
+
+## Reuse a group of nodes
+
+1. Drag a marquee around the nodes and choose **Create subgraph** in the Inspector. Name the group. Existing external wires stay connected. If grouping would introduce a cycle, include the intermediate nodes in the selection.
+2. Open **Expose ports & parameters** to choose which inputs and results appear on the group. Edit the labels. Disconnect a wired port before hiding it. Fixed controls such as a While limit remain parameters.
+3. Choose **Save to library**. Each save under the same name creates a numbered version in this browser. Drag a version from **Subgraphs** to insert an independent copy. **Manage subgraphs…** removes local versions. Existing graphs keep their snapshots.
+4. To change the internals, double-click the group header or select **Expand and edit**. Click a node body to inspect just that node. Select the finished nodes and group them again. Grouping and expanding preserve checkpoints. Changes to values invalidate dependent results.
+5. **Publish to team** writes a numbered copy to the shared viewer host. Anyone with access to that host can load it with **Load team library…**. Team versions are append-only and numbered separately from your local library. Check paths, prompts and workflow settings before publishing. The media and run history stay outside the snapshot. Inspect shared graphs before running them.
+
+### Two starting points
+
+**Storyboard from script** takes screenplay text. The Storyboard Artist returns an ordered list of prompts. Check the planned number of generations when Automation unpacks the list. The Spaces Agent generates one panel per prompt. Sequence QA checks screen direction, action and lighting across cuts before **Make shot → Create timeline** saves an editable OTIO. Use at least two panels for this review. Expand the group to substitute an approved image workflow or change the reviewer. Set **Seconds per shot** on the group.
+
+**Replace background** takes a background, ordered foreground plates and matching foreground mattes. A single background is reused across shots. The starter thresholds the first frame of each matte, creates an editable Comp and renders a still by default. Review the edges and contact lighting across shots, then approve each shot. For animated mattes or a lighting correction, expand the group and replace the processing steps with the artist’s Comp or approved workflow. The review brief flags lighting issues. It does not relight the plate.
 
 ## When does a model run?
 
 The graph runner schedules jobs and enforces your review decisions. The **LLM** label identifies stages where the runner asks the Agent for help. **Agent task** starts a turn for each input row. **Shot QA** asks for a verdict on each result. **Sequence QA** reviews the ordered batch in groups. Completed stages reuse their saved results on resume.
 
 For a grade match with only manual review, remove Sequence QA and connect the Comp result directly to Artist approval. That graph makes no LLM requests. ComfyUI workflows can call their own models, and Motion uses the Agent host for rendering even without an LLM.
+
+### Configure a typed task
+
+Press **Tab** and choose **Agent task · typed** or start with an **Agent preset**. In the Inspector, edit the role description, instructions, named inputs and named outputs. Choose **Per item** or **Once per collection**. A collection task receives each input in row order and returns one set of results. Choose a provider directly or use a role assigned in **Roles**.
+
+- **Spaces Agent** uses a fresh call to your configured QA model with no tools. Select a vision-capable model for pictures. **Codex via MCP**, **Claude via MCP** and **Other MCP client** use the connected client's model. The automatic Codex CLI option is limited to the original text and QA tasks.
+- Enable **Inspect attached media** for images or masks. Each request accepts up to 16 media attachments. Video evidence uses one sampled frame. Use **Extract frames** for explicit sampling. Scene, Comp and timeline inputs supply a document name. Connect a rendered preview to let the model see the result.
+- Enable the relevant capability for a layout, geometry, transforms or camera placements. The host checks returned fields and types. Connect a separate node to apply the result. For example, connect **Colourist → Apply grade** and feed the same plate to both nodes. The task proposes gain, offset and gamma.
+- For a custom review, connect the **Continuity Supervisor** preset to **Read report**. Connect its **Pass** and **Summary** outputs to **Review gate**, and the original media to **Item**. A failed verdict holds the items for a person. Choose **Artist approval** when every shot needs a decision.
 
 ## Use GPT in Codex for one stage
 
@@ -107,16 +138,32 @@ When adding a workflow, Spaces reads ComfyUI’s registered input definitions an
 
 Media passes between workflow nodes as files. Keep in-memory objects such as MODEL, CLIP, VAE, CONDITIONING and LATENT inside a ComfyUI workflow.
 
+### Collections and native operations
+
+An item travels down a wire once per row. **Collect** turns the ordered rows into a single list. **Sort list**, **Filter list** and **List item** work on a list. **Unpack list** turns one list back into rows. Choose the item type before wiring. A single value is shared across rows. Two batches must have equal lengths. **Test one** skips collection stages and their dependents.
+
+| Task | Example |
+| --- | --- |
+| Check plates | Use **Metadata** for dimensions and frame rate. **Extract frame** starts at zero. **Contact sheet** packs the first frames into one image. |
+| Prepare a paint pass | Use **Create mask** with an alpha or colour channel. **Inpaint · Heal** uses the local Paint smoothing tool. **Extend canvas** supplies transparent padding and a mask for a separate generative workflow. |
+| Reuse a scene | Connect **Load scene → Add object → Set transform → Add camera → Render preview**. Use a unique item name for transforms. The preview creates an editable Comp. |
+| Track an object | Connect separate **Track features** nodes for the background and the object. Set the object region in pixels. Feed the camera solve and object tracks from the same moving plate to **Solve object**, then **Apply object motion**. |
+| Build a cut | Connect **Make shot → Trim shot → Create timeline**. **Arrange timeline** takes each clip number once, starting at 1. **Add clips** and **Arrange timeline** save copies. Open the OTIO in Edit to refine it. |
+
+Still proxy, masks, Paint operations and RGB difference use display-referred images. Use Comp for HDR finishing. **Measure difference** compares equal-size images pixel by pixel. It measures a change in the same framing and cannot judge continuity across camera angles.
+
 ### Logic and loops
 
 Press **Tab** and search for **Logic**. These nodes run locally. A loop produces an ordered batch for the connected nodes. Each iteration has its own checkpoint. Keep the graph flowing forward without wiring an output back to an earlier node.
 
 - **For** produces a range. Set Start to 10, Count to 3 and Step to 5 to send 10, 15 and 20 to a workflow seed. Iteration counts from 1.
 - **For Each** takes a connected batch or one item per line. Set **Repeats per item** to 3 to generate three variations for each plate. Connect **Item** to the image loader and **Iteration** to the seed. **Item number** stays the same across repeats. Each loop supports up to 10,000 output rows.
+- **While** emits a numeric counter while it stays below the limit. Set a positive step and an iteration cap. The planner rejects a range that exceeds the cap.
+- **Switch** selects one of two available values. Both inputs run. Use **If / Else** ahead of expensive work to skip a branch.
 - **If / Else** routes each item to **Then** or **Else**. Compare the item itself or wire a separate text value into **Test instead of item**. Text comparisons are case sensitive. Greater than and Less than compare numbers. Inactive branches show **skipped** and submit no jobs.
 - **Merge** combines two branches in the original order. Connect both inputs. Exactly one branch must supply each row. Failed reviews and pending approvals still block that row. Merge split batches before **Sequence QA** or **Assemble cut**.
 
-**For** and **For Each** draw brackets around the nodes that run per iteration. The brackets follow the wires through both branches of **If / Else** and through **Merge**. They stop before **Sequence QA** and **Assemble cut**, which take the batch together.
+**For**, **For Each** and **While** draw brackets around the nodes that run per iteration. The brackets follow the wires through both branches of **If / Else** and through **Merge**. They stop before **Sequence QA** and **Assemble cut**, which take the batch together.
 
 ![Plates feed a For Each loop around Shot QA and Artist approval. Sequence QA sits outside the closing bracket.](../images/automation-loop.png)
 
@@ -152,6 +199,10 @@ For a background replacement, drag the plates from History onto the canvas and w
 - For an extra generation on a failed **Shot QA**, choose **Retry once on failure** and an exposed, unlocked prompt with no incoming wire. The workflow must feed only that QA node. The correction appends findings to the prompt and keeps the original result for comparison. An unavailable verdict never triggers a correction.
 - **Reset this stage** clears the selected result and its dependents. **Reset source for this shot** also clears its immediate media source. Changing a shared source or resetting a sequence can affect the entire batch. **New run** clears checkpoints and decisions while leaving output files on disk.
 - **Pause** takes effect after the current job. Keep the tab open for the batch to advance. After interruption, **Resume** uses saved job IDs when available. Check the original queue before resetting an unconfirmed submission to avoid duplicate charges.
+
+**Checkpoint** gives a result a named place in Run. To start over while keeping expensive upstream work, insert **Cache** and use **Reuse cache**. This retains completed inputs to the cache and clears later steps. Reviews and manual decisions must run again. Reset the sources if files changed on disk.
+
+To retry a typed task, give it an item output and a Boolean pass output. Connect both directly to one **Retry** node and leave the task's other outputs disconnected. Select the matching item type and set one to five additional attempts. When the task returns false every time, the last result waits for a decision. A missing or invalid reply stops the task. **Notify** shows a message in Spaces.
 
 ## Save and share
 

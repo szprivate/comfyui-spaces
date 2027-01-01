@@ -1,3 +1,5 @@
+import {registry,specFor,contract,itemTypes,presetData} from "./imageViewer_automationRegistry.js";
+import {groupPorts,compile} from "./imageViewer_automationGroups.js";
 import { scalarTypes, valueSpecs, workflowTypes } from "./imageViewer_automationValues.js";
 // A stage owns a snapshot. Ports are derived from that snapshot, never arbitrary
 // property paths supplied by an automation file. Edges address stable port keys.
@@ -16,10 +18,17 @@ export const branchTests = {
     greater:"Greater than", less:"Less than", empty:"Is empty",
 };
 export const typedLogic = new Set(["each","if","merge"]);
-export const isLoop = n => n.kind === "for" || n.kind === "each";
+export const isLoop = n => n.kind === "whileLoop" || n.kind === "for" || n.kind === "each";
 export const maxLoopRows = 10000;
-export const loopCount = n => n.data.count ?? (n.kind === "for" ? 3 : 1);
-export const isBatchStage = n => n.kind === "sequence" || n.kind === "edit" || n.kind === "matchmove";
+export function loopCount(n) {
+    if (n.kind !== "whileLoop") return n.data.count ?? (n.kind === "for" ? 3 : 1);
+    const {start=0,limit=10,step=1,max=100}=n.values;
+    if (!(step>0) || !Number.isInteger(+max) || max<1 || max>maxLoopRows) throw Error("While needs a positive step and a whole iteration limit");
+    const count=Math.max(0,Math.ceil((limit-start)/step));
+    if (count>max) throw Error("While exceeds its iteration limit");
+    return count;
+}
+export const isBatchStage = n => specFor(n)?.batch || (n.kind==="structured" && n.data.batch) || n.kind === "sequence" || n.kind === "edit" || n.kind === "matchmove";
 export const batchLines = s => String(s ?? "").split(/\r?\n/).map(x => x.trim()).filter(Boolean);
 export const isMediaSource = n => n.kind === "files" || n.kind === "image";
 export function mediaSource(paths, name) {
@@ -29,6 +38,8 @@ export function mediaSource(paths, name) {
 }
 export const builtins = {
     ...valueSpecs(input,out),
+    ...Object.fromEntries(Object.values(registry).map(s=>[s.id,[s.name,s.inputs,s.outputs]])),
+    group:["Subgraph",[],[]],
     for: ["For", [], [out("result","Value","int"),out("index","Iteration","int")]],
     each: ["For Each", [input("item","Item","media")], [out("result","Item"),out("index","Item number","int"),out("repeat","Iteration","int")]],
     if: ["If / Else", [input("item","Item","media"),input("test","Test instead of item","text")],
@@ -63,11 +74,18 @@ function appInput([id, name, config]) {
 }
 
 export function describe(kind, data = {}) {
+    if (kind==="group") return groupPorts(data);
+    if (kind==="structured") return {name:registry.structured.name,...contract(data)};
     if (Object.hasOwn(builtins, kind)) {
         const [name, inputs, outputs] = builtins[kind];
         const spec = {name, inputs:copy(inputs), outputs:copy(outputs)};
-        if (typedLogic.has(kind) && Object.hasOwn(scalarTypes,data.type)) {
-            for (const p of [...spec.inputs,...spec.outputs]) if (p.type === "media") p.type = data.type;
+        if (["files","variants","whileLoop"].includes(kind))
+            for (const p of spec.inputs) p.parameterOnly=true;
+        if ((typedLogic.has(kind) || registry[kind]?.typed) && Object.hasOwn(itemTypes,data.type)) {
+            for (const p of [...spec.inputs,...spec.outputs]) {
+                if (p.type === "media") p.type = data.type;
+                else if (p.type === "list:media") p.type="list:"+data.type;
+            }
         }
         return spec;
     }
@@ -143,11 +161,12 @@ export function describe(kind, data = {}) {
 }
 
 export function make(kind, data = {}, name) {
+    if (kind==="structured" && !data.inputs) data=presetData();
     if (kind === "workflow" && !data.types)
         data = {...data,types:workflowTypes(data.graph,data.ui,globalThis.LiteGraph?.registered_node_types)};
     const spec = describe(kind, data);
-    return { id: uid(), kind, ...(["buildScene","matchmove"].includes(kind) ? {provider:"codex"} : {}), name: name || spec.name, data: copy(data), values: {}, locked: [], modes: {},
-        exposed: spec.inputs.filter(p => p.show).map(p => p.id), outputs: spec.outputs.map(p => p.id),
+    return { id: uid(), kind, ...(["buildScene","matchmove"].includes(kind) || registry[kind]?.execution==="agent" ? {provider:"codex"} : {}), name: name || spec.name, data: copy(data), values: {}, locked: [], modes: {},
+        exposed: spec.inputs.filter(p => p.show).map(p => p.id), outputs: spec.outputs.filter(p=>p.show!==false).map(p => p.id),
         x: 40, y: 40 };
 }
 
@@ -169,6 +188,17 @@ export function cast(type, v) {
     if (type === "boolean") {
         if (!["true","false"].includes(String(v))) throw Error("Expected true or false");
         return String(v) === "true";
+    }
+    if (type.startsWith("list:") || ["shot","camera","tracks","pointCloud","object","transform","grade","brief","report","json","layout","placements"].includes(type)) {
+        const value = typeof v==="string" ? JSON.parse(v) : v;
+        if (type.startsWith("list:")) {
+            if (!Array.isArray(value) || value.length>maxLoopRows) throw Error("Expected a list of up to 10,000 values");
+            return value.map(x=>cast(type.slice(5),x));
+        }
+        if (type==="placements" || type==="pointCloud") {
+            if (!Array.isArray(value)) throw Error("Expected an array of "+type);
+        } else if (type!=="json" && (!value || typeof value!=="object" || Array.isArray(value))) throw Error("Expected "+type+" data");
+        return value;
     }
     return String(v ?? "");
 }
@@ -194,17 +224,17 @@ export function order(doc, complete = true) {
         visiting.add(n.id);
         const { inputs, outputs } = ports(n);
         const incoming = doc.wires.filter(w => w.to === n.id);
-        if (incoming.length && (n.kind === "files" || n.kind === "variants"))
+        if (incoming.length && (n.kind === "files" || n.kind === "variants" || n.kind==="whileLoop"))
             throw Error(n.name+" requires a fixed list");
         const used = new Set();
         for (const w of incoming) {
             const prev = index.get(w.from);
             const a = prev && ports(prev).outputs.find(p => p.id === w.out);
             const b = inputs.find(p => p.id === w.in);
-            if (!a || !b || used.has(w.in) || n.locked.includes(w.in)) throw Error(n.name + " has an invalid or locked connection");
+            if (!a || !b || b.parameterOnly || used.has(w.in) || n.locked.includes(w.in)) throw Error(n.name + " has an invalid or locked connection");
             const numeric = ["number","float","int"];
             const scalar = type => type === "number" || Object.hasOwn(scalarTypes,type);
-            const compatible = a.type === b.type ||
+            const compatible = a.type === b.type || (a.type==="mask" && b.type==="media") ||
                 (scalar(a.type) && ["text","combo"].includes(b.type)) ||
                 (a.type === "text" && scalar(b.type)) ||
                 (numeric.includes(a.type) && numeric.includes(b.type) && b.type !== "int");
@@ -226,6 +256,9 @@ export function order(doc, complete = true) {
             for (const p of inputs) {
                 if (used.has(p.id)) continue;
                 const raw = n.values[p.id] ?? p.value;
+                if (p.required && raw==="") throw Error(n.name+" needs "+p.name);
+                if (p.choices && !p.choices.includes(raw)) throw Error("Choose "+p.name);
+                if (p.required===false && raw==="") continue;
                 const v = n.kind === "each" ? raw : cast(p.type,raw);
                 if ((["brief","file","files","lines","item"].includes(p.id) || (p.type === "media" && n.kind === "workflow")) && !String(v).trim()) throw Error(n.name + " needs " + p.name);
                 if (n.kind === "edit" && v <= 0) throw Error("Cut length and FPS must be positive");
@@ -248,6 +281,9 @@ export function connect(doc, wire) {
 }
 
 export function invalidate(doc, id, row) {
+    if (typeof id==="string" && id.includes("~") && doc.nodes.some(n=>n.kind==="group")) {
+        return invalidate(compile(doc),id,row);
+    }
     // Crossing a collection barrier changes every downstream judgement.
     // A one-row upstream can likewise broadcast to any number of shots.
     const all = new Set();
@@ -268,7 +304,8 @@ export function invalidate(doc, id, row) {
             }
             all.add(key);
         }
-        if (n && isBatchStage(n)) all.add(key);
+        if (n && (isBatchStage(n) || n.kind==="spread" || n.kind==="group")) all.add(key);
+        if (n?.kind==="group") for (const id of Object.keys(doc.runs)) if (id.startsWith(key+"~")) delete doc.runs[id];
         if (all.has(key)) delete doc.runs[key];
         else if (doc.runs[key]) delete doc.runs[key][row];
         for (const w of doc.wires.filter(w => w.from === key)) {

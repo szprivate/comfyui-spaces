@@ -12,14 +12,17 @@ import json
 import os
 from pathlib import Path
 import re
+from concurrent.futures import ThreadPoolExecutor
 import secrets
 import sqlite3
 import time
 
-from . import qa
+from . import qa, automation_structured as structured
 
 DB = Path(__file__).resolve().parents[2] / ".cache" / "automation" / "reviews.sqlite3"
 RETENTION = 7 * 86400
+# A large batch must not start a model process/thread per shot in parallel.
+_LOCAL_TASKS = ThreadPoolExecutor(max_workers=2, thread_name_prefix="Automation")
 CLIENTS = ("codex", "claude", "mcp")
 AUTO = "codex-cli"
 _PACKET = """SELECT t.*, j.request, j.created, j.provider FROM tasks t
@@ -144,6 +147,8 @@ def _validate(task, result):
         raise ValueError("Expected a result object")
     if result.get("state") == "unavailable":
         return {"state": "unavailable", "summary": _text(result.get("summary"), "reason"), "checks": []}
+    if task["kind"] == "structured":
+        return structured.validate_result(task,result)
     if task["kind"] == "matchmove":
         return _scene_result(result.get("scene"), task["plates"])
     if task["kind"] == "buildScene":
@@ -247,6 +252,11 @@ def _matchmove_packet(plates):
 
 def _windows(data):
     kind = data["kind"]
+    if kind == "structured":
+        stamps = [_media(p) for p in data["files"]]
+        yield {"kind":kind, "brief":data["brief"], "first":data["shot"], "last":data["shot"],
+               "contract": data["contract"], "refs":[], "files":stamps}
+        return
     if kind == "matchmove":
         plates, images = _matchmove_packet(data.get("plates"))
         yield {"kind": kind, "brief": data["brief"], "first": 1, "last": len(plates),
@@ -301,15 +311,21 @@ def enqueue(owner, body, allow_cli=False):
     if provider == AUTO:
         if not allow_cli or os.getenv("AGENTY_AUTOMATION_CODEX") != "1":
             raise ValueError("Automatic Codex is off. Enable AGENTY_AUTOMATION_CODEX=1 on the local host or use connected MCP.")
+    elif provider=="spaces" and body.get("kind")=="structured":
+        pass
     elif provider not in CLIENTS:
         raise ValueError("Unknown reviewer")
     if body.get("kind") in ("buildScene", "matchmove") and provider not in CLIENTS:
         raise ValueError("Scene building requires a connected MCP client")
-    if body.get("kind") not in ("qa", "sequence", "agent", "buildScene", "matchmove"):
+    if body.get("kind")=="structured" and provider==AUTO:
+        raise ValueError("Choose Spaces or a connected MCP client for typed tasks")
+    if body.get("kind") not in ("qa", "sequence", "agent", "buildScene", "matchmove", "structured"):
         raise ValueError("Unknown Automation task")
     if type(body.get("shot")) is not int or body["shot"] < 1:
         raise ValueError("Invalid shot number")
     data = {k: body.get(k) for k in ("kind","shot","reference","files")}
+    if data["kind"]=="structured":
+        data["contract"] = structured.validate_contract(body.get("contract"),data["files"])
     data["brief"] = _text(body.get("brief"), "a brief", 64000)
     for k in ("run", "name", "stage", "role"):
         data[k] = _text(body.get(k), k, 300)
@@ -347,7 +363,28 @@ def enqueue(owner, body, allow_cli=False):
     if provider == AUTO:
         from .automation_codex import launch
         launch(owner, ids)
+    elif provider=="spaces":
+        _LOCAL_TASKS.submit(_local_task, owner, ids[0])
     return {"id": key}
+
+
+def _local_task(owner, ident):
+    # A fresh tool-less model call. No orchestrator, shell or file tools.
+    try:
+        from src.agent import create_qa_agent
+        data = get_task(owner,ident,automatic=True)
+        blocks = []
+        for image in data.pop("images"):
+            blocks.extend([{"text":image["label"]},
+                           {"image":{"format":"jpeg","source":{"bytes":base64.b64decode(image["jpeg"])}}}])
+        model = create_qa_agent(task_prompt=data.pop("instructions"))
+        receipt = data.pop("receipt")
+        reply = str(model(blocks+[{"text":json.dumps(data,ensure_ascii=False)}])).strip()
+        if reply.startswith("```"):
+            reply = reply.partition("\n")[2].removesuffix("```").strip()
+        submit(owner,ident,receipt,json.loads(reply),automatic=True)
+    except Exception as exc:
+        unavailable(owner,ident,"Typed task failed: "+str(exc)[:500])
 
 
 def _header(row):
@@ -361,7 +398,7 @@ def pending(owner, run="", provider=""):
     if provider and provider not in CLIENTS:
         raise ValueError("Use codex, claude or mcp")
     with _db() as db:
-        rows = db.execute(_PACKET + """ AND j.created>? AND j.provider<>? AND t.result IS NULL
+        rows = db.execute(_PACKET + """ AND j.created>? AND j.provider<>? AND j.provider<>'spaces' AND t.result IS NULL
                                     ORDER BY j.created,t.rowid""", (owner,time.time()-RETENTION,AUTO))
         items = []
         for row in rows:
@@ -377,7 +414,7 @@ def pending(owner, run="", provider=""):
 
 def _load(db, owner, ident, automatic):
     row = db.execute(_PACKET + " AND t.id=? AND j.created>?", (owner,ident,time.time()-RETENTION)).fetchone()
-    if not row or (row["provider"] == AUTO) != automatic or row["result"]:
+    if not row or (row["provider"] in (AUTO,"spaces")) != automatic or row["result"]:
         raise ValueError("Task missing, already submitted, expired or cancelled")
     return row
 
@@ -391,6 +428,8 @@ def _evidence(task):
             if _media(path) != stamp:
                 raise ValueError("Media changed since submission. Reset this stage.")
             name = f"Reference {i+1}" if group == "refs" else f"Shot {task['first']+i}"
+            if task["kind"] == "structured":
+                name = f"Image {i+1}"
             frames = min(5,qa.qa_settings()["video_frames"]) if task["kind"] == "qa" else 1
             sampled, _ = qa._output_frame_paths(path,frames)
             if not sampled:
@@ -422,6 +461,8 @@ def get_task(owner, ident, automatic=False):
         db.execute("UPDATE tasks SET receipt=COALESCE(receipt,?) WHERE owner=? AND id=?",
                    (secrets.token_hex(12),owner,ident))
         receipt = _load(db,owner,ident,automatic)["receipt"]
+    if task["kind"] == "structured":
+        return {**_header(row), "receipt":receipt, "images":images, **structured.packet(task)}
     if task["kind"] == "matchmove":
         placements = [{"plate": p["plate"], "position": [0, 2, 8], "target": [0, 1, 0],
                        "scale": 1, "roll": 0, "note": "Landmarks and uncertainty", **({"fov": 45} if p["fov"] is None else {})}
@@ -470,8 +511,8 @@ def status(owner, key):
         raise ValueError("Review expired, cancelled or missing. Reset this stage.")
     remaining = sum(not r["result"] for r in rows)
     if remaining:
-        if rows[0]["provider"] == AUTO and time.time()-rows[0]["created"] > 3600:
-            raise ValueError("Automatic review timed out. Check the local Codex process before resetting.")
+        if rows[0]["provider"] in (AUTO,"spaces") and time.time()-rows[0]["created"] > 3600:
+            raise ValueError("Automatic task timed out. Check the local process before resetting.")
         return {"pending":remaining, "total":len(rows)}
     for row in rows:
         task = json.loads(row["payload"])
@@ -480,7 +521,7 @@ def status(owner, key):
         for stamp in task["files"] + task["refs"]:
             if _media(stamp[0]) != stamp:
                 raise ValueError("Media changed before collection. Reset this stage.")
-    if _header(rows[0])["kind"] in ("agent", "buildScene", "matchmove"):
+    if _header(rows[0])["kind"] in ("agent", "buildScene", "matchmove", "structured"):
         return {"result":json.loads(rows[0]["result"])}
     windows = []
     for row in rows:

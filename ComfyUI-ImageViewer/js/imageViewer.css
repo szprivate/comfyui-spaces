@@ -3769,6 +3769,14 @@ audio.src-media { width: 90%; }
 }
 .au-marquee { position:absolute; z-index:4; pointer-events:none; border:1px solid var(--au-accent); background:#65d8d124; }
 .au-node:is([data-kind=for],[data-kind=each],[data-kind=if],[data-kind=merge]) .au-head { background:#43395c; }
+.au-node[data-kind=group] .au-head { background:#245253; }
+.au-node:is([data-kind=structured],[data-kind=reconstruct],[data-kind=draftScene],[data-kind=concept]) .au-head { background:#5a414d; }
+.au-node:is([data-kind=whileLoop],[data-kind=switchValue],[data-kind=gate],[data-kind=retry]) .au-head { background:#43395c; }
+.au-port-control { padding:0 8px 6px; border-left:2px solid #536775; margin:9px 0; background:#262a2e; }
+.au-root .au-socket[data-type^="list:"] { --socket:#d2a7f2; border-radius:4px; }
+.au-root .au-socket:is([data-type=tracks],[data-type=camera],[data-type=placements],[data-type=transform],[data-type=pointCloud]) { --socket:#efb67a; }
+.au-root .au-socket:is([data-type=scene],[data-type=comp],[data-type=cut],[data-type=motion]) { --socket:#91b9fc; }
+.au-root .au-socket:is([data-type=report],[data-type=brief],[data-type=json],[data-type=layout]) { --socket:#aac982; }
 .au-root .au-socket[data-type=INT] { --socket:#83c990; }
 .au-root .au-socket[data-type=FLOAT] { --socket:#7db2ed; }
 .au-root .au-socket[data-type=BOOLEAN] { --socket:#ef929a; }

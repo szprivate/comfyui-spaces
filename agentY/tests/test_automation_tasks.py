@@ -69,6 +69,47 @@ class QueueTest(unittest.TestCase):
             q.enqueue("me",self.job | {"kind":"matchmove","plates":[
                 {"mode":"free","frames":3,"name":"a.mov","images":["invalid","data"]}]})
 
+    def test_typed_permissions_schema_and_evidence(self):
+        contract = dict(role="Director",batch=False,permissions=["inspect"],
+                        ports=[dict(id="source",name="Image",type="media")],
+                        inputs={"source":{"image":1}},
+                        outputs=[dict(id="result",name="Shot plan",type="list:text")])
+        j = self.job | {"kind":"structured","contract":contract,"files":self.job["files"][:1]}
+        for bad in ({"permissions":[]},{"permissions":["shell"]},{"outputs":[dict(id="out",type="layout")]},
+                    {"outputs":[dict(id="out",type="media")]}):
+            with self.assertRaises(ValueError):
+                q.enqueue("me",j | {"contract":contract | bad})
+        q.enqueue("me",j)
+        ident = q.pending("me")["tasks"][0]["task_id"]
+        packet = q.get_task("me",ident)
+        self.assertEqual(len(packet["images"]),1)
+        self.assertEqual(packet["contract"],contract)
+        self.assertNotIn(j["files"][0],json.dumps(packet))
+        for bad in ({"result":"hello"},{"other":["x"]},{"result":[5]},{"result":["ok"],"script":"change"}):
+            with self.assertRaises(ValueError):
+                q.submit("me",ident,packet["receipt"],{"values":bad})
+        ok = {"values":{"result":["wide","reverse"]}}
+        q.submit("me",ident,packet["receipt"],ok)
+        self.assertEqual(q.status("me",j["id"])["result"],ok)
+
+    def test_internal_typed_agent_runs_once_and_has_no_mcp_receipt(self):
+        import types
+        contract = dict(role="Assistant",batch=False,permissions=[],ports=[],inputs={},
+                        outputs=[dict(id="result",name="Frames",type="int")])
+        j = self.job | {"kind":"structured","provider":"spaces","contract":contract,"files":[]}
+        with patch.object(q._LOCAL_TASKS,"submit") as submit:
+            q.enqueue("me",j)
+            q.enqueue("me",j)
+            submit.assert_called_once_with(q._local_task,"me",j["id"]+".1")
+            self.assertFalse(q.pending("me")["tasks"])
+            ident = j["id"]+".1"
+            with self.assertRaises(ValueError):
+                q.get_task("me",ident)
+            agent = types.SimpleNamespace(create_qa_agent=lambda task_prompt: lambda blocks: '{"values":{"result":24}}')
+            with patch.dict("sys.modules", {"src.agent":agent}):
+                q._local_task("me",ident)
+        self.assertEqual(q.status("me",j["id"])["result"],{"values":{"result":24}})
+
     def test_external_windows_and_scope(self):
         j = self.job
         for _ in range(2):

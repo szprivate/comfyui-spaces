@@ -84,6 +84,10 @@ class AutomationHandoff(unittest.TestCase):
                  "PYTHONPATH":os.pathsep.join([str(MCP),str(ROOT/"agentY-core")])})
         async with stdio_client(params) as streams, ClientSession(*streams) as client:
             await client.initialize()
+            catalogue = await client.call_tool("automation_capabilities",{"query":"solveCamera","detail":True})
+            solve, = json.loads(catalogue.content[0].text)["nodes"]
+            self.assertEqual(solve["inputs"][0]["type"],"tracks")
+            self.assertEqual(solve["outputs"][0]["type"],"camera")
             response = await client.call_tool("automation_pending_tasks",{"run":"test-run","provider":"codex"})
             task, = json.loads(response.content[0].text)["tasks"]
             read = await client.call_tool("automation_get_task",{"task_id":task["task_id"]})

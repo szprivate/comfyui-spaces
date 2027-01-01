@@ -1,3 +1,6 @@
+import {compile} from "./imageViewer_automationGroups.js";
+import {registry,specFor} from "./imageViewer_automationRegistry.js";
+import {executeOperation,taskPacket,checkTask} from "./imageViewer_automationOperations.js";
 import { evaluateValue, valueKinds } from "./imageViewer_automationValues.js";
 // File batches are zipped in editorial order. A scalar (e.g. the look reference)
 // broadcasts. Barriers require every upstream shot, including on resume.
@@ -11,15 +14,16 @@ export const roles = {
     director:"Creative Director", continuity:"Continuity Supervisor", technical:"Technical QA",
     production:"Production Assistant", compositing:"Compositing Supervisor",
 };
-export const modelStages = new Set(["agent","qa","sequence","concept","buildScene","matchmove"]);
+export const modelStages = new Set(["agent","qa","sequence","concept","buildScene","matchmove",...Object.values(registry).filter(n=>n.execution==="agent").map(n=>n.id)]);
 export function resolveProvider(n, mappings = {}) {
     const choice = n.provider || "spaces";
     if (choice !== "spaces" && !modelStages.has(n.kind)) throw Error("Only Agent tasks and QA accept providers");
     const provider = Object.hasOwn(roles,choice) ? mappings[choice] : choice;
     if (!Object.hasOwn(providers,provider)) throw Error("Assign "+(roles[choice] || choice)+" in Roles before running");
     if (n.kind === "concept" && provider !== "spaces") throw Error("Generate concept needs the Spaces Agent");
-    if (["buildScene","matchmove"].includes(n.kind) && !["codex","claude","mcp"].includes(provider))
+    if ((["buildScene","matchmove"].includes(n.kind) || specFor(n)?.task && n.kind!=="structured") && !["codex","claude","mcp"].includes(provider))
         throw Error(n.name+" requires a connected MCP client");
+    if (n.kind==="structured" && provider==="codex-cli") throw Error("Choose Spaces or a connected MCP client for typed tasks");
     return provider;
 }
 
@@ -33,7 +37,7 @@ export function clientPrompt(job) {
         ". For each matching task, use automation_get_task, inspect the brief and attached images yourself, "+
         "then call automation_submit_result with its receipt. For buildScene, reconstruct the environment as editable "+
         "geometry with a matching camera and lights using the supplied scene schema. For matchmove, reconstruct one "+
-        "environment and align each plate’s first view using the solve data and shared landmarks. For other tasks return "+
+        "environment and align each plate’s first view using the solve data and shared landmarks. For structured tasks return only the named values using the task schema and enabled capabilities. For other tasks return "+
         "the requested reply or findings. Check again for the next stage. "+
         "If evidence is insufficient, report unavailable. Do not call agenty_turn, change files or approve shots.";
 }
@@ -71,9 +75,21 @@ export function repairTargets(doc, qa) {
 }
 
 export function planRun(doc, test = false) {
-    const sizes = new Map(), aggregate = new Set();
+    doc=compile(doc);
+    const sizes = new Map(), aggregate = new Set(), unknown=new Set();
     return order(doc).map(n => {
         const incoming = doc.wires.filter(w => w.to === n.id);
+        if (n.kind==="structured") checkTask(n);
+        if (n.kind==="retry") {
+            const source=doc.nodes.find(p=>p.id===incoming.find(w=>w.in==="item")?.from);
+            if (source?.kind!=="structured" || isBatchStage(source) ||
+                incoming.find(w=>w.in==="pass")?.from!==source.id || incoming.length!==2 ||
+                doc.wires.some(w=>w.from===source.id && w.to!==n.id))
+                throw Error("Retry needs Item and Pass from one dedicated per-item typed task");
+            const limit=Number(n.values.max ?? 1);
+            if (!Number.isInteger(limit) || limit<1 || limit>5) throw Error("Choose 1–5 retries");
+        }
+        if (n.kind==="spread" && incoming.some(w=>sizes.get(w.from)>1)) throw Error("Unpack one collected list at a time");
         if (n.kind === "qa" && n.repair && !repairTargets(doc,n).some(p => p.id === n.repair))
             throw Error("Clear the repair control on " + n.name + " or restore the original unlocked prompt");
         const counts = incoming.map(w => sizes.get(w.from)).filter(x => x > 1);
@@ -87,26 +103,29 @@ export function planRun(doc, test = false) {
         if (isLoop(n)) {
             repeats = cast("number",loopCount(n));
             if (n.kind === "each" && !incoming.length) {
-                items = batchLines(n.values.item).map(x => cast(n.data.type,x));
+                items = batchLines(n.values.item).map(x => cast(n.data.type || "media",x));
                 count = items.length;
             }
-            if (!Number.isInteger(repeats) || repeats < 1 || repeats * count > maxLoopRows)
+            if (!Number.isInteger(repeats) || repeats < (n.kind==="whileLoop"?0:1) || repeats * count > maxLoopRows)
                 throw Error(n.name+" needs a positive whole count and at most 10,000 output rows");
             if (n.kind === "for") {
                 const start = cast("number",n.data.start ?? 1), step = cast("number",n.data.step ?? 1);
                 if (!Number.isSafeInteger(start) || !Number.isSafeInteger(step) || !step ||
                     !Number.isSafeInteger(start+(repeats-1)*step)) throw Error("For needs whole numbers and a nonzero step");
             }
-            count = test ? 1 : count * repeats;
+            count = test ? 1 : count * Math.max(1,repeats);
         }
         if (n.kind === "qa" && n.repair && count !== sizes.get(incoming.find(w => w.in === "file").from))
             throw Error("One repairable workflow result is required per shot");
-        if (!test && ["sequence","matchmove"].includes(n.kind) && incoming.some(w => w.in !== "file" && sizes.get(w.from) > 1))
+        if (!test && isBatchStage(n) && incoming.some(w=>sizes.get(w.from)>1 &&
+            (n.kind==="structured" ? w.in==="brief" : !["file","item","shot"].includes(w.in))))
             throw Error("Use one shared brief and reference for "+n.name);
-        if (n.kind === "sequence" && count < 2 && !test) throw Error("Sequence QA needs at least two shots");
-        const grouped = isBatchStage(n) || incoming.some(w => aggregate.has(w.from));
+        if ((n.kind==="spread" && !doc.runs[n.id]?.[0]) || incoming.some(w=>unknown.has(w.from))) unknown.add(n.id);
+        if (n.kind === "sequence" && count < 2 && !test && !unknown.has(n.id)) throw Error("Sequence QA needs at least two shots");
+        const grouped = isBatchStage(n) || n.kind==="spread" || incoming.some(w => aggregate.has(w.from));
         if (grouped) aggregate.add(n.id);
-        sizes.set(n.id, ["edit","matchmove"].includes(n.kind) ? 1 : count);
+        if (n.kind==="spread") count=Object.keys(doc.runs[n.id] || {}).length || 1;
+        sizes.set(n.id, isBatchStage(n) && n.kind!=="sequence" ? 1 : count);
         return { n, count, incoming, grouped, sizes, repeats, items };
     });
 }
@@ -124,6 +143,7 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
     const plan = planRun(doc, test);
     for (const {n} of plan) resolveProvider(n,mappings);
     doc.runId ||= uid();
+    doc=compile(doc);
     for (const {n, count, incoming, grouped, sizes, repeats, items} of plan) {
         if (test && grouped) continue;
         const rows = doc.runs[n.id] ??= {};
@@ -131,10 +151,14 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
         const valuesFor = i => {
             const values = {};
             let blocked = false;
+            if (!repeats) return skip;
             const sourceIndex = Math.floor(i/repeats);
             for (const p of inputs) {
                 const w = incoming.find(w => w.in === p.id);
-                if (!w) values[p.id] = items ? items[sourceIndex] : cast(p.type, n.values[p.id] ?? p.value);
+                if (!w) {
+                    const value=n.values[p.id] ?? p.value;
+                    values[p.id] = items ? items[sourceIndex] : (value==="" && p.required===false ? "" : cast(p.type,value));
+                }
                 else {
                     const row = doc.runs[w.from]?.[sizes.get(w.from) === 1 ? 0 : sourceIndex];
                     if (row?.state === "skipped" || (row?.branch && row.branch !== w.out)) {
@@ -157,11 +181,32 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
                 if (batch.includes(null)) return null;
                 if (batch.every(v => v === skip)) return skip;
                 if (batch.includes(skip)) throw Error("Merge branches before "+n.name+" to restore the full sequence");
-                values.files = batch.map(v => v.file);
+                if (specFor(n)) values.batchRows=batch;
+                else values.files = batch.map(v => v.file);
             }
             return values;
         };
         const provider = resolveProvider(n,mappings);
+        if (n.kind==="spread") {
+            if (rows[0]) continue;
+            const v=valuesFor(0);
+            if (!v) continue;
+            const list=v===skip ? [] : v.items;
+            if (!list.length) rows[0]={state:"skipped",note:"Empty list"};
+            else list.forEach((value,i)=>{ rows[i]={state:"done",out:{result:value}}; });
+            await save();
+            if (list.length>1) {
+                if (host.confirmBatch) {
+                    const previous=new Map(plan.map(p=>[p.n.id,p.count]));
+                    const extra=planRun(doc,test).filter(p=>p.count>previous.get(p.n.id) && !isBatchStage(p.n) &&
+                        (modelStages.has(p.n.kind) || p.n.kind==="workflow")).map(p=>p.n.name+" × "+p.count);
+                    if (extra.length && !host.confirmBatch(extra)) return "Paused · review expanded batch before resuming";
+                }
+                return execute(doc,host,{test,stop,save,mappings});
+            }
+            if (list.length===1) planRun(doc,test);
+            continue;
+        }
         const jobs = isBatchStage(n) ? 1 : count;
         // Publish all ready rows before waiting so one client can pick up a
         // whole stage. Reuse an attempt after a disconnect, even if the host
@@ -170,19 +215,20 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
             if (stop()) return "Paused";
             let row = rows[i];
             if (row && (!row.job?.external || row.state !== "running" || row.job.queued)) continue;
-            if (!row && provider === "spaces") continue;
+            if (!row && provider === "spaces" && n.kind!=="structured") continue;
             const values = inputsFor(i);
             if (!values || values === skip) continue;
             if (!row) {
                 row = rows[i] = {state:"running", attempt:uid(), started:Date.now(),
-                    job:{external:provider, run:doc.runId, role:roles[n.provider] || n.name}};
+                    job:{external:provider, run:doc.runId, role:n.kind==="structured" ? n.data.role : roles[n.provider] || n.name}};
                 await save();
             }
             const job = row.job;
             let plates;
-            if (n.kind === "matchmove") {
+            if (n.kind === "matchmove" || n.kind==="reconstruct") {
                 try {
-                    plates = await host.matchmove(values.files,n.data,job,save,stop);
+                    if (n.kind==="reconstruct") plates=await host.previews(values.cameras,stop);
+                    else plates = await host.matchmove(values.files,n.data,job,save,stop);
                     if (stop()) return "Paused";
                 } catch (e) {
                     row.state = "error";
@@ -192,9 +238,9 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
                     continue;
                 }
             }
-            await host.enqueue({id:row.attempt, run:job.run, name:doc.name, stage:n.name, kind:n.kind,
+            await host.enqueue({id:row.attempt, run:job.run, name:doc.name, stage:n.name, kind:specFor(n)?.task || n.kind,
                 shot:i+1, provider:job.external, role:job.role, brief:values.brief, reference:values.reference,
-                ...(plates ? {plates} : {files:values.files || (values.file ? [values.file] : [])})});
+                ...(n.kind==="structured" ? taskPacket(n,values,values.batchRows) : plates ? {plates} : {files:values.files || (values.file ? [values.file] : [])})});
             job.queued = true;
             await save();
         }
@@ -210,13 +256,14 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
                 continue;
             }
             const row = rows[i] = old?.state === "running" ? old : { state:"running", attempt:uid(), started:Date.now() };
+            if (old?.retries) row.retries=old.retries;
             if (old?.repair) {
                 row.repair = old.repair;
                 values[row.repair.key] = row.repair.prompt;
             }
             // Lists and approval rows have no external side effects. Write the
             // whole stage once instead of serializing a growing batch per row.
-            if (!localStages.has(n.kind)) await save();
+            if (!localStages.has(n.kind) && specFor(n)?.execution!=="local") await save();
             const checkpoint = async job => { row.job = job; await save(); };
             // A transport failure leaves a resumable external job. It never
             // selects the internal provider as a fallback.
@@ -228,7 +275,22 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
             }
             try {
                 let out;
-                if (valueKinds.has(n.kind)) out = {result:evaluateValue(n,values)};
+                if (specFor(n)) {
+                    if (n.kind==="retry" && !values.pass) {
+                        const parent=doc.runs[incoming.find(w=>w.in==="item").from];
+                        const retries=rows[i].retries || [];
+                        if (retries.length<values.max) {
+                            retries.push(parent[i].attempt);
+                            delete parent[i];
+                            rows[i]={state:"pending",retries};
+                            await save();
+                            return execute(doc,host,{test,stop,save,mappings});
+                        }
+                    }
+                    out=await executeOperation({n,v:values,batch:values.batchRows,row,checkpoint,host,delegated,i,stop});
+                    if (out===undefined && stop()) return "Paused";
+                    if (!out) throw Error("No result for "+n.name);
+                } else if (valueKinds.has(n.kind)) out = {result:evaluateValue(n,values)};
                 else if (n.kind === "files" || n.kind === "variants") out = {result:items[i]};
                 else if (n.kind === "for") {
                     out = {result:Number(n.data.start ?? 1)+i*Number(n.data.step ?? 1),index:i+1};
@@ -313,9 +375,9 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
                         {...row, out:{result,report:row.note}});
                 }
             }
-            if (!localStages.has(n.kind)) await save();
+            if (!localStages.has(n.kind) && specFor(n)?.execution!=="local") await save();
         }
-        if (localStages.has(n.kind) || Object.values(rows).some(r => r.state === "skipped")) await save();
+        if (localStages.has(n.kind) || specFor(n)?.execution==="local" || Object.values(rows).some(r => r.state === "skipped")) await save();
     }
     const blocked = plan.some(({n,grouped,count,sizes}) => !(test && grouped) &&
         Array.from({length:sizes.get(n.id) || count},(_,i) => doc.runs[n.id]?.[i]?.state).some(s => s !== "done" && s !== "skipped"));
@@ -330,4 +392,23 @@ export function approve(doc, n, index) {
         r.decision = { was:r.state, at:Date.now() };
         r.state = "done";
     }
+}
+
+// Explicit warm start. Keep completed ancestors of Cache nodes only, never
+// pending tasks, manual decisions or the results of review gates.
+export function cachedRuns(graph) {
+    const doc=compile(graph), keep={}, seen=new Set();
+    function visit(id) {
+        if (seen.has(id)) return !!keep[id];
+        seen.add(id);
+        const n=doc.nodes.find(p=>p.id===id);
+        const rows=doc.runs[id];
+        if (!rows || !Object.keys(rows).length || ["qa","sequence","approval","gate","retry"].includes(n.kind) ||
+            Object.values(rows).some(r=>r.state!=="done" || r.decision)) return false;
+        if (!doc.wires.filter(w=>w.to===id).every(w=>visit(w.from))) return false;
+        keep[id]=rows;
+        return true;
+    }
+    for (const n of doc.nodes) if (n.kind==="cache") visit(n.id);
+    return keep;
 }

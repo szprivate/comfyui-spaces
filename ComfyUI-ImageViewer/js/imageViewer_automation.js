@@ -1,12 +1,16 @@
+import {registry,specFor,itemTypes,presets,presetData} from "./imageViewer_automationRegistry.js";
+import {groupControls,taskControls} from "./imageViewer_automationInspector.js";
+import {collapse,expand,published,checkTree,compile} from "./imageViewer_automationGroups.js";
+import {cameraGroup,environmentGroup,reviewGroup,backgroundGroup,storyboardGroup,starter} from "./imageViewer_automationTemplates.js";
 import { comboChoices, defaultOp, operations, scalarTypes, valueGroups, valueKinds } from "./imageViewer_automationValues.js";
 // Automation is a document tab. The editor never mutates the source graph or
 // the open Comp, Motion or 3D tab. A saved run also owns its pending decisions.
 import { api } from "../../scripts/api.js";
-import { openFilePicker } from "./imageViewer_exportUI.js";
+import { openFilePicker, notice } from "./imageViewer_exportUI.js";
 import { branchTests, typedLogic, blank, make, copy, uid, ports, describe, builtins, connect, invalidate, order,
     isBatchStage, loopCount, batchLines, mediaSource, isMediaSource } from "./imageViewer_automationModel.js";
 import { loopOverlay } from "./imageViewer_automationLoops.js";
-import { execute, planRun, approve, retry, repairTargets, providers, roles, modelStages,
+import { cachedRuns, execute, planRun, approve, retry, repairTargets, providers, roles, modelStages,
     resolveProvider, externalJobs, clientPrompt } from "./imageViewer_automationRun.js";
 import * as H from "./imageViewer_automationHost.js";
 import { workflowLibrary } from "./imageViewer_automationLibrary.js";
@@ -18,7 +22,7 @@ const mediaLabel = n => {
     const count = batchLines(n.values.files).length;
     return count ? count+(count === 1 ? " file" : " files") : "Media source";
 };
-const stageLabel = n => n.kind === "files" ? mediaLabel(n) : valueKinds.has(n.kind)
+const stageLabel = n => n.kind==="group" ? "Subgraph · "+n.data.nodes.length+" nodes · v"+n.data.version : n.kind === "files" ? mediaLabel(n) : valueKinds.has(n.kind)
     ? (Object.hasOwn(operations,n.kind) ? operations[n.kind][n.data.operator ?? defaultOp(n.kind)]+" · " : "") +
         scalarTypes[builtins[n.kind][2][0].type]
     : modelStages.has(n.kind)
@@ -27,13 +31,13 @@ const stageLabel = n => n.kind === "files" ? mediaLabel(n) : valueKinds.has(n.ki
     for:"Counted loop", each:"For each item", if:"Condition", merge:"Combine branches",
     approval:"Manual review", edit:"OTIO", variants:"Value list",
     image:"Media", text:"Text", scene:"3D",
-})[n.kind] || n.kind;
+})[n.kind] || specFor(n)?.category || n.kind;
 
 async function store(method, arg, bucket = "graphs") {
     return new Promise((resolve, reject) => {
-        const open = indexedDB.open("Spaces.Automation." + (api.user || "default"), 2);
+        const open = indexedDB.open("Spaces.Automation." + (api.user || "default"), 3);
         open.onupgradeneeded = () => {
-            for (const name of ["graphs","approved"]) {
+            for (const name of ["graphs","approved","subgraphs"]) {
                 if (!open.result.objectStoreNames.contains(name)) open.result.createObjectStore(name,{keyPath:"id"});
             }
         };
@@ -100,7 +104,7 @@ function editor(v, rec) {
     main.append(library,stage,runs,inspector);
     root.append(bar,main,status);
     rec.el.append(root);
-    let g = rec.graph, current, picked, mode = "Build", saved = [];
+    let g = rec.graph, current, picked, mode = "Build", saved = [], groups = [], team = [];
     const selected = new Set();
     const view = {x:28,y:42,s:1,manual:false};
     // Move the existing controls so fields, review actions and unsaved edits
@@ -153,7 +157,8 @@ function editor(v, rec) {
         return wrap;
     };
     function persist() {
-        const rev = ++revision, snapshot = copy(g);
+        // Keep shared track and camera arrays shared through the IndexedDB save.
+        const rev = ++revision, snapshot = structuredClone(g);
         rec.dirty = true;
         writes = writes.catch(() => {}).then(async () => {
             await store("put",snapshot);
@@ -228,18 +233,18 @@ function editor(v, rec) {
         connect(g,{from:from.id,out:output,to:to.id,in:input});
     }
     function matchmoveTemplate() {
-        const plates = mediaSource([],"Plates"), scene = make("matchmove");
+        const plates = mediaSource([],"Plates"), scene = cameraGroup();
         g.name = scene.name;
         v.vtRelabel(rec.key,g.name);
         scene.x = 360;
         g.nodes.push(plates,scene);
-        wire(plates,scene,"file");
+        wire(plates,scene,scene.exposed[0]);
         current = plates;
         changed(); fit(); focusCanvas();
         say("Drop the plates from History onto Plates · Set the brief and camera motion in Matchmove plates");
     }
     function environmentTemplate() {
-        const brief = make("text",{},"Environment brief"), concept = make("concept"), scene = make("buildScene");
+        const brief = make("text",{},"Environment brief"), concept = make("concept"), scene = environmentGroup();
         g.name = "Environment to 3D";
         v.vtRelabel(rec.key,g.name);
         brief.x = 0; brief.y = 220;
@@ -247,8 +252,8 @@ function editor(v, rec) {
         scene.x = 600; scene.y = 120;
         g.nodes.push(brief,concept,scene);
         wire(brief,concept,"brief");
-        wire(concept,scene,"file");
-        wire(brief,scene,"brief");
+        wire(concept,scene,scene.exposed[0]);
+        wire(brief,scene,scene.exposed[1]);
         current = brief;
         changed(); fit(); focusCanvas();
         say("Enter the environment brief in the Inspector · Choose the 3D agent in Build 3D scene");
@@ -288,6 +293,50 @@ function editor(v, rec) {
         current = shots;
         changed(); fit(); focusCanvas();
     }
+    function loadStarter(kind) {
+        const {name,nodes,wires}=starter(kind);
+        Object.assign(g,{name,nodes,wires});
+        v.vtRelabel(rec.key,name);
+        current=nodes[0]; changed(); fit(); focusCanvas();
+        say(kind==="boards"?"Enter a screenplay · Expand the group to edit the generation and editorial stages":
+            "Drop the background, plates and foreground mattes on their Media nodes");
+    }
+    function createGroup() {
+        if (!editable()) return;
+        const ids=selected.size ? selected : new Set([current.id]);
+        current=collapse(g,ids);
+        selected.clear(); picked=null;
+        changed(); fit(); focusCanvas(); say("Choose which parameters to expose in the Inspector");
+    }
+    function openGroup(n) {
+        if (!editable()) return;
+        const members=expand(g,n);
+        selected.clear(); members.forEach(m=>selected.add(m.id));
+        current=members[0]; picked=null;
+        changed(); fit(); focusCanvas();
+        say("Expanded "+n.name+" · Select the edited nodes and choose Create subgraph to regroup");
+    }
+    async function saveGroup(n,shared) {
+        if (!editable()) return;
+        if (shared && !doc.defaultView.confirm("Publish this snapshot to everyone on this viewer host? It includes paths, prompts, and workflow settings. Check for private information first.")) return;
+        if (shared) team=(await H.teamLibrary("team")).items;
+        const list=shared ? team : await store("getAll",undefined,"subgraphs");
+        const version=1+Math.max(0,...list.filter(a=>a.name===n.name).map(a=>a.version));
+        const entry=published(n,version);
+        if (shared) {
+            const {id}=await H.teamLibrary("publish",entry);
+            team.push({id,name:n.name,version});
+        } else await store("put",entry,"subgraphs");
+        n.data.version=version;
+        await persist(); await refresh(); draw();
+        say((shared?"Published to team":"Saved to library")+" · "+n.name+" v"+version);
+    }
+    const groupCopy=n=>{
+        if (n?.kind!=="group") throw Error("Expected an Automation subgraph");
+        const node={...copy(n),id:uid()};
+        compile({nodes:[node],wires:[]});
+        return node;
+    };
     function exportFile() {
         const a = el("a");
         a.href = URL.createObjectURL(new Blob([JSON.stringify({...g,runId:undefined,runs:{}},null,2)],{type:"application/json"}));
@@ -301,8 +350,8 @@ function editor(v, rec) {
         const data = file.json;
         if (data.automation !== 1) return H.importNode(data,file.name);
         const graph = {...data,id:uid(),runId:undefined,runs:{}};
-        if (!graph.nodes.every(n => /^[a-z0-9-]+$/i.test(n.id) && !Object.hasOwn(Object.prototype,n.id) &&
-            Number.isFinite(n.x) && Number.isFinite(n.y))) throw Error("Invalid node");
+        checkTree(graph.nodes);
+        compile(graph);
         order(graph,false);
         v.automationOpen(graph);
     }
@@ -345,6 +394,23 @@ function editor(v, rec) {
         entry("Import JSON…",browseNode,library,false);
         item("Manage workflows…",workflows.manage);
         workflows.draw(library,entry);
+        section("Subgraphs");
+        for (const [label,get] of [["Matchmove plates",cameraGroup],["Build 3D scene",environmentGroup],
+            ["Continuity review",()=>reviewGroup()],["Grade and review",()=>reviewGroup(true)],
+            ["Storyboard to edit",storyboardGroup],["DMP composite and review",backgroundGroup]]) entry(label,get);
+        for (const a of groups) entry(a.name+" · v"+a.version,()=>groupCopy(a.node));
+        if (groups.length) item("Manage subgraphs…",()=>{
+            inspector.replaceChildren(div("heading","My subgraphs"),button("Done",inspect));
+            for (const a of groups) inspector.append(button("Remove "+a.name+" · v"+a.version,async()=>{
+                await store("delete",a.id,"subgraphs");
+                await refresh(); inspect();
+            }));
+        });
+        item("Load team library…",async()=>{
+            team=(await H.teamLibrary("team")).items;
+            drawLibrary(); say(team.length+" shared subgraphs · inspect trusted copies before running");
+        });
+        for (const a of team) entry("Team · "+a.name+" · v"+a.version,async()=>groupCopy((await H.teamLibrary("fetch",a.id)).node));
         section("Open documents");
         for (const d of H.openDocuments(v)) entry(d.name,d.get);
         item("Refresh library",refresh);
@@ -355,7 +421,13 @@ function editor(v, rec) {
         section("Logic");
         for (const kind of ["if","merge","for","each"]) entry(builtins[kind][0],() => make(kind));
         section("Process & review");
-        for (const kind of ["agent","concept","buildScene","matchmove","qa","sequence","approval","edit"]) entry(builtins[kind][0],() => make(kind));
+        for (const kind of ["agent","concept","qa","sequence","approval","edit"]) entry(builtins[kind][0],() => make(kind));
+        for (const category of new Set(Object.values(registry).map(s=>s.category))) {
+            section(category);
+            for (const spec of Object.values(registry).filter(s=>s.category===category)) entry(spec.name,()=>make(spec.id));
+        }
+        section("Agent presets");
+        for (const [key,[name]] of Object.entries(presets)) entry(name,()=>make("structured",presetData(key),name));
         if (saved.length) section("Saved automations");
         for (const graph of saved) {
             item(graph.name,() => v.automationOpen(copy(graph)));
@@ -532,7 +604,17 @@ function editor(v, rec) {
         for (const w of g.wires) {
             const [x,y] = point(w.from,w.out,true), [u,t] = point(w.to,w.in,false);
             const curve = svg("path"), dx = Math.max(50,Math.abs(u-x)*.47);
-            curve.setAttribute("d","M"+x+" "+y+" C"+(x+dx)+" "+y+" "+(u-dx)+" "+t+" "+u+" "+t);
+            const from=cards.get(w.from).getBoundingClientRect(),to=cards.get(w.to).getBoundingClientRect();
+            const down=to.top>from.bottom+32*view.s;
+            if (u<x && (down || from.top>to.bottom+32*view.s)) {
+                // Return to the next row through the gutter between cards.
+                const mid=((down ? from.bottom+to.top : from.top+to.bottom)/2-origin.top)/view.s;
+                const d=down?14:-14;
+                curve.setAttribute("d",`M${x} ${y} q30 0 30 ${d} V${mid-d} q0 ${d} -14 ${d} H${u-16} q-14 0 -14 ${d} V${t-d} q0 ${d} 30 ${d}`);
+            } else if (down && u-x>300) {
+                const mid=((from.bottom+to.top)/2-origin.top)/view.s;
+                curve.setAttribute("d",`M${x} ${y} q30 0 30 14 V${mid-14} q0 14 14 14 H${u-52} q14 0 14 14 V${t-14} q0 14 38 14`);
+            } else curve.setAttribute("d","M"+x+" "+y+" C"+(x+dx)+" "+y+" "+(u-dx)+" "+t+" "+u+" "+t);
             paths.append(curve);
         }
     }
@@ -570,7 +652,8 @@ function editor(v, rec) {
             const empty = div("empty");
             empty.append(el("h2",null,"Build an automation"),div("muted","Drag media from History, press Tab or double-click to add a node."),
                 button("Review a sequence",() => template(false)),button("Match a look",() => template(true)),
-                button("Environment to 3D",environmentTemplate),button("Matchmove plates",matchmoveTemplate));
+                button("Environment to 3D",environmentTemplate),button("Matchmove plates",matchmoveTemplate),
+                button("Storyboard from script",()=>loadStarter("boards")),button("Replace background",()=>loadStarter("dmp")));
             stage.append(empty);
         }
         for (const n of g.nodes) {
@@ -585,7 +668,7 @@ function editor(v, rec) {
                 current = n; highlight(); inspect();
                 if (e.target === header) dragNode(e,n);
             };
-            header.ondblclick = safe(() => !builtins[n.kind] && H.editSource(v,n));
+            header.ondblclick = safe(() => n.kind==="group" ? openGroup(n) : !builtins[n.kind] && H.editSource(v,n));
             const done = Object.values(g.runs[n.id] || {}).filter(r => r.state === "done").length;
             card.append(header,div("sub",stageLabel(n) + (g.runs[n.id] ? "   ·   "+done+" done" : "")));
             if (isMediaSource(n) && !g.wires.some(w => w.to === n.id)) {
@@ -613,7 +696,7 @@ function editor(v, rec) {
                     } else say("Choose an output socket first");
                     highlight();
                 },"socket");
-                b.disabled = rec.busy || (!output && n.locked.includes(p.id));
+                b.disabled = rec.busy || (!output && (p.parameterOnly || n.locked.includes(p.id)));
                 b.dataset.type = scalarTypes[p.type] || p.type;
                 b.title = (output ? "Output" : "Input") + " · " + p.name + " · " + (scalarTypes[p.type] || p.type);
                 b.setAttribute("aria-label",b.title);
@@ -624,7 +707,7 @@ function editor(v, rec) {
                 row.append(b,label);
                 card.append(row);
             }
-            if (n.kind !== "files" && n.kind !== "variants") inputs.forEach(p => port(p,false));
+            if (!["files","variants","whileLoop"].includes(n.kind)) inputs.forEach(p => port(p,false));
             outputs.forEach(p => port(p,true));
         }
         loops.build(g);
@@ -664,8 +747,8 @@ function editor(v, rec) {
         }
         if (selected.size > 1) {
             inspector.append(div("heading",selected.size+" nodes selected"),
-                div("muted","Drag a selected header to move the group. Click empty space to clear."));
-            if (!rec.busy) inspector.append(button("Remove selected",() => removeNode(n)));
+                div("muted","Drag a header to move the group. Click a node body to edit it or empty space to clear."));
+            if (!rec.busy) inspector.append(button("Create subgraph",createGroup,"go"),button("Remove selected",() => removeNode(n)));
             return;
         }
         const { inputs,outputs } = describe(n.kind,n.data);
@@ -685,7 +768,16 @@ function editor(v, rec) {
         }
         const updateValue = (values,key,value) => {
             values[key] = value;
-            invalidate(g,n.id);
+            if (n.kind==="group" && values===n.values) {
+                let id=n.id,child=n;
+                while (child.kind==="group") {
+                    const [childId,port]=JSON.parse(key);
+                    id+="~"+childId;
+                    child=child.data.nodes.find(c=>c.id===childId);
+                    key=port;
+                }
+                invalidate(g,id);
+            } else invalidate(g,n.id);
             // Preserve focus and the next socket click when a field loses focus.
             for (const a of g.nodes) if (!g.runs[a.id])
                 cards.get(a.id).querySelector(".au-sub").textContent = stageLabel(a);
@@ -703,10 +795,17 @@ function editor(v, rec) {
                 changed(n);
             }));
         }
-        if (typedLogic.has(n.kind)) {
-            const type = choice("Item type",{media:"Media",text:"Text",int:"Int",float:"Float",boolean:"Boolean",combo:"Combo"},n.data.type || "media",value => {
+        if (n.kind==="group") {
+            const agents=n.data.nodes.filter(a=>modelStages.has(a.kind) && a.kind!=="concept");
+            groupControls(n,g,{inspector,div,button,field,toggle,choice,changed,inputs,outputs,agents,providers,roles,
+                open:()=>openGroup(n),save:shared=>saveGroup(n,shared)});
+        }
+        if (n.kind==="structured") taskControls(n,g,{inspector,div,button,field,toggle,choice,changed,updateValue,
+            confirm:message=>doc.defaultView.confirm(message)});
+        if (typedLogic.has(n.kind) || specFor(n)?.typed) {
+            const type = choice("Item type",itemTypes,n.data.type || "media",value => {
                 n.data.type = value;
-                changed(n);
+                n.values={}; changed(n);
             });
             if (g.wires.some(w => w.to === n.id || w.from === n.id)) {
                 type.lastChild.disabled = true;
@@ -714,6 +813,9 @@ function editor(v, rec) {
             }
             inspector.append(type);
         }
+        if (n.kind==="cache") inspector.append(div("muted","Reuse cache keeps completed upstream work when files are unchanged. New run clears it."));
+        if (n.kind==="retry") inspector.append(div("muted","Connect two outputs of a dedicated typed task. A false Pass requests another model response, then waits for review at the limit."));
+        if (n.kind==="whileLoop") inspector.append(div("muted","Repeat while the counter is below the limit. Set a positive step and a maximum iteration count."));
         if (n.kind === "for") inspector.append(setting("start","Start",1),setting("count","Count",loopCount(n)),
             setting("step","Step",1),div("muted","Each value runs the connected nodes once."));
         if (n.kind === "each") inspector.append(setting("count","Repeats per item",loopCount(n)),
@@ -733,8 +835,9 @@ function editor(v, rec) {
             "The Spaces Agent generates one still from your brief and optional reference. Connect Image to a media input."));
         else if (modelStages.has(n.kind)) {
             const roleOptions = Object.fromEntries(Object.entries(roles).map(([id,name]) => [id,"Role · "+name]));
-            const building = n.kind === "buildScene" || n.kind === "matchmove";
+            const building = ["draftScene","reconstruct","buildScene","matchmove"].includes(n.kind);
             const options = {...providers,...roleOptions};
+            if (n.kind==="structured") delete options["codex-cli"];
             if (building) {
                 delete options.spaces;
                 delete options["codex-cli"];
@@ -744,9 +847,10 @@ function editor(v, rec) {
                             n.data.motion || "auto",value => { n.data.motion = value; changed(n); }),
                         choice("Numbered images",{sequence:"Group as sequences",single:"Separate stills"},
                             n.data.images || "sequence",value => { n.data.images = value; changed(n); }));
-                } else inspector.append(div("muted","Build an editable layout with shapes, lights and a camera from the concept image and brief."));
+                } else if (n.kind==="reconstruct") inspector.append(div("muted","Share camera data and first and last views to estimate one environment and the camera placements."));
+                else inspector.append(div("muted","Build an editable layout with shapes, lights and a camera from the concept image and brief."));
             }
-            inspector.append(choice(n.kind === "agent" || building ? "Agent" : "Reviewer",
+            inspector.append(choice(["agent","structured"].includes(n.kind) || building ? "Agent" : "Reviewer",
                 options,n.provider || "spaces",value => {
                     n.provider = value;
                     changed(n);
@@ -834,11 +938,13 @@ function editor(v, rec) {
                 updateValue(n.values,p.id,value).catch(e => say(e.message));
             };
             const value = n.values[p.id] ?? p.value;
-            const options = comboChoices(n,p,globalThis.LiteGraph?.registered_node_types);
+            const options = p.choices?.slice() || comboChoices(n,p,globalThis.LiteGraph?.registered_node_types);
             let input;
             if (options.length) {
                 if (!options.includes(value)) options.unshift(value);
-                input = choice(p.name,Object.fromEntries(options.map(x => [x,x])),value,update);
+                const labels=p.name==="Camera motion" ? {auto:"Auto",free:"Free camera",tripod:"Tripod · rotation only"} :
+                    p.name==="Numbered images" ? {sequence:"Group as sequences",single:"Separate stills"} : {};
+                input = choice(p.name,Object.fromEntries(options.map(x => [x,labels[x] || x])),value,update);
             } else if (p.type === "boolean" && n.kind !== "each") {
                 input = choice(p.name,{true:"True",false:"False"},String(value),x => update(x === "true"));
             } else {
@@ -880,6 +986,7 @@ function editor(v, rec) {
         const actions = div("actions");
         actions.append(button("Duplicate",() => add({...copy(n),id:uid()},n.x+20,n.y+cards.get(n.id).offsetHeight+25)),
             button("Remove",() => removeNode(n)));
+        if (n.kind!=="group") actions.append(button("Create subgraph",createGroup));
         inspector.append(actions);
         if (rec.busy) for (const b of inspector.querySelectorAll("button")) b.disabled = true;
     }
@@ -888,14 +995,14 @@ function editor(v, rec) {
         runs.replaceChildren();
         let plan;
         try { plan = planRun(g); } catch (e) { runs.append(div("muted",e.message)); return; }
-        const pending = externalJobs(g).filter(r => r.job.queued);
+        const pending = externalJobs(g).filter(r => r.job.queued && r.job.external!=="spaces");
         if (pending.length) {
             const job = pending[0].job;
             const box = div("handoff");
             box.append(div("heading","Waiting for "+providers[job.external]),
                 div("muted",pending.length+(pending.length===1 ? " request" : " requests")+" · "+
                     (rec.busy ? "Checking for results" : "Resume to collect results")));
-            if (job.external !== "codex-cli") {
+            if (!["codex-cli","spaces"].includes(job.external)) {
                 const prompt = el("textarea");
                 prompt.readOnly = true;
                 prompt.setAttribute("aria-label","MCP prompt");
@@ -968,7 +1075,7 @@ function editor(v, rec) {
         };
         for (const p of ports(n).outputs) {
             const value = r.out?.[p.id];
-            if (value == null || p.id === "report") continue;
+            if (value == null || (p.id === "report" && (r.review || value?.summary===r.note))) continue;
             if (Object.hasOwn(scalarTypes,p.type)) {
                 inspector.append(div("note",String(value)));
                 if (n.kind === "agent" && !rec.busy) inspector.append(button("Use lines as variations",() => {
@@ -978,7 +1085,9 @@ function editor(v, rec) {
                     say("Check one line per shot before connecting the variations");
                 }));
             }
-            else preview(p.type,value,p.name);
+            else if (typeof value==="object") {
+                inspector.append(div("heading",p.name),div("note",JSON.stringify(value,null,2).slice(0,4000)));
+            } else preview(p.type==="mask"?"media":p.type,value,p.name);
         }
         if (r.repair) {
             inspector.append(div("note","Retried once · "+r.repair.review.summary));
@@ -1006,7 +1115,7 @@ function editor(v, rec) {
             changed(); say("Reset · Resume to run again");
         }));
         if (n.kind === "qa" || n.kind === "approval") inspector.append(button("Reset source for this shot",() => {
-            retry(g,n,i); changed(); say("Source reset · Resume to run again");
+            retry(compile(g),n,i); changed(); say("Source reset · Resume to run again");
         }));
     }
     async function run(test) {
@@ -1024,12 +1133,14 @@ function editor(v, rec) {
                 if (row?.state === "running" && row.job) checking++;
             }
             const model = modelStages.has(n.kind) ? " · "+providers[resolveProvider(n,mappings)]+
-                (n.kind === "sequence" ? " · overlapping groups" : n.kind === "matchmove" ?
+                (n.kind === "sequence" ? " · overlapping groups" : ["matchmove","reconstruct"].includes(n.kind) ?
                     " · track locally, share previews and solve data"+(n.data.images === "single" ? "" :
                         " · numbered images include the full sequence on disk") : "") : "";
+            if (pending && n.kind==="retry") summary.push(n.name+" · up to "+(n.values.max ?? 1)+" additional model calls per rejected item");
             if (pending) summary.push(n.name+" × "+pending+model+(n.repair ? " · up to one extra generation per failed shot" : ""));
             if (checking) summary.push(n.name+" · check "+checking+" saved jobs");
         }
+        if (plan.some(({n})=>n.kind==="spread" && !g.runs[n.id])) summary.unshift("List lengths are determined during the run. Confirm any additional per-item agent or workflow calls after unpacking.");
         if (summary.length && plan.some(({n}) => n.kind === "if")) summary.unshift("Upper limits shown. Inactive branches are skipped.");
         if (summary.length && !doc.defaultView.confirm("Run pending work? Workflows and agent calls can incur charges. Use only trusted documents.\n\n"+summary.join("\n"))) return;
         rec.stop = false;
@@ -1038,7 +1149,8 @@ function editor(v, rec) {
         draw();
         say("Running · checkpoints saved in this browser");
         try {
-            const msg = await execute(g,H.host,{test,mappings,stop:() => rec.stop,save:async () => {
+            const msg = await execute(g,{...H.host,notify:message=>notice("info","Automation",message),confirmBatch:stages=>
+                doc.defaultView.confirm("Unpacked list. Continue with these per-item calls?\n\n"+stages.join("\n"))},{test,mappings,stop:() => rec.stop,save:async () => {
                 await persist();
                 if (mode === "Run" && !rec.closed) runList();
             }});
@@ -1071,6 +1183,14 @@ function editor(v, rec) {
         if (mode === "Build" && !rec.busy) bar.append(button("Roles",configureRoles));
         const spacer = div("spacer");
         bar.append(spacer);
+        if (!rec.busy && Object.keys(g.runs).length && compile(g).nodes.some(n=>n.kind==="cache"))
+            bar.append(button("Reuse cache",()=>{
+                const keep=cachedRuns(g);
+                if (!Object.keys(keep).length) throw Error("No completed cache available");
+                if (!doc.defaultView.confirm("Keep completed stages leading to Cache nodes and clear the remaining results? Reset the sources instead if files have changed.")) return;
+                g.runs=keep; delete g.runId;
+                changed(); say("Cached work kept · Resume to run the remaining stages");
+            }));
         if (!rec.busy && Object.keys(g.runs).length) bar.append(button("New run",() => {
             if (!doc.defaultView.confirm("Clear all checkpoints and decisions for this graph? Output files stay on disk.")) return;
             g.runs = {};
@@ -1083,7 +1203,7 @@ function editor(v, rec) {
             button("Test one",() => run(true)),
             button(Object.keys(g.runs).length ? "Resume" : "Run all",() => run(false),"go"));
         main.dataset.mode = mode;
-        if (mode === "Build") { drawLibrary(); graph(); inspect(); }
+        if (mode === "Build") { if (current && !g.nodes.includes(current)) current=null; drawLibrary(); graph(); inspect(); }
         else {
             runList();
             inspectorTitle("Automation review");
@@ -1093,6 +1213,7 @@ function editor(v, rec) {
     async function refresh() {
         if (!g) return;
         saved = await store("getAll");
+        groups = await store("getAll",undefined,"subgraphs");
         await workflows.refresh();
         if (mode === "Build" && !rec.closed) {
             drawLibrary(); links();
