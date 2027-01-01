@@ -4,6 +4,8 @@ import { app } from "../../scripts/app.js";
 import { queueWithAuth } from "./imageViewer_comfyAuth.js";
 import { asPrompt } from "./imageViewer_compAiWorkflow.js";
 import { outputRefs } from "./imageViewer_compExtra.js";
+import { HISTORY_FILES_TYPE } from "./imageViewer_historyData.js";
+import { HISTORY_TYPE, uploadPicture } from "./imageViewer_atlasDrops.js";
 import { copy, make, materialize, ports, wrapBlueprint } from "./imageViewer_automationModel.js";
 
 async function request(path, data) {
@@ -105,10 +107,54 @@ export function openDocuments(v) {
     }
     return docs;
 }
+// A drag normally carries one representative frame per tile. The open viewer
+// also has the full snapshots, including every frame in a selected sequence.
+export function droppedMedia(v, transfer) {
+    let data;
+    try { data = JSON.parse(transfer.getData(HISTORY_TYPE)); }
+    catch { throw Error("Could not read the History selection."); }
+    const items = data?.items ?? [data];
+    if (!Array.isArray(items) || !items.length) throw Error("Drop media from History.");
+    if (v._historyDragSnaps?.length === items.length) return historyPaths(v,v._historyDragSnaps.flat());
+    if (items.some(i => i?.isSequence)) {
+        const sets = JSON.parse(transfer.getData(HISTORY_FILES_TYPE) || "null")?.sets;
+        if (!Array.isArray(sets) || sets.length !== items.length) throw Error("Drag the full sequence from the History panel.");
+        return historyPaths(v,sets.flat().map(path => ({path})));
+    }
+    return historyPaths(v,items);
+}
+
+async function historyPaths(v,items) {
+    if (!items.length) throw Error("Drop media from History.");
+    const paths = [];
+    for (const item of items) {
+        const {subfolder,type,url,name} = item || {};
+        const filename = item?.filename || name;
+        let path = item?.path;
+        if (item?.dropped || (!path && /^(blob:|data:)/i.test(url))) {
+            // Only the viewer's own desktop drops can supply browser-local bytes.
+            if (!url?.startsWith("blob:") || !v._droppedObjectUrls?.includes(url))
+                throw Error("Save the media to disk before adding it to Automation.");
+            const response = await fetch(url);
+            if (!response.ok) throw Error("Could not read the local media.");
+            const blob = await response.blob();
+            path = (await uploadPicture(blob,name || filename)).path;
+        } else if (type === "temp" || (!path && filename)) {
+            // Resolve ComfyUI outputs by name and keep temporary previews.
+            path = (await file("resolve",path || {filename,subfolder,type})).path;
+        }
+        if (typeof path !== "string" || !path.trim() || /[\r\n]/.test(path))
+            throw Error("One or more History items have no usable file path.");
+        paths.push(path);
+    }
+    return paths;
+}
+
 export async function selected(v) {
     const clips = v._agentEdit()?.selected;
     if (clips?.length) return clips.map(c => c.file);
-    return Promise.all(v.agentHistorySelection().items.map(async a => a.path || (await file("resolve",a)).path));
+    const selected = v.selectedHistorySnapshots();
+    return historyPaths(v,selected.length ? selected.flatMap(s => s.snapshot) : v.agentHistorySelection().items);
 }
 export async function openResult(v, type, path) {
     if (type === "cut") return v.editTlOpenPath(path);

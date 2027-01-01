@@ -99,6 +99,100 @@ class BrowserTests(unittest.TestCase):
         }"""))
         self.assertEqual(self.errors, [])
 
+    def test_automation_history_drop(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(5000)
+        pg.set_viewport_size({"width": 2050, "height": 1100})
+        pg.route("**/imageviewer/thumb?*", lambda r: r.fulfill(
+            content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="40"/>'))
+        pg.evaluate("""() => {
+            const p=__panel;
+            Object.assign(p.style,{width:'1980px',height:'980px'});
+            const image=name=>({kind:'image',path:'/seq/'+name,name,external:true});
+            p.pushHistorySnapshot('viewer:shot',[image('b.png'),image('c.png')]);
+            p.pushHistorySnapshot('viewer:shot',[image('a.png')]);
+            p.setPanelDocked('history',true);
+            p.newSpaceTab('automation');
+            p.renderHistoryPanel();
+        }""")
+        root = pg.locator(".au-root:visible").first
+        canvas = root.locator(".au-stage")
+        thumbs = pg.locator(".history-thumb:visible")
+        thumbs.first.click()
+        thumbs.last.click(modifiers=["Shift"])
+        self.assertEqual(thumbs.count(), 2)
+        self.assertEqual(pg.evaluate("()=>__panel.historySelectionIndices()"), [0, 1])
+        self.assertEqual(root.locator(".au-lib").get_by_text("Shots", exact=True).count(), 0)
+        self.assertEqual(root.locator(".au-lib").get_by_text("Reference", exact=True).count(), 0)
+        canvas.hover(position={"x": 40, "y": 45})
+        pg.mouse.wheel(0, 250)
+        pg.wait_for_function("""() => __panel.vtTabsOf('automation')[0].el.querySelector('.au-world')
+            .style.transform.indexOf('scale(1)') === -1""")
+        thumbs.first.drag_to(canvas, target_position={"x": 85, "y": 98})
+        source = canvas.locator(".au-media-source")
+        self.assertEqual(source.locator(".au-sub").text_content(), "3 files")
+        self.assertEqual(root.locator("textarea").input_value(), "/seq/a.png\n/seq/b.png\n/seq/c.png")
+        self.assertIn("a.png", source.locator(".au-media-thumb").get_attribute("src"))
+        for axis, pos in (("x", 85), ("y", 98)):
+            self.assertAlmostEqual(source.bounding_box()[axis] - canvas.bounding_box()[axis], pos, delta=1)
+        root.locator(".au-lib").get_by_text("For Each", exact=True).click()
+        source.locator(".au-out button").click()
+        canvas.locator("[data-kind=each] .au-in button").click()
+        pg.evaluate("""() => {
+            const g=__panel.vtTabsOf('automation')[0].graph;
+            for (const n of g.nodes) g.runs[n.id]={0:{state:'done'}};
+        }""")
+        thumbs.first.click()
+        thumbs.first.drag_to(source)
+        self.assertEqual(source.locator(".au-sub").text_content(), "1 file")
+        self.assertEqual(root.locator("textarea").input_value(), "/seq/a.png")
+        self.assertEqual(canvas.locator(".au-node").count(), 2)
+        self.assertEqual(canvas.locator(".au-world path").count(), 1)
+        self.assertEqual(pg.evaluate("()=>__panel.vtTabsOf('automation')[0].graph.runs"), {})
+        self.assertEqual(self.errors, [])
+
+    def test_automation_history_resolve(self):
+        pg = self.page("tabs")
+        pg.set_default_timeout(5000)
+        pg.evaluate("""() => {
+            const fetchApi = window.__fetchApi;
+            window.__fetchApi = async (url, opts) => {
+                if (url === '/imageviewer/timeline_upload') {
+                    const file = opts.body.get("file");
+                    if (file.name === "desktop.png" && file.size === 4) return Response.json({path:'/input/edits/desktop.png'});
+                }
+                if (url !== '/imageviewer/automation') return fetchApi(url,opts);
+                const {action,source} = JSON.parse(opts.body);
+                if (action === 'resolve' && source.type === 'temp' && source.filename === 'render.png')
+                    return Response.json({path:'/out/automation/kept.png'});
+                return Response.json({error:'Unavailable media'}, {status:400});
+            };
+            __panel.newSpaceTab('automation');
+        }""")
+        root = pg.locator(".au-root:visible").first
+        canvas = root.locator(".au-stage")
+
+        def drop(target, items):
+            target.evaluate("""(el,items) => {
+                const dataTransfer = new DataTransfer(), b=el.getBoundingClientRect();
+                dataTransfer.setData('application/x-imageviewer-history', JSON.stringify({items}));
+                el.dispatchEvent(new DragEvent('drop',{dataTransfer,bubbles:true,cancelable:true,
+                    clientX:b.left+20,clientY:b.top+20}));
+            }""", items)
+
+        drop(canvas, [{"filename": "render.png", "type": "temp"}])
+        self.assertEqual(root.locator("textarea").input_value(), "/out/automation/kept.png")
+        drop(canvas.locator(".au-media"), [{"path": "/seq/a.png"}, {"filename": "missing.png"}])
+        root.locator(".au-status").get_by_text("Unavailable media").wait_for()
+        self.assertEqual(root.locator("textarea").input_value(), "/out/automation/kept.png")
+        self.assertEqual(canvas.locator(".au-node").count(), 1)
+        local = pg.evaluate("""() => __panel._frameForDroppedFile(
+            new File(["test"],"desktop.png",{type:"image/png"}),false)""")
+        drop(canvas.locator(".au-media"), [local])
+        canvas.get_by_text("desktop.png", exact=True).wait_for()
+        self.assertEqual(root.locator("textarea").input_value(), "/input/edits/desktop.png")
+        self.assertEqual(self.errors, [])
+
     def test_automation_canvas_picker(self):
         pg = self.page("tabs")
         pg.set_default_timeout(4500)
@@ -125,8 +219,8 @@ class BrowserTests(unittest.TestCase):
             .style.transform.indexOf('scale(1)') === -1""")
         transform = canvas.locator(".au-world").evaluate("e => e.style.transform")
         canvas.dblclick(position={"x": 70, "y": 255})
-        search.fill("shots")
-        canvas.get_by_role("option", name="Shots", exact=True).click()
+        search.fill("media")
+        canvas.get_by_role("option", name="Media", exact=True).click()
         node = canvas.locator('[data-kind="files"]')
         node.wait_for()
         self.assertEqual(canvas.locator(".au-world").evaluate("e => e.style.transform"), transform)
@@ -160,10 +254,10 @@ class BrowserTests(unittest.TestCase):
         root.get_by_text("+ Add node", exact=True).click()
         pg.keyboard.press("Enter")
         pg.keyboard.press("Tab")
-        pg.keyboard.type("reference")
+        pg.keyboard.type("media")
         pg.keyboard.press("Enter")
-        shots = canvas.locator('[data-kind="files"]').bounding_box()
-        ref = canvas.locator('[data-kind="image"]').bounding_box()
+        shots = canvas.locator('[data-kind="files"]').first.bounding_box()
+        ref = canvas.locator('[data-kind="files"]').last.bounding_box()
         self.assertGreater(ref["y"], shots["y"] + shots["height"])
 
         # A menu and the resulting node should both be reachable at the bottom right.
@@ -206,7 +300,7 @@ class BrowserTests(unittest.TestCase):
         drag(x, y)
         pg.keyboard.up("Alt")
         # A middle-button pan can start even on a different node's header.
-        header = root.locator(".au-head", has_text="Reference").bounding_box()
+        header = root.locator(".au-head", has_text="Look frame").bounding_box()
         drag(header["x"]+10, header["y"]+10, "middle")
         before = view()
         self.assertAlmostEqual(before[0]-original[0], 96, delta=1)
@@ -397,8 +491,8 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(pg.evaluate("""() => {
             const g = __panel.vtTabsOf("automation")[0].graph;
             return g.nodes.filter(n => n.id in g.runs).map(n => n.kind);
-        }"""), ["files", "image"])
-        root.locator(".au-head", has_text="Reference").click()
+        }"""), ["files", "files"])
+        root.locator(".au-head", has_text="Look frame").click()
         pg.keyboard.press("Backspace")
         self.assertEqual(nodes.count(), 2)
         root.get_by_text("Run", exact=True).click()
@@ -576,8 +670,8 @@ class BrowserTests(unittest.TestCase):
         root.get_by_text("Match a look", exact=True).click()
         self.assertEqual(root.locator(".au-world path").count(), 6)
         root.locator("textarea").fill("/seq/a.png\n/seq/b.png")
-        root.locator(".au-head", has_text="Reference").click()
-        root.locator(".au-field input").last.fill("/seq/look.png")
+        root.locator(".au-head", has_text="Look frame").click()
+        root.locator("textarea").fill("/seq/look.png")
         root.get_by_text("Test one", exact=True).click()
         root.get_by_text("Test complete", exact=False).wait_for()
         self.assertEqual(pg.evaluate("plates"), [["/seq/a.png", "/seq/look.png"]])
@@ -602,8 +696,8 @@ class BrowserTests(unittest.TestCase):
         root = pg.locator(".au-root:visible").first
         root.get_by_text("Review a sequence", exact=True).click()
         root.locator("textarea").fill("/seq/a.png\n/seq/b.png")
-        root.locator(".au-head", has_text="Reference").click()
-        root.locator(".au-field input").last.fill("/seq/look.png")
+        root.locator(".au-head", has_text="Look frame").click()
+        root.locator("textarea").fill("/seq/look.png")
         root.locator(".au-head", has_text="Sequence QA").click()
         root.get_by_label("Reviewer").select_option("continuity")
         root.get_by_text("Configure roles…",exact=True).click()
@@ -637,9 +731,9 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(root.locator(".au-world path").count(), 4)
         root.locator("textarea").fill("/seq/a.png\n/seq/b.png")
         root.locator("textarea").blur()
-        root.locator(".au-head", has_text="Reference").click()
-        root.locator(".au-field input").last.fill("/seq/look.png")
-        root.locator(".au-field input").last.blur()
+        root.locator(".au-head", has_text="Look frame").click()
+        root.locator("textarea").fill("/seq/look.png")
+        root.locator("textarea").blur()
         pg.evaluate("""() => {window.agentYViewerBridge = {automation:async (action,body) => {
             window.reviewed = body.files;
             return {state:'passed',summary:'consistent',windows:[]};

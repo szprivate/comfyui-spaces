@@ -64,14 +64,12 @@ export const HistoryMixin = {
     // labels) sort the strip. Everything that acts on "the strip" asks
     // historyKey(), which is always HISTORY_KEY.
     //
-    // A cut's tab ("edit:…") shows the same strip, there to be dragged onto the
-    // timeline: a click only selects (Ctrl / Shift add to it, and agentY reads it
-    // as the selection) and never takes the user off the cut; a double-click
-    // opens the snapshot in its tab. historyBorrows() says the strip is like that.
+    // Edit and Automation use the strip as a media source. Click to select
+    // (Ctrl / Shift add to it) and double-click to open the snapshot in its tab.
 
-    /** Whether a click in the strip only selects (tab `key` is a cut's: the cut stays on screen). */
+    /** In Edit and Automation the strip supplies media without leaving the document. */
     historyBorrows(key = this.activeTab) {
-        return !!(key && this.isEditTab && this.isEditTab(key));
+        return String(key).startsWith("automation:") || !!(key && this.isEditTab && this.isEditTab(key));
     },
 
     /** The key of the one history the strip shows. */

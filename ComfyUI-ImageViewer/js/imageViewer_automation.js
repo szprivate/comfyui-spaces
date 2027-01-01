@@ -4,7 +4,7 @@ import { comboChoices, defaultOp, operations, scalarTypes, valueGroups, valueKin
 import { api } from "../../scripts/api.js";
 import { openFilePicker } from "./imageViewer_exportUI.js";
 import { branchTests, typedLogic, blank, make, copy, uid, ports, describe, builtins, connect, invalidate, order,
-    isBatchStage, loopCount } from "./imageViewer_automationModel.js";
+    isBatchStage, loopCount, batchLines, mediaSource, isMediaSource } from "./imageViewer_automationModel.js";
 import { loopOverlay } from "./imageViewer_automationLoops.js";
 import { execute, planRun, approve, retry, repairTargets, providers, roles, modelStages,
     resolveProvider, externalJobs, clientPrompt } from "./imageViewer_automationRun.js";
@@ -14,14 +14,18 @@ import { showNodeMenu } from "./imageViewer_automationMenu.js";
 import { frameNodes, panGraph, zoomGraph } from "./imageViewer_graphNavigation.js";
 import { newComp, makeNode, addNode } from "./imageViewer_compModel.js";
 
-const stageLabel = n => valueKinds.has(n.kind)
+const mediaLabel = n => {
+    const count = batchLines(n.values.files).length;
+    return count ? count+(count === 1 ? " file" : " files") : "Media source";
+};
+const stageLabel = n => n.kind === "files" ? mediaLabel(n) : valueKinds.has(n.kind)
     ? (Object.hasOwn(operations,n.kind) ? operations[n.kind][n.data.operator ?? defaultOp(n.kind)]+" · " : "") +
         scalarTypes[builtins[n.kind][2][0].type]
     : modelStages.has(n.kind)
     ? "LLM · "+(roles[n.provider] || providers[n.provider || "spaces"] || "Unassigned")
     : ({
     for:"Counted loop", each:"For each item", if:"Condition", merge:"Combine branches",
-    approval:"Manual review", edit:"OTIO", files:"Media list", variants:"Value list",
+    approval:"Manual review", edit:"OTIO", variants:"Value list",
     image:"Media", text:"Text", scene:"3D",
 })[n.kind] || n.kind;
 
@@ -58,9 +62,8 @@ export const AutomationMixin = {
         this.automationOpen(g);
     },
     automationShots(files) {
-        const g = blank(), n = make("files");
-        n.values.files = files.join("\n");
-        g.nodes.push(n);
+        const g = blank();
+        g.nodes.push(mediaSource(files));
         this.automationOpen(g);
     },
     _automationTabKind() {
@@ -198,7 +201,7 @@ function editor(v, rec) {
         connect(g,{from:from.id,out:output,to:to.id,in:input});
     }
     function template(grade) {
-        const shots = make("files"), ref = make("image"), qa = make("sequence"), human = make("approval");
+        const shots = mediaSource([],"Plates"), ref = mediaSource([],"Look frame"), qa = make("sequence"), human = make("approval");
         g.name = grade ? "Match a look" : "Review a sequence";
         v.vtRelabel(rec.key,g.name);
         shots.x = ref.x = 0; shots.y = 0; ref.y = grade ? 280 : 175;
@@ -278,11 +281,11 @@ function editor(v, rec) {
             return b;
         }
         section("Sources");
-        for (const kind of ["files","image","text","variants"]) entry(builtins[kind][0],() => make(kind));
+        for (const kind of ["files","text","variants"]) entry(builtins[kind][0],() => make(kind));
         entry("Use selection",async () => {
             const list = (await H.selected(v)).filter(Boolean);
             if (!list.length) throw Error("Select media in History or Edit first.");
-            const n = make("files"); n.values.files = list.join("\n"); return n;
+            return mediaSource(list);
         });
         section("Workflows & Apps");
         entry("Current canvas",() => H.workflow());
@@ -350,12 +353,52 @@ function editor(v, rec) {
         if (e.key === "Tab") openMenu(pointer);
         else removeNode(current);
     };
-    stage.ondragover = e => { if (dragSource) e.preventDefault(); };
-    stage.ondrop = e => {
-        if (!dragSource || !editable()) return;
-        e.preventDefault();
-        insertAt(stagePoint(e))(dragSource);
+    let landing;
+    function showDrop(target) {
+        const card = target?.closest(".au-media-source");
+        stage.classList.toggle("dropping",!!target);
+        if (landing !== card) {
+            landing?.classList.remove("dropping");
+            landing = card;
+            landing?.classList.add("dropping");
+        }
+    }
+    stage.ondragover = e => {
+        if (!editable()) return;
+        if (v._dragHasHistoryPayload(e)) {
+            e.preventDefault(); e.stopPropagation();
+            e.dataTransfer.dropEffect = "copy";
+            showDrop(e.target);
+        } else if (dragSource) e.preventDefault();
     };
+    stage.ondragleave = e => { if (!stage.contains(e.relatedTarget)) showDrop(); };
+    stage.ondrop = safe(async e => {
+        showDrop();
+        if (!editable()) return;
+        if (!v._dragHasHistoryPayload(e)) {
+            if (dragSource) { e.preventDefault(); insertAt(stagePoint(e))(dragSource); }
+            return;
+        }
+        e.preventDefault(); e.stopPropagation();
+        const card = e.target.closest(".au-media-source");
+        const source = card && g.nodes.find(n => cards.get(n.id) === card);
+        if (!source) return insertAt(stagePoint(e))(async () => mediaSource(await H.droppedMedia(v,e.dataTransfer)));
+        const key = source.kind === "files" ? "files" : "file";
+        if (source.locked.includes(key) || g.wires.some(w => w.to === source.id))
+            throw Error("Unlock or disconnect this input before replacing its media.");
+        const previous = source.values[key];
+        const paths = await H.droppedMedia(v,e.dataTransfer);
+        // A late resolution must never overwrite edits or a running graph.
+        if (!editable() || cards.get(source.id) !== card || source.values[key] !== previous) return;
+        const shared = g.wires.some(w => w.from === source.id && w.in === "reference" &&
+            g.nodes.some(n => n.id === w.to && n.kind === "sequence"));
+        if (paths.length > 1 && (key === "file" || shared))
+            throw Error("This reference takes one file. Drop a batch on empty space.");
+        selected.clear(); current = source; picked = null;
+        source.values[key] = paths.join("\n");
+        changed(source); focusCanvas();
+        say("Replaced media · "+paths.length+(paths.length === 1 ? " file" : " files"));
+    });
     function dragNode(e, n) {
         if (e.button !== 0 || rec.busy) return;
         const moving = g.nodes.filter(a => a === n || selected.has(a.id)).map(a => [a,a.x,a.y]);
@@ -448,6 +491,23 @@ function editor(v, rec) {
         for (const [id,b] of cards) b.classList.toggle("selected",id === current?.id || selected.has(id));
         for (const b of sockets.values()) b.classList.toggle("picked",b === picked?.b);
     }
+    function showMedia(n,box) {
+        const paths = batchLines(n.kind === "files" ? n.values.files : n.values.file);
+        box.replaceChildren();
+        box.classList.toggle("empty",!paths.length);
+        if (!paths.length) {
+            box.textContent = "Drop from History";
+            return;
+        }
+        const path = paths[0], filename = path.split(/[\\/]/).pop();
+        const pic = el("img","media-thumb");
+        pic.alt = ""; pic.draggable = false;
+        pic.onerror = () => pic.remove();
+        pic.src = v.thumbUrl({path,filename});
+        const label = div("media-label",filename);
+        label.title = path;
+        box.append(pic,label);
+    }
     function graph() {
         if (world.querySelector(":focus")) focusCanvas();
         world.replaceChildren(loops.layer,paths);
@@ -455,7 +515,7 @@ function editor(v, rec) {
         stage.querySelector(".au-empty")?.remove();
         if (!g.nodes.length) {
             const empty = div("empty");
-            empty.append(el("h2",null,"Build an automation"),div("muted","Press Tab or double-click the canvas to add a node."),
+            empty.append(el("h2",null,"Build an automation"),div("muted","Drag media from History, press Tab or double-click to add a node."),
                 button("Review a sequence",() => template(false)),button("Match a look",() => template(true)));
             stage.append(empty);
         }
@@ -474,6 +534,12 @@ function editor(v, rec) {
             header.ondblclick = safe(() => !builtins[n.kind] && H.editSource(v,n));
             const done = Object.values(g.runs[n.id] || {}).filter(r => r.state === "done").length;
             card.append(header,div("sub",stageLabel(n) + (g.runs[n.id] ? "   ·   "+done+" done" : "")));
+            if (isMediaSource(n) && !g.wires.some(w => w.to === n.id)) {
+                card.classList.add("au-media-source");
+                const box = div("media");
+                showMedia(n,box);
+                card.append(box);
+            }
             cards.set(n.id,card);
             world.append(card); place(n);
             const {inputs,outputs} = ports(n);
@@ -566,6 +632,8 @@ function editor(v, rec) {
             // Preserve focus and the next socket click when a field loses focus.
             for (const a of g.nodes) if (!g.runs[a.id])
                 cards.get(a.id).querySelector(".au-sub").textContent = stageLabel(a);
+            const box = cards.get(n.id).querySelector(".au-media");
+            if (box) showMedia(n,box);
             loops.captions();
             links();
             return persist();

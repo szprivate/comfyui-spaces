@@ -3694,6 +3694,12 @@ audio.src-media { width: 90%; }
 .au-muted { color:#b5bdc8; margin:8px 0; font-size:12px; }
 .au-node { position:absolute; width:224px; background:#292d33; border-radius:9px; border:1px solid #474f57; padding:0 0 10px; box-shadow:0 6px 12px #0003; }
 .au-node.selected { border-color:var(--au-accent); z-index:2; }
+.au-stage.dropping { box-shadow:inset 0 0 0 2px var(--au-accent); }
+.au-media-source.dropping { outline:2px solid var(--au-accent); outline-offset:3px; }
+.au-media { margin:4px 12px 6px; height:42px; display:flex; align-items:center; gap:9px; font-size:12px; }
+.au-media.empty { border:1px dashed #626c78; border-radius:5px; color:#b6c1cc; justify-content:center; }
+.au-media-thumb { flex:none; width:60px; height:42px; border-radius:4px; background:#191b1e; object-fit:contain; }
+.au-media-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; direction:rtl; text-align:left; }
 .au-node-menu {
     position:absolute; z-index:3; display:flex; flex-direction:column; padding:8px;
     width:min(285px,100% - 12px); max-height:min(385px,100% - 12px);

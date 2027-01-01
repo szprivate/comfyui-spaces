@@ -1,7 +1,7 @@
 import { evaluateValue, valueKinds } from "./imageViewer_automationValues.js";
 // File batches are zipped in editorial order. A scalar (e.g. the look reference)
 // broadcasts. Barriers require every upstream shot, including on resume.
-import { cast, order, ports, uid, invalidate, isLoop, loopCount, maxLoopRows, isBatchStage } from "./imageViewer_automationModel.js";
+import { cast, order, ports, uid, invalidate, isLoop, loopCount, maxLoopRows, isBatchStage, batchLines } from "./imageViewer_automationModel.js";
 
 export const providers = {
     spaces:"Spaces Agent", codex:"Codex via MCP", claude:"Claude via MCP",
@@ -32,7 +32,6 @@ export function clientPrompt(job) {
         "If evidence is insufficient, report unavailable. Do not call agenty_turn, change files or approve shots.";
 }
 
-const shots = s => s.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
 const localStages = new Set([...valueKinds,"files","variants","image","text","approval","for","each","if","merge"]);
 const skip = Symbol("inactive branch");
 function matches(op, value, target) {
@@ -74,14 +73,15 @@ export function planRun(doc, test = false) {
         const counts = incoming.map(w => sizes.get(w.from)).filter(x => x > 1);
         let count = counts[0] || 1;
         if (counts.some(x => x !== count)) throw Error(n.name + " needs equal batch sizes");
-        if (n.kind === "files" || n.kind === "variants") {
-            count = test ? 1 : shots(n.values.files || n.values.lines).length;
-        }
         let repeats = 1, items;
+        if (n.kind === "files" || n.kind === "variants") {
+            items = batchLines(n.values.files || n.values.lines);
+            count = test ? 1 : items.length;
+        }
         if (isLoop(n)) {
             repeats = cast("number",loopCount(n));
             if (n.kind === "each" && !incoming.length) {
-                items = shots(String(n.values.item)).map(x => cast(n.data.type,x));
+                items = batchLines(n.values.item).map(x => cast(n.data.type,x));
                 count = items.length;
             }
             if (!Number.isInteger(repeats) || repeats < 1 || repeats * count > maxLoopRows)
@@ -210,7 +210,7 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
             try {
                 let out;
                 if (valueKinds.has(n.kind)) out = {result:evaluateValue(n,values)};
-                else if (n.kind === "files" || n.kind === "variants") out = {result:shots(values.files || values.lines)[i]};
+                else if (n.kind === "files" || n.kind === "variants") out = {result:items[i]};
                 else if (n.kind === "for") {
                     out = {result:Number(n.data.start ?? 1)+i*Number(n.data.step ?? 1),index:i+1};
                 } else if (n.kind === "each") {

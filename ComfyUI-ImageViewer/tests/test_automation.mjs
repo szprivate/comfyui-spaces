@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {blank, make, ports, materialize, connect, invalidate, copy, order} from "../js/imageViewer_automationModel.js";
+import {blank, make, mediaSource, ports, materialize, connect, invalidate, copy, order} from "../js/imageViewer_automationModel.js";
 import {comboChoices} from "../js/imageViewer_automationValues.js";
 import {loopScopes} from "../js/imageViewer_automationLoops.js";
 import {execute, approve, planRun} from "../js/imageViewer_automationRun.js";
@@ -42,6 +42,21 @@ test("Comp, Motion and 3D expose editable document values",()=>{
         const first=p.inputs[0].id;
         assert.notDeepEqual(materialize(node,{[first]:"updated"}),data);
         assert.deepEqual(node.data,data);
+    }
+});
+
+test("Media batches stay ordered and one file broadcasts like a legacy Reference",async()=>{
+    for (const ref of [mediaSource(["look.png"]),make("image")]) {
+        if (ref.kind==="image") ref.values.file="look.png";
+        const g=blank(), plates=mediaSource(["b.mov","a.mov"]), qa=make("qa");
+        qa.values.brief="Match";
+        g.nodes=[plates,ref,qa];
+        link(g,plates,qa); link(g,ref,qa,"reference");
+        const reviews=[];
+        await execute(copy(g),{review:async(files,brief,reference)=>{
+            reviews.push([files,reference]); return {state:"passed"};
+        }});
+        assert.deepEqual(reviews,[[["b.mov"],"look.png"],[["a.mov"],"look.png"]]);
     }
 });
 

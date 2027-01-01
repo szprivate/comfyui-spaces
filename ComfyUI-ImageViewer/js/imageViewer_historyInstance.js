@@ -592,8 +592,7 @@ export function createHistoryInstance(v, host, st, saved) {
             // the graph. stopPropagation still keeps the mousedown from reaching any parent panel handler.
             thumb.onmousedown  = ev => ev.stopPropagation();
             thumb.oncontextmenu = (ev) => { ev.preventDefault(); ev.stopPropagation(); v.showThumbContextMenu(ev, imgObj, key, at()); };
-            // On a cut's tab a click selects and the cut stays on screen; a double-click opens the snapshot in
-            // its tab.
+            // In Edit and Automation a click selects, a double-click opens the snapshot.
             if (borrowed) {
                 thumb.onclick = (ev) => {
                     ev.stopPropagation();
@@ -604,7 +603,7 @@ export function createHistoryInstance(v, host, st, saved) {
                         v.startHistorySelection(key, idx);
                         // A plain click loads it into the Source viewer, as Resolve's media pool does; the cut
                         // stays on screen.
-                        if (ev.detail <= 1) v._historyToSource(idx);
+                        if (ev.detail <= 1 && v.isEditTab?.()) v._historyToSource(idx);
                     }
                 };
                 thumb.ondblclick = (ev) => {

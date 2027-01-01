@@ -4,8 +4,8 @@ Turn a workflow or a Spaces document into a single node. Feed it a list of shots
 
 ## Try a grade match
 
-1. Choose **Match a look** on an empty graph. Click **Shots** and browse for two or more stills. Check that the paths are in cut order, one per line.
-2. Select **Reference** and choose the approved look frame. The same image drives the grade and the review. Select **ColorMatch · stills** to adjust the amount from 0 to 1. This starter Comp renders a 1920 × 1080 still per shot.
+1. Choose **Match a look** on an empty graph. Drag two or more stills from **History** onto **Plates**. Check that the paths in the inspector are in cut order, one per line.
+2. Drop the approved still onto **Look frame**. The same image drives the grade and the review. Select **ColorMatch · stills** to adjust the amount from 0 to 1. This starter Comp renders a 1920 × 1080 still per shot.
 3. Choose **Test one** and confirm the jobs. In **Run**, open the first Comp result. Inspect the render or open the editable Comp. Group steps such as Sequence QA and Assemble cut wait for a full run.
 4. In **Build**, select **Sequence QA** and edit the brief. For example, “Keep the warm key on faces. Flag a change in shadow colour across a cut. The blue corridor in shot 3 is intentional.” Use **Resume** to process the remaining shots.
 5. In **Run**, click a result to see the file and findings. Review each **waiting** shot under **Artist approval**. Approve the ones you want to keep. **Resume** continues downstream work.
@@ -44,6 +44,14 @@ Select **Codex CLI · automatic** to run a separate local `codex exec` job for e
 
 ## Build a graph
 
+Drag a thumbnail from **History** onto empty canvas to create a **Media** node. Click to select without leaving Automation. Use **Shift** for a range or **Ctrl** / **Cmd** to add individual items. Double-click a thumbnail to open it.
+
+One file works as a shared reference. Drag a selection together for an ordered batch. Each frame in a History image sequence becomes a separate row. A movie stays one file. Select the node to check or reorder paths in the inspector. You can also add **Media** from the library and choose **Browse…**.
+
+Drop onto an existing media source to replace its contents. Its position and connections stay in place. Results for that source and its downstream nodes are cleared. Saved graphs with **Shots** and **Reference** still open. An old **Reference** takes one file.
+
+Automation stores file paths. It copies browser-only History media into ComfyUI input and saves temporary ComfyUI previews in the output folder so they survive a restart.
+
 In **Build**, double-click empty canvas or press **Tab** with the canvas focused to add a node at the pointer. Type to filter the menu. Click a result or use **↑** and **↓** followed by **Enter**. **Esc** dismisses the menu. You can also use **+ Add node** in the toolbar or drag a node from the library.
 
 Click an output socket, then a matching input. Click a wired input to disconnect it. Drag a node by its header.
@@ -54,8 +62,8 @@ Navigation matches the [Comp node graph](comp-reference.md#the-node-graph). Drag
 
 Select one or more nodes and press **Delete** or **Backspace**, or choose **Remove** in its inspector. This removes its wires and clears results that depend on it. The original source files and approved library copies stay intact.
 
-- **Shots** takes full file paths. Right-click a History selection or selected Edit clips to create an automation from them. Edit supplies whole source files in cut order. Trims, retimes and transitions stay in the original cut.
-- **Variations** supplies one value per line, such as a prompt, title or number. Lists of equal length pair by position. A single value, such as a **Reference** or **Text / brief**, applies to every row.
+- Right-click a History selection or selected Edit clips to create an automation from them. Edit supplies whole source files in cut order. Trims, retimes and transitions stay in the original cut.
+- **Variations** supplies one value per line, such as a prompt, title or number. Lists of equal length pair by position. A single value, such as one file or a **Text / brief**, applies to every row.
 - **Agent task** takes a brief and an optional reference. Its reply is text. To storyboard a scene, ask for one self-contained image prompt per line in edit order. Open the reply, choose **Use lines as variations**, check the shot list and wire it to the prompt of an image workflow. Answer any follow-up questions in the Agent panel.
 - Send the boards through **Sequence QA** and **Artist approval** to **Assemble cut**. Choose seconds per shot and FPS. Open the resulting OTIO in [Edit](edit.md) to refine timing and cuts.
 
@@ -86,9 +94,11 @@ Press **Tab** and search for **Logic**. These nodes run locally. A loop produces
 
 **For** and **For Each** draw brackets around the nodes that run per iteration. The brackets follow the wires through both branches of **If / Else** and through **Merge**. They stop before **Sequence QA** and **Assemble cut**, which take the batch together.
 
+![Plates feed a For Each loop around Shot QA and Artist approval. Sequence QA sits outside the closing bracket.](../images/automation-loop.png)
+
 Each member has a matching color mark on its header. A node in two loops shows both marks. Hover over the header to see the loop names. To move a loop, click its **For** or **For Each** node, choose **Select loop** in the inspector, then drag a selected header. Unconnected nodes stay in place even if they sit inside the brackets.
 
-For example, connect **Shots** to **If / Else**, choose **Contains** and enter `_night_`. Wire **Then** to a night grade and **Else** to a daylight grade. Feed both results into **Merge**, then check the full sequence with **Sequence QA**. For prompts and other strings, set **Item type** to **Text** before wiring the logic nodes.
+For example, connect **Media** to **If / Else**, choose **Contains** and enter `_night_`. Wire **Then** to a night grade and **Else** to a daylight grade. Feed both results into **Merge**, then check the full sequence with **Sequence QA**. For prompts and other strings, set **Item type** to **Text** before wiring the logic nodes.
 
 ### Reuse a workflow or document
 
@@ -109,7 +119,7 @@ Choose **Approve for library** on a workflow node to keep its current settings a
 | Motion | Vary assets, text and static layer properties. Keep the editable document or render an MP4. |
 | 3D | Vary supported camera, transform, light and material values. Feed the resulting scene into a Comp SceneFile node and set Render3D to the 3D space renderer. |
 
-For a background replacement, wire **Shots** to the plate loader in the artist’s workflow and an approved matte painting to a second loader. Lock the look settings. Check edges and ground lighting with **Shot QA**, then compare neighbouring shots with **Sequence QA**. Existing Agent hooks still run on the ComfyUI canvas. Use a processing workflow without live hook control nodes inside Automation.
+For a background replacement, drag the plates from History onto the canvas and wire their **Media** output to the plate loader in the artist’s workflow. Drop the approved matte painting separately and connect it to a second loader. Lock the look settings. Check edges and ground lighting with **Shot QA**, then compare neighbouring shots with **Sequence QA**. Existing Agent hooks still run on the ComfyUI canvas. Use a processing workflow without live hook control nodes inside Automation.
 
 ## Review and recover
 
