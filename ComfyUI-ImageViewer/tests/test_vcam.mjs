@@ -130,27 +130,8 @@ test("non-loop recording stays continuous and a late sensor packet can cross mul
     assert.equal(s.samples[0].time,400);
 });
 
-import {aimBoundary,projectBoundary,roomFilm,roomProjection,placeMonitor,placeFrame,adjustControl,handCamera,localViewfinder,scoutObject} from "../vcam/monitor.js";
+import {aimBoundary,projectBoundary,roomFilm,roomProjection,placeFrame,adjustControl,scoutObject} from "../vcam/monitor.js";
 import {viewfinderRect,previewMesh,previewTextures} from "../js/imageViewer_vcamData.js";
-
-test("Quest monitor centers between grips, rolls and keeps a fixed screen width",()=>{
-    const monitor=new T.Object3D();
-    const head={position:new T.Vector3(),orientation:new T.Quaternion()};
-    const grip=(x,y)=>({position:new T.Vector3(x,y,-.6)});
-    const a=grip(-.2,-.1), b=grip(.2,.1);
-    assert.ok(placeMonitor(T,monitor,head,a,b,2.4));
-    assert.deepEqual(monitor.position.toArray(),[0,0,-.6]);
-    assert.ok(Math.abs(monitor.scale.x/monitor.scale.y-2.4)<1e-6);
-    assert.equal(monitor.scale.x,.32);
-    assert.ok(placeMonitor(T,monitor,head,grip(-.3,0),grip(.3,0),2.4));
-    assert.equal(monitor.scale.x,.32);
-    assert.ok(placeMonitor(T,monitor,head,b,a,9/16));
-    assert.ok(monitor.rotation.z>0 && monitor.rotation.z<Math.PI/2);
-    assert.equal(monitor.scale.x/monitor.scale.y,9/16);
-    assert.ok(placeMonitor(T,monitor,head,null,b,1));
-    assert.equal(monitor.position.x,b.position.x);
-    assert.equal(placeMonitor(T,monitor,head,null,null,1),false);
-});
 
 test("viewfinder isolates the active camera gate in a high DPI split view",()=>{
     const view={stage:{clientWidth:800,clientHeight:600},canvas:{width:1600,height:1200},
@@ -175,65 +156,6 @@ test("pointed camera adjustments accelerate, clamp and keep format fixed during 
     assert.deepEqual(adjustControl(7,1,state),{action:"tracking",turnSpeed:1});
     assert.equal(adjustControl(7,-1,state),undefined);
     assert.equal(adjustControl(6,1,state,1500),undefined);
-});
-
-test("two-handed camera is independent of head pose, hand separation and wrist rest angles",()=>{
-    const rig=handCamera(T), monitor=new T.Object3D();
-    function pair(x,rotation=new T.Quaternion(),offset=new T.Vector3(0,0,-.5)) {
-        return [-1,1].map(side=>({
-            position:new T.Vector3(x*side,0,0).applyQuaternion(rotation).add(offset),
-            orientation:rotation.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler(.2,side,.4)))
-        }));
-    }
-    const a=rig.sample(...pair(.15)), b=rig.sample(...pair(.32));
-    assert.ok(a.position.equals(b.position));
-    assert.ok(a.orientation.angleTo(b.orientation)<1e-6);
-    assert.ok(a.orientation.angleTo(new T.Quaternion())<1e-6);
-    assert.equal(rig.sample(pair(.2)[0],null),null);
-    assert.equal(rig.sample(...pair(.01)),null);
-    const q=new T.Quaternion().setFromEuler(new T.Euler(.4,-.7,.25));
-    const offset=new T.Vector3(.1,.3,-.6);
-    const c=rig.sample(...pair(.2,q,offset));
-    assert.ok(c.orientation.angleTo(q)<1e-6);
-    assert.ok(c.position.distanceTo(offset)<1e-6);
-    for(const x of [-.3,.3]) {
-        assert.ok(placeMonitor(T,monitor,{position:new T.Vector3(x,0,0)},null,null,16/9,c));
-        assert.ok(monitor.position.distanceTo(offset)<1e-6);
-        assert.ok(monitor.quaternion.angleTo(q)<1e-6);
-        assert.equal(monitor.scale.x,.32);
-    }
-    rig.reset();
-    const tilt=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),.5);
-    assert.ok(rig.sample(...pair(.2,tilt)).orientation.angleTo(new T.Quaternion())<1e-6);
-});
-
-test("local monitor renders the current pose, respects the film gate and restores XR on errors",()=>{
-    const feed=localViewfinder(T), monitor={visible:true}, beam={visible:true};
-    const xrTarget={}, tracked={position:new T.Vector3(1,2,3),orientation:new T.Quaternion()};
-    const settings={mm:40,filmHeight:20,aspect:2,clip:[.1,100],scale:2,shift:[.25,-.1]};
-    const renderer={
-        target:xrTarget,xr:{enabled:true},
-        getRenderTarget(){return this.target;},
-        setRenderTarget(t){this.target=t;},
-        render(scene,lens){
-            assert.equal(beam.visible || monitor.visible || this.xr.enabled,false);
-            assert.equal(this.target.texture,feed.texture);
-            assert.equal(this.target.width/this.target.height,2);
-            assert.ok(lens.position.equals(tracked.position));
-            assert.equal(lens.near,.05);
-            assert.equal(lens.far,50);
-            assert.ok(Math.abs(lens.projectionMatrix.elements[5]-4)<1e-6);
-            assert.equal(lens.projectionMatrix.elements[8],.5);
-            assert.equal(lens.projectionMatrix.elements[9],-.2);
-        }
-    };
-    const draw=()=>feed.draw(renderer,{},monitor,beam,tracked,settings);
-    draw();
-    renderer.render=()=>{throw Error("broken");};
-    assert.throws(draw,/broken/);
-    assert.equal(renderer.target,xrTarget);
-    assert.ok(renderer.xr.enabled && monitor.visible && beam.visible);
-    feed.dispose();
 });
 
 test("scout snapshot preserves transformed smooth normals, materials, UVs and vertex colours",()=>{
@@ -300,6 +222,11 @@ test("lens controls follow the headset and retain the camera aspect during inspe
         const {centre}=projectBoundary(T,outline,head,head,frame);
         assert.ok(centre.distanceTo(new T.Vector3(0,-.065,-1.15))<1e-6);
         const width=frame.scale.x;
+        for(const size of [.6,1.4]) {
+            placeFrame(frame,head,aspect,false,size);
+            assert.ok(Math.abs(frame.scale.x-width*size)<1e-6);
+            assert.ok(Math.abs(frame.scale.x/frame.scale.y-aspect)<1e-6);
+        }
         placeFrame(frame,head,aspect,true);
         assert.ok(offset().distanceTo(new T.Vector3(0,0,-1.15))<1e-6);
         assert.ok(frame.scale.x>width);

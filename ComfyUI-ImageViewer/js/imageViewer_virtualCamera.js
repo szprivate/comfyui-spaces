@@ -9,13 +9,7 @@ import { mountLocal, shotFormat, shotRatios, tracker, validPose, makeTake, split
 
 // Optional, bounded stand-in for stereoscopic scouting. The device
 // never receives the scene document, resource paths, scripts or texture files.
-function movable(item) {
-    return item && ["mesh","primitive","model"].includes(item.kind) && !item.parent &&
-        !item.tracks?.position?.length && !item.locked && !item.constraints?.length &&
-        !item.layerTracks && !item.ref && !S.editLocked(item);
-}
-
-function scout(view, ids, thumbnails) {
+function scout(view, thumbnails) {
     const meshes = [], T = view.libs.THREE;
     let budget = 65000;
     view.scene.updateMatrixWorld(true);
@@ -24,22 +18,14 @@ function scout(view, ids, thumbnails) {
         if (o.isInstancedMesh) continue;
         const g=o.geometry, total=g.index?.count ?? g.attributes.position.count;
         const groups=Array.isArray(o.material) ? g.groups : [{start:0,count:total}];
-        let owner=o;
-        while (owner && !owner.userData.imageViewerItemId) owner=owner.parent;
-        const item=view._entries.get(owner?.userData.imageViewerItemId)?.item;
         for(const group of groups) {
             const m=Array.isArray(o.material)?o.material[group.materialIndex]:o.material;
             const start=Math.max(group.start,g.drawRange.start);
             const count=Math.min(group.start+group.count,total,g.drawRange.start+g.drawRange.count)-start;
             if (!m?.color || !m.visible || count<3 || count>budget*3 || meshes.length>=512) continue;
             budget-=Math.ceil(count/3);
-            let id=-1;
-            if (movable(item)) {
-                if (!ids.includes(item)) ids.push(item);
-                id=ids.indexOf(item);
-            }
             const texture=g.attributes.uv ? thumbnails?.add(m.map) : undefined;
-            meshes.push(previewMesh(T,o,m,start,count,id,texture));
+            meshes.push(previewMesh(T,o,m,start,count,-1,texture));
         }
     }
     return meshes;
@@ -121,8 +107,6 @@ export function initVirtualCamera(panel) {
     const warning=add(transfer,"small","Large transfers can exhaust memory and close Spaces or Quest Browser. Save your work first.");
     warning.hidden=true;
     bypass.onchange=()=>{warning.hidden=!bypass.checked;};
-    const edit=row(transfer,"Allow object moves");
-    edit.type="checkbox";
     const description=add(transfer,"small");
     const progressBar=add(transfer,"progress");
     progressBar.hidden=true;
@@ -138,12 +122,11 @@ export function initVirtualCamera(panel) {
         for(const size of full?[0,256,512,1024]:[0,256])
             add(maps,"option",size?size+" px":"Off").value=size;
         if([...maps.options].some(o=>o.value===previous)) maps.value=previous;
-        maps.parentElement.hidden=edit.parentElement.hidden=off;
+        maps.parentElement.hidden=off;
         scope.parentElement.hidden=bypass.parentElement.hidden=!full;
         warning.hidden=!full || !bypass.checked;
-        if(off) edit.checked=false;
-        description.textContent=off?"Only the camera picture is sent. The VR space stays empty.":
-            full?"Send geometry, lights and motion for VR or Passthrough. Choose objects in the Outliner.":
+        description.textContent=off?"Only the camera picture is sent.":
+            full?"Send geometry, lights and motion to Quest. Choose objects in the Outliner.":
             "Quick static preview of up to 65,000 triangles. Optional base colour thumbnails.";
     };
     share.onchange();
@@ -315,7 +298,6 @@ export function initVirtualCamera(panel) {
         follow.disabled=!!session && !session.standby;
         update.hidden=!session?.sceneSent || share.value!=="animated";
         update.disabled=!!session?.busy || !!session?.samples;
-        edit.disabled=!!session?.busy || !!session?.samples || !!session?.standby || !!session?.roomCamera;
         scale.disabled=!!session?.roomCamera;
         center.disabled=record.disabled=still.disabled=!session?.pose || !!session?.busy;
         still.disabled ||= !!session?.samples;
@@ -421,9 +403,8 @@ export function initVirtualCamera(panel) {
             ratios:["Camera",...shotRatios],films:["Camera",...FILMBACK_PRESETS.map(f=>f[0])],
             resolution:[w,h],filmback:filmbackOf(format),
             shift:shiftOf(base),clip:entry ? clipOf(base) : [cam.near,cam.far],recording:!!session.samples,mm:+focal.value,focus:+focus.value,aperture:+aperture.value,
-            scale:+scale.value,edit:edit.checked});
+            scale:+scale.value});
     }
-    edit.onchange=sync;
     function recenter() {
         if (!session?.tracker) return;
         if(session.roomCamera) {
@@ -538,7 +519,7 @@ export function initVirtualCamera(panel) {
         const url=new URL(api.apiURL("/imageviewer/vcam"),window.location.href);
         url.protocol=url.protocol==="https:"?"wss:":"ws:";
         const ws=new WebSocket(url);
-        const s=session={view,scene:scene(),item,ws,ids:[],controls:view.controls?.enabled,previous:panel.previzLookingThrough()};
+        const s=session={view,scene:scene(),item,ws,controls:view.controls?.enabled,previous:panel.previzLookingThrough()};
         help.hidden=true;
         status.textContent="Connecting to local ComfyUI…";
         refresh();
@@ -664,7 +645,6 @@ export function initVirtualCamera(panel) {
     async function upload(s) {
         if(!s?.sceneSent || s.busy || s.samples || session!==s) return;
         s.busy=true;
-        const ids=[];
         const check=()=>{
             if(session!==s || s.ws.readyState!==1 || scene()!==s.scene) throw Error("Session closed.");
         };
@@ -680,9 +660,8 @@ export function initVirtualCamera(panel) {
             const shared=share.value!=="off";
             if(share.value!=="animated") {
                 const thumbs=shared && +maps.value ? previewTextures(doc) : null;
-                const meshes=shared ? scout(s.view,ids,thumbs) : [];
+                const meshes=shared ? scout(s.view,thumbs) : [];
                 send({type:"scene",shared,meshes,textures:thumbs?.textures});
-                s.ids=ids;
                 result.textContent=shared ? meshes.length+" mesh groups shared" : "Desktop feed only";
                 return;
             }
@@ -690,15 +669,8 @@ export function initVirtualCamera(panel) {
             await new Promise(resolve=>setTimeout(resolve,0));check();
             const range={...playbackRange(s),fps:s.scene.fps};
             const {start}=range;
-            const moveId=o=>{
-                while(o && !o.userData.imageViewerItemId) o=o.parent;
-                const item=s.view._entries.get(o?.userData.imageViewerItemId)?.item;
-                if(!movable(item)) return -1;
-                if(!ids.includes(item)) ids.push(item);
-                return ids.indexOf(item);
-            };
             const selection=scope.value==="selected" ? new Set(panel.previzSelectedIds()) : null;
-            const options={range,textureSize:+maps.value,moveId,progress,selection,unlimited:bypass.checked};
+            const options={range,textureSize:+maps.value,moveId:()=>-1,progress,selection,unlimited:bypass.checked};
             const packet=await questScene(s.view,doc,options);
             const scopeKey=selection ? JSON.stringify([...selection].sort()) : "all";
             packet.header.refit=scopeKey!==s.scopeKey;
@@ -710,7 +682,6 @@ export function initVirtualCamera(panel) {
                 s.timeout=setTimeout(()=>s.finish(false),30000);
             });
             check();
-            s.ids=ids;
             s.cache=cache;s.scopeKey=scopeKey;
             const n=packet.meshes.length;
             summary.textContent=n ? (range.end-start+1)+" frames" : "Monitor only";
@@ -827,7 +798,7 @@ export function initVirtualCamera(panel) {
             s.finish?.(d.action==="sceneReady");
             return;
         }
-        if(s.busy && ["record","still","move"].includes(d.action)) return;
+        if(s.busy && ["record","still"].includes(d.action)) return;
         if (d.action==="preview" && (s.sceneSent || ["desktop","standby"].includes(d.mode))) {
             // A Quest can stream without ever requesting a model. Reset
             // tracking when switching between absolute and relative poses.
@@ -886,16 +857,6 @@ export function initVirtualCamera(panel) {
         }
         if (d.action==="record" && s.pose && now-(s.toggleTime??-Infinity)>350) {s.toggleTime=now; return toggle();}
         if (d.action==="still" && s.pose && !s.samples && now-(s.stillTime??-Infinity)>1000) {s.stillTime=now;return save(true);}
-        if (d.action==="move" && !s.roomCamera && now-(s.moved??-Infinity)>150 && edit.checked && share.value!=="off" && !s.samples && Number.isInteger(d.id)) {
-            const item=s.ids[d.id];
-            if (movable(item) && s.scene.items.includes(item) &&
-                Array.isArray(d.delta) && d.delta.length===3 && d.delta.every(n=>Number.isFinite(n)&&Math.abs(n)<1000)) {
-                s.moved=now;
-                panel.previzSnapshot("Quest move");
-                item.position=item.position.map((x,i)=>x+d.delta[i]);panel.previzChanged();
-            }
-            return;
-        }
         if (!validPose(d) || now-s.last<8) return;
         if(s.quest && (d.cameraVersion||0)!==(s.cameraVersion||0)) return;
         if (s.samples) {

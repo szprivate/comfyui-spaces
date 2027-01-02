@@ -8,16 +8,16 @@ Use a phone or Quest as a camera in Image Viewer’s 3D space. Each take is an i
 
 Open **Window → Virtual Camera** in 3D. Choose a perspective camera under **Start from**, or use the current view. **Camera rig** creates a moving platform. **Lens** controls the shot and **Tracking** controls smoothing, scale, horizon and axis locks. While paired, the connection and recording controls stay at the top. Expand **Takes** to open a saved camera.
 
-For a Quest, set up **Quest scene** before pairing. Use **Pair Quest via USB** with a data cable or **Pair phone / Quest via Wi-Fi** with trusted HTTPS. In Quest Browser, choose a tracking source and camera view. **Enter AR** opens Passthrough with the frame visible. **Enter VR** opens an immersive workspace.
+For a Quest, set up **Quest scene** before pairing. Use **Pair Quest via USB** with a data cable or **Pair phone / Quest via Wi-Fi** with trusted HTTPS. In Quest Browser, choose a tracking source and camera view. Choose **Passthrough** to see your room or **Black** to hide it, then select **Enter AR**.
 
-![Quest setup with a loaded scene and the AR and VR options](../images/quest-start.png)
+![Quest setup with a loaded scene, AR view and background options](../images/quest-start.png)
 
 - **Load scene** transfers the geometry and animation that you enabled in Spaces. Quest renders the virtual scene in stereo. Wait for **Scene ready**.
 - **Stream desktop** shows the live camera picture inside the frame. It skips scene transfer and works with large projects. Expect some delay. The picture is flat and the rest of the room stays visible in AR.
 
 ### Follow a group or locator
 
-Before entering AR or VR, open **Movement & camera mount → Follow** in Quest Browser, or choose **Follow** beside **Start from** in Spaces. **Camera parent** uses the starting camera’s existing rig. Select a group or locator to follow its animation while keeping your initial framing.
+Before entering AR, open **Movement & camera mount → Follow** in Quest Browser, or choose **Follow** beside **Start from** in Spaces. **Camera parent** uses the starting camera’s existing rig. Select a group or locator to follow its animation while keeping your initial framing.
 
 For a car shot, choose a locator on the car and play the timeline. If the camera already has a single full-strength parent constraint to the car body, leave **Follow** on **Camera parent**. Keep the shot inside the range sent to Quest so the car and camera share the same animation frames. The camera moves with the car. Move the controllers to reframe, or disable **Tracking → Track translation** to lock the camera position relative to the car. Spaces saves your take under the selected group or locator and leaves the original camera unchanged.
 
@@ -45,7 +45,7 @@ For heavy scenes, **Snapshot** shares a static preview of up to 65,000 triangles
 
 ## Control the timeline from Quest
 
-In AR and full-scene VR, find **Timeline** below the frame. If camera controls are open, press **B** or select **Done** first. With the VR handheld monitor, look just above the centre of your view. Point either hand or controller at the bar. A mint dot shows where you are pointing. Pinch or pull a trigger to open the controls.
+Find **Timeline** below the frame. If camera controls are open, press **B** or select **Done** first. Point either hand or controller at the bar. A mint dot shows where you are pointing. Pinch or pull a trigger to open the controls.
 
 ![Expanded Quest timeline with the playback range, scrub bar and frame controls](../images/quest-timeline.png)
 
@@ -63,22 +63,33 @@ With camera controls closed and recording stopped, use these Quest Touch shortcu
 
 During a take the recording controls the clock. Timeline commands become available again when you stop recording. Use **Animated scene** to see motion in the headset. If you expand the playback range beyond the transferred frames, choose **Update scene** in Spaces.
 
-## Quest 3 AR and VR
+## Quest 3 AR
 
 Choose **Load scene** and wait for **Scene ready**. Keep the headset’s safety boundary enabled in a clear area.
 
 | View | What you see |
 | --- | --- |
-| **AR environment → Room-tracked box** (default AR) | Look through the active Spaces camera inside a box anchored in your room. |
-| **AR environment → Full scene** | The scene fills your view. Your room shows through gaps. |
-| **VR camera → Full scene + frame** (default VR) | The same handheld camera frame in an immersive scene with its own background. |
-| **VR camera → Handheld monitor** | A separate viewfinder you can hold and move independently of your head. |
+| **AR view → Room-tracked box** (default) | Look through the active Spaces camera inside a box anchored in your room. |
+| **AR view → Full scene** | The scene fills your view. The selected background shows through gaps. |
 
-Choose the view **before** entering AR or VR. **Stream desktop** sends a flat image, so it only offers the AR frame or VR monitor.
+Choose the view **before** entering AR. **Stream desktop** shows a flat picture inside the frame and supports both backgrounds. Use it to check desktop shading or the smoothed take. Encoding and transport add delay.
+
+### Adjust the headset display
+
+Press **A** on the right controller or point at **A · Setup** above the frame and pinch or pull the trigger. Select **Display**.
+
+- **Frame size** changes the size of the viewfinder from 60% to 140%. The shot keeps its lens and aspect ratio.
+- **Button size** scales the camera buttons, caption and timeline from 80% to 140%. The setup menu stays the same size.
+- **Background** switches between **Passthrough** and **Black** while you work. Black hides the room, so keep your play area clear.
+- **Reset sizes** returns both sizes to 100%. Press **B** or select **Done** to return to the frame.
+
+These settings apply to the headset preview for the current page. They leave the recorded take unchanged.
+
+![Quest Display tab with frame size, button size and background controls](../images/quest-display.png)
 
 ### Adjust the AR boundary
 
-Select **Room-tracked box** under **AR environment**, then **Enter AR**. The box appears 1.3 metres ahead. It acts as a window into the scene, so you can see distant subjects and preview camera moves, zoom and lens shift. Moving its edges changes the visible area in the headset. The saved shot keeps its full frame.
+Select **Room-tracked box** under **AR view**, then **Enter AR**. The box appears 1.3 metres ahead. It acts as a window into the scene, so you can see distant subjects and preview camera moves, zoom and lens shift. Moving its edges changes the visible area in the headset. The saved shot keeps its full frame.
 
 **Grab an edge** with setup closed and recording stopped. Reach for an edge or point at it from a distance. When it lights up mint, hold the trigger or pinch. The held edge turns amber.
 
@@ -90,7 +101,7 @@ Select **Room-tracked box** under **AR environment**, then **Enter AR**. The box
 
 ![Boundary setup with Recenter, Reset box, Fit scene and Camera view](../images/quest-boundary.png)
 
-Open **Controls → Boundary** for precise adjustments. **Show edges** controls the outline and edge grabs. Turning it off keeps the crop active.
+Open **Setup → Boundary** for precise adjustments. **Show edges** controls the outline and edge grabs. Turning it off keeps the crop active.
 
 | Command | Result |
 | --- | --- |
@@ -102,7 +113,7 @@ The box lasts for this session. It does not detect walls or replace the Quest sa
 
 ### Frame and record
 
-The small caption above the frame shows the active camera name and Spaces timecode in hours, minutes, seconds and frames. It stays visible during recording. In handheld monitor mode, look above the monitor.
+The small caption above the frame shows the active camera name and Spaces timecode in hours, minutes, seconds and frames. It stays visible during recording.
 
 ![Camera name, timecode and upper frame controls](../images/quest-camera.png)
 
@@ -114,25 +125,25 @@ The small caption above the frame shows the active camera name and Spaces timeco
 
 Push the left stick to travel forward, back or sideways. Use the right stick to turn or change height. Both sticks keep working while you adjust settings.
 
-Press **A** on the right controller or select **Controls** above the frame. The camera overlays disappear and the scene dims. Setup stays centred in your view even when you roll the controllers. Point either controller at **−** or **+** and pull the trigger. Hold to repeat a numeric adjustment. Move off the button or release to stop. Press **B** or select **Done** to close. With hand tracking, pinch to press a button.
+Press **A** on the right controller or select **A · Setup** above the frame. The camera overlays disappear and the scene dims. Setup stays centred in your view even when you roll the controllers. Point either controller at **−** or **+** and pull the trigger. Hold to repeat a numeric adjustment. Move off the button or release to stop. Press **B** or select **Done** to close. With hand tracking, pinch to press a button.
 
 ![Quest camera controls with movement and turn speeds](../images/quest-lens.png)
 
-**Move speed** sets travel and height sensitivity. **Turn speed** sets turning sensitivity. Each ranges from **0.1×** to **8×**. Try **0.25×** for a slow push in or **2×** to follow a vehicle. You can also set these under **Movement & camera mount** before entering AR or VR, or under **Tracking** on the desktop.
+**Move speed** sets travel and height sensitivity. **Turn speed** sets turning sensitivity. Each ranges from **0.1×** to **8×**. Try **0.25×** for a slow push in or **2×** to follow a vehicle. You can also set these under **Movement & camera mount** before entering AR, or under **Tracking** on the desktop.
 
 ### Switch cameras and calibrate
 
-Press **A** in AR or VR. Use **‹ Camera** and **Camera ›** to cycle through perspective cameras. In a framed view Spaces switches to the selected camera’s position, orientation and lens. The room-tracked box keeps its placement when you switch cameras. Cameras with an aim target, orthographic cameras and referenced cameras are unavailable for handheld tracking.
+Press **A** in AR. Use **‹ Camera** and **Camera ›** to cycle through perspective cameras. In a framed view Spaces switches to the selected camera’s position, orientation and lens. The room-tracked box keeps its placement when you switch cameras. Cameras with an aim target, orthographic cameras and referenced cameras are unavailable for handheld tracking.
 
 Select **+ New** to create a camera at the current framing, including the lens and mount, and start using it immediately. Stop recording before switching or creating cameras. You can stay in the headset.
 
-Select **Calibrate** and hold the controllers level in a comfortable position for the two-second countdown. With a loaded scene and a camera frame this centres the frame. With the handheld monitor or a desktop stream it resets your aim to the starting camera direction. Your current position stays in place. Press **B** to close the controls.
+Select **Calibrate** and hold the controllers level in a comfortable position for the two-second countdown. With a loaded scene and a camera frame this centres the frame. With a desktop stream it resets your aim to the starting camera direction. Your current position stays in place. Press **B** to close the controls.
 
 ### Position the full scene
 
-Full-scene AR and VR start at the active Spaces 3D camera, including its position, tilt and roll. To use a different camera, choose it under **Start from** before pairing. Set **Units per metre** before entering AR to match your scene scale.
+Both AR views start at the active Spaces 3D camera, including its position, tilt and roll. To use a different camera, choose it under **Start from** before pairing. Set **Units per metre** before entering AR to match your scene scale.
 
-The lens affects the entire virtual scene. Changing focal length zooms the scene while the frame and buttons stay in place. In AR the real room stays visible through gaps.
+The lens affects the entire virtual scene. Changing focal length zooms the scene while the frame and buttons stay in place. With Passthrough on, the real room stays visible through gaps.
 
 - While idle, hold the left trigger or pinch with your left hand and drag the model. Add the right trigger or a second pinch to resize and rotate it with both hands. Release to leave it in place.
 - While holding the left trigger, turn with the left stick or resize with the right stick. Squeeze a grip while holding the left trigger to fit the scene on a tabletop, about 80 cm across and 1.3 metres ahead.
@@ -150,7 +161,7 @@ Choose the aspect ratio and film back before recording. They stay fixed for the 
 | Focal length | Changes the field of view using the camera’s film back and resolution. |
 | Focus distance | Sets the sharp plane in scene units, even with a miniature model. |
 | F-stop | Choose a low number such as 1.8 for shallow focus. Zero disables blur. |
-| Exposure | Brightens or darkens the AR or full-scene VR preview in EV. |
+| Exposure | Brightens or darkens the AR scene preview in EV. |
 | Aspect ratio | Sets the frame shape. The longer pixel dimension stays the same. For example, 1920 × 1080 becomes 1080 × 1920 at 9:16. |
 | Film back | Sets the camera aperture in millimetres. Choose a sensor such as Super 35 or full frame to change the field of view at the same focal length. |
 
@@ -193,7 +204,7 @@ Running `python install.py install --devices` checks for an existing Android Deb
 1. Enable Developer Mode for your headset in the Meta Horizon app. Meta may require developer account verification.
 2. Connect the Quest with a USB data cable. Put on the headset and allow USB debugging for your own Mac when prompted, which can happen on the first **Pair Quest via USB** click. If prompted during pairing, click **Pair Quest via USB** again after approval. Leave only the Quest connected as an Android device. For diagnostics with the private Mac copy, run `~/.imageviewer/platform-tools/36.0.2-darwin/adb devices`.
 3. In a 3D scene, choose **Window → Virtual Camera**. Choose what to send under **Quest scene** and click **Pair Quest via USB**. The viewer forwards only the controller service and asks the headset to open it. If needed, open **http://localhost:9443** manually in Quest Browser.
-4. Enter the six digits on the Mac, press **Connect**, choose a camera view, then select **Enter AR** or **Enter VR**. Keep the cable connected and clear of your feet. Click **Disconnect** when finished.
+4. Enter the six digits on the Mac, press **Connect**, choose a camera view, then select **Enter AR**. Keep the cable connected and clear of your feet. Click **Disconnect** when finished.
 
 On subsequent sessions start at step 3. For the following commands substitute the full path above if using the private copy. If port 9443 is occupied, check `adb -d reverse --list`. Image Viewer will not overwrite an existing mapping. If an interrupted session left its own mapping behind, remove it with `adb -d reverse --remove tcp:9443`.
 
@@ -204,7 +215,7 @@ Connect both devices to the same trusted Wi-Fi. Quest WebXR and browser motion r
 1. In 3D, open **Window → Virtual Camera**. Choose **Start from** and **Quest scene → Send**. Select **Monitor only** to keep geometry on the computer.
 2. Click **Pair phone / Quest via Wi-Fi**. If prompted, select the computer’s Wi-Fi address and allow the local network connection in the firewall.
 3. In Quest Browser, open the short address shown under **Quest Browser** and bookmark it. **Copy address** copies just the address. To skip typing it, connect a USB data cable, approve USB debugging and click **Open Wi-Fi page via USB**. Unplug once the page opens. Tracking uses Wi-Fi.
-4. Enter the six-digit code on the headset and select **Connect**. Choose a camera view, then **Enter AR** or **Enter VR**.
+4. Enter the six-digit code on the headset and select **Connect**. Choose a camera view, then **Enter AR**.
 
 ![Quest Browser address and example pairing code in Spaces](../images/quest-wifi.png)
 
@@ -255,35 +266,6 @@ Tap **⛶** for full screen. If Safari restricts page fullscreen, use its Home S
 The icon opens the controller address without the previous pairing token. Keep the same host and port. If the address changes, add the current page again. Web app mode still needs a trusted HTTPS connection for Motion.
 
 ![Landscape browser viewfinder with Move and Look sticks](../images/virtual-camera-phone.png)
-
-### Quest 3 handheld monitor in VR
-
-1. In **Window → Virtual Camera**, choose the starting camera and set **Quest scene → Send** to **Animated scene**. Pair over USB or Wi-Fi.
-2. In Quest Browser, select **Both controllers** and **Load scene**. Under **VR camera**, select **Handheld monitor**. Wait for **Scene ready**, select **Enter VR** and allow immersive VR. Keep the headset boundary enabled in a clear play area.
-3. Hold both controllers or tracked hands in front of you, level and about 32 cm apart. The first pose sets the starting camera and neutral wrist angle. Use the left trigger to recenter.
-4. Look around the scene with your head. Frame the shot with your hands. Move both together to move the camera, turn the pair to pan, tip both wrists to tilt, or lift one hand to roll. The monitor stays the same physical size when you spread your hands. Bring it closer to see it larger.
-5. Keep both hands visible. If tracking drops, the monitor hides and the camera stops receiving poses. A gap over 1.5 seconds ends a take. Use controllers for the buttons and sticks below.
-
-Choose **Headset** to film where you look, or **Left grip** or **Right grip** to use a single controller. In these modes the monitor faces you and can sit above one grip.
-
-| Control | Action |
-| --- | --- |
-| Left trigger | Recenter |
-| Right trigger | Start or stop recording when camera controls are closed |
-| Left grip button | Save a camera pose |
-| Left thumbstick | Move through the scene |
-| Right thumbstick | Turn or change height |
-| A / B | Open or close camera controls. Aim either controller at **−** or **+** and pull the trigger to adjust a setting. |
-| Right grip button | When enabled, point and hold to translate a static object. Release to commit. |
-
-#### Which monitor should I use?
-
-- **Load scene** draws the monitor from the current pose on the headset each VR frame. Use it for responsive framing. Set **Smoothing (ms)** to **0** for direct tracking on the desktop too.
-- **Stream desktop** streams the camera gate from Spaces. Choose it to check desktop shading, axis locks, horizon lock or the smoothed take. Encoding and transport add delay. The surrounding VR space stays empty.
-
-Both use the shot’s aspect ratio and lens. A free perspective view uses the active pane. Use **Animated scene** to see motion in the VR world and on the local monitor. A static **Snapshot** requires pairing again to refresh.
-
-Moving objects is limited to eligible unlocked, unparented primitives, meshes and models without animated position. It is disabled while recording. Undo the move in Image Viewer.
 
 ## Camera controls and takes
 

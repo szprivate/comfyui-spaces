@@ -1,76 +1,9 @@
-// Both grips act as the ends of a rigid camera. Their line determines pan
-// and roll. Calibrate each wrist separately: left/right joint axes can differ.
-// Only the wrists control tilt after calibration, never the operator's gaze.
-export function handCamera(T) {
-    let neutral;
-    return {
-        reset() { neutral=null; },
-        sample(left,right) {
-            if (!left || !right) return null;
-            const x=new T.Vector3().subVectors(right.position,left.position);
-            if (x.length()<.08) return null;
-            x.normalize();
-            const grips=[left,right];
-            if (!neutral) {
-                const up=new T.Vector3(0,1,0).projectOnPlane(x);
-                if (up.length()<.1) return null;
-                up.normalize();
-                neutral=grips.map(g=>up.clone().applyQuaternion(new T.Quaternion().copy(g.orientation).invert()));
-            }
-            const y=new T.Vector3();
-            grips.forEach((g,i)=>y.add(neutral[i].clone().applyQuaternion(g.orientation)));
-            y.projectOnPlane(x);
-            if (y.length()<.1) return null;
-            y.normalize();
-            const z=new T.Vector3().crossVectors(x,y);
-            return {
-                position:new T.Vector3().copy(left.position).lerp(right.position,.5),
-                orientation:new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z))
-            };
-        }
-    };
-}
-
-export function placeMonitor(T, monitor, head, left, right, aspect, rig=null) {
-    // Metres in XR reference space. Changing hand separation cannot zoom or
-    // resize the screen. Moving it closer to the eyes still looks natural.
-    const width=Math.min(.32,.55*aspect);
-    monitor.scale.set(width,width/aspect,1);
-    if (rig) {
-        monitor.position.copy(rig.position);
-        monitor.quaternion.copy(rig.orientation);
-        return monitor.position.distanceTo(head.position)>.12;
-    }
-    // Head and single-grip modes keep the screen facing the operator.
-    const eye=new T.Vector3().copy(head.position);
-    const across=new T.Vector3();
-    if (left && right) {
-        monitor.position.copy(left.position).lerp(right.position,.5);
-        across.subVectors(right.position,left.position);
-    } else {
-        const grip=left || right;
-        if (!grip) return false;
-        monitor.position.copy(grip.position).add(new T.Vector3(0,.15,0));
-    }
-    const normal=eye.sub(monitor.position);
-    if (normal.length()<.15) return false;
-    normal.normalize();
-    const horizontal=new T.Vector3(1,0,0).applyQuaternion(head.orientation);
-    if (across.projectOnPlane(normal).length()<.08) across.copy(horizontal).projectOnPlane(normal);
-    if (across.lengthSq()<1e-6) return false;
-    if (across.dot(horizontal)<0) across.negate();
-    across.normalize();
-    const up=new T.Vector3().crossVectors(normal,across);
-    monitor.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(across,up,normal));
-    return true;
-}
-
 const gateDistance=1.15;
 const gateHeight=aspect=>Math.min(.56,.88/aspect);
 
 // Physical gate size used for stereo optics and the projected outline.
-export function placeFrame(frame,head,aspect,expanded) {
-    const height=expanded ? Math.min(.91,1.48/aspect) : gateHeight(aspect);
+export function placeFrame(frame,head,aspect,expanded,size=1) {
+    const height=expanded ? Math.min(.91,1.48/aspect) : gateHeight(aspect)*size;
     frame.scale.set(height*aspect,height,1);
     frame.quaternion.copy(head.orientation);
     frame.position.set(0,expanded?0:-.065,-gateDistance).applyQuaternion(frame.quaternion).add(head.position);
@@ -178,7 +111,7 @@ export function directorFrame(T) {
 // is the placed geometry. Empty pixels must stay clear for the system room.
 function roomMaterial(T,target,bounded) {
     return new T.ShaderMaterial({
-        depthTest:false,depthWrite:false,toneMapped:false,blending:T.NoBlending,
+        depthTest:false,depthWrite:false,toneMapped:false,transparent:true,premultipliedAlpha:true,
         side:bounded ? T.BackSide : T.FrontSide,
         uniforms:{
             picture:{value:target.texture},depthMap:{value:target.depthTexture},
@@ -334,47 +267,6 @@ export function roomLens(T,overlay,crop) {
     };
 }
 
-// The scene has already been transformed into tracking space, including
-// locomotion. Use the raw grip pose here, without adding the offset twice.
-export function localViewfinder(T) {
-    const target=new T.WebGLRenderTarget(640,360);
-    const lens=new T.PerspectiveCamera();
-    return {
-        texture:target.texture,
-        dispose:()=>target.dispose(),
-        draw(renderer,scene,monitor,beam,pose,settings) {
-            const {aspect,filmHeight,mm,shift,scale,clip}=settings;
-            const w=Math.min(640,480*aspect);
-            target.setSize(Math.max(1,Math.round(w)),Math.max(1,Math.round(w/aspect)));
-            lens.position.copy(pose.position);
-            lens.quaternion.copy(pose.orientation);
-            lens.aspect=aspect;
-            lens.fov=2*Math.atan(filmHeight/(2*mm))*180/Math.PI;
-            lens.near=clip[0]/scale;
-            lens.far=clip[1]/scale;
-            lens.updateProjectionMatrix();
-            lens.projectionMatrix.elements[8]+=2*shift[0];
-            lens.projectionMatrix.elements[9]+=2*shift[1];
-            lens.projectionMatrixInverse.copy(lens.projectionMatrix).invert();
-            // XR owns the framebuffer. Restore it (not the canvas) and never
-            // sample our own render target through the monitor or its HUD.
-            const prev=renderer.getRenderTarget(), xr=renderer.xr.enabled;
-            const screen=monitor.visible, pointer=beam.visible;
-            try {
-                renderer.xr.enabled=false;
-                monitor.visible=beam.visible=false;
-                renderer.setRenderTarget(target);
-                renderer.render(scene,lens);
-            } finally {
-                renderer.setRenderTarget(prev);
-                renderer.xr.enabled=xr;
-                monitor.visible=screen;
-                beam.visible=pointer;
-            }
-        }
-    };
-}
-
 const cameraFields=[
     {key:"mm",label:"Focal length",min:5,max:500,step:1},
     {key:"focus",label:"Focus",min:.01,max:10000,step:.1},
@@ -408,14 +300,24 @@ export function adjustControl(index,dir,state,held=0) {
 
 // Each row has two independent targets per field. Repeats stop as soon
 // as the ray leaves the pressed button, even if the trigger is still down.
-export function createLensHud(T,setup,send,crop) {
+export function createLensHud(T,setup,send,crop,sizes={frame:100,buttons:100},background={value:"room"}) {
     const canvas=document.createElement("canvas");
     const cameraTools=[["prev","‹ Camera"],["next","Camera ›"],["new","+ New"],["calibrate","Calibrate"]];
     const cropTools=[["recenterBox","Recenter"],["reset","Reset box"],["refit","Fit scene"],["cameraView","Camera view"]];
-    const tabs=crop ? ["Camera","Boundary"] : ["Camera"];
-    let boundary=false;
-    const fields=()=>boundary ? crop.fields : cameraFields;
-    const tools=()=>boundary ? cropTools : cameraTools;
+    const displayFields=[{key:"frame",label:"Frame size",min:60},{key:"buttons",label:"Button size",min:80}];
+    const displayTools=[["defaults","Reset sizes"]];
+    const tabs=crop ? ["Camera","Boundary","Display"] : ["Camera","Display"];
+    const tabWidth=190;
+    let page="Camera";
+    const fields=()=>page==="Display" ? displayFields : page==="Boundary" ? crop.fields : cameraFields;
+    const tools=()=>page==="Display" ? displayTools : page==="Boundary" ? cropTools : cameraTools;
+    function resize(i,dir,apply=false) {
+        const {key,min}=displayFields[i];
+        const value=sizes[key]+dir*10;
+        if(value<min || value>140) return false;
+        if(apply) sizes[key]=value;
+        return true;
+    }
     const header=80;
     canvas.width=960;canvas.height=header+440;
     const ctx=canvas.getContext("2d"), texture=new T.CanvasTexture(canvas);
@@ -431,13 +333,14 @@ export function createLensHud(T,setup,send,crop) {
     const ray=new T.Raycaster(), aim=new T.Vector3(), hits=new Map();
     let last,state,held,now;
     function available(command) {
-        if(command==="reset" || command==="calibrate") return true;
+        if(command==="defaults" || command==="reset" || command==="calibrate") return true;
         if(command==="cameraView") return !state.recording && !!state.startCamera;
         if(command==="refit" || command==="recenterBox") return !state.recording;
         return !state.recording && (command==="new" ? state.canCreate : state.cameraCount>0);
     }
     function change(hit,elapsed=0) {
-        if(boundary) return crop.adjust(hit.index,hit.dir,elapsed,true);
+        if(page==="Display") return resize(hit.index,hit.dir,true);
+        if(page==="Boundary") return crop.adjust(hit.index,hit.dir,elapsed,true);
         const msg=adjustControl(hit.index,hit.dir,state,elapsed);
         if(!msg) return;
         send(msg);
@@ -450,12 +353,15 @@ export function createLensHud(T,setup,send,crop) {
         if(hit.tab!=null) {
             hits.clear();
             if(hit.tab===-1) send({action:"done"});
-            else boundary=hit.tab===1;
+            else page=tabs[hit.tab];
+        } else if(hit.background) {
+            background.value=hit.background;
         } else if(hit.tool!=null) {
             const [command]=tools()[hit.tool];
             if(!available(command)) return true;
-            if(command==="reset") crop.reset();
-            else if(boundary || command==="calibrate") send({action:command});
+            if(command==="defaults") sizes.frame=sizes.buttons=100;
+            else if(command==="reset") crop.reset();
+            else if(page==="Boundary" || command==="calibrate") send({action:command});
             else send({action:"camera",command});
         } else if(hit.dir) {
             change(hit);
@@ -470,7 +376,7 @@ export function createLensHud(T,setup,send,crop) {
         hits.clear();
         state=settings;now=time;
         strip.visible=enabled && setup.visible;
-        if(!strip.visible) {held=null;boundary=false;return;}
+        if(!strip.visible) {held=null;page="Camera";return;}
         const toolWidth=canvas.width/tools().length;
         strip.updateWorldMatrix(true,false);
         for(const input of inputs) {
@@ -481,12 +387,17 @@ export function createLensHud(T,setup,send,crop) {
             if(!uv) continue;
             const x=Math.min(959,Math.round(uv.x*960)),y=Math.min(canvas.height-1,Math.round((1-uv.y)*canvas.height));
             if(y<header) {
-                const tab=x>=780 ? -1 : x<240*tabs.length ? Math.floor(x/240) : undefined;
+                const tab=x>=780 ? -1 : x<tabWidth*tabs.length ? Math.floor(x/tabWidth) : undefined;
                 hits.set(input,{x,y,tab});
                 continue;
             }
             if(y>=header+352) {
                 hits.set(input,{x,y,tool:Math.floor(x/toolWidth)});
+                continue;
+            }
+            if(page==="Display" && y>=header+88) {
+                const background=y>=header+156 && y<header+236 ? (x<480?"room":"black") : null;
+                hits.set(input,{x,y,background});
                 continue;
             }
             const index=Math.floor((y-header)/88)*2+Math.floor(x/480);
@@ -498,10 +409,11 @@ export function createLensHud(T,setup,send,crop) {
             else if(now>=held.next) {change(hit,now-held.start);held.next=now+90;}
         }
         const {mm,focus,aperture,ev=0,ratios,films,ratioIndex,filmIndex,moveSpeed=1,turnSpeed=1}=state;
-        const values=boundary ? crop.labels() : [mm+" mm",String(focus),aperture?"ƒ/"+aperture:"Off",(ev>0?"+":"")+ev+" EV",
+        const values=page==="Display" ? [sizes.frame+"%",sizes.buttons+"%"] :
+            page==="Boundary" ? crop.labels() : [mm+" mm",String(focus),aperture?"ƒ/"+aperture:"Off",(ev>0?"+":"")+ev+" EV",
             ratios?.[ratioIndex] || "Camera",films?.[filmIndex] || "Camera",moveSpeed+"×",turnSpeed+"×"];
         const points=[...hits.values()];
-        const key=[boundary,message,...values,state.recording,state.cameraCount,state.canCreate,!!state.startCamera,...points.flatMap(p=>[p.x,p.y])].join("/");
+        const key=[page,background.value,message,...values,state.recording,state.cameraCount,state.canCreate,!!state.startCamera,...points.flatMap(p=>[p.x,p.y])].join("/");
         if(key===last) return;
         last=key;
         ctx.clearRect(0,0,canvas.width,canvas.height);
@@ -510,15 +422,15 @@ export function createLensHud(T,setup,send,crop) {
             ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,13);ctx.fill();
         }
         function tabButton(label,i) {
-            const x=i<0?780:240*i, width=i<0?180:240;
-            const hot=points.some(p=>p.tab===i), active=i===Number(boundary);
+            const x=i<0?780:tabWidth*i, width=i<0?180:tabWidth;
+            const hot=points.some(p=>p.tab===i), active=page===label;
             box(x+3,3,width-6,74,hot?"#267769":active?"#83f0d7":"#102532");
             ctx.fillStyle=active && !hot?"#082720":"#eff6fa";
             ctx.font="600 31px system-ui";ctx.fillText(label,x+width/2,40);
         }
         tabs.forEach(tabButton);
         tabButton("Done",-1);
-        const start=tabs.length*240;
+        const start=tabs.length*tabWidth;
         box(start+3,3,774-start,74,"#09141ef7");
         ctx.fillStyle=state.recording?"#ff7870":"#aec3ce";
         ctx.font="600 25px system-ui";
@@ -533,13 +445,28 @@ export function createLensHud(T,setup,send,crop) {
             ctx.fillText(values[i],x+240,y+58,276);
             for(const dir of [-1,1]) {
                 const mid=x+240+dir*190;
-                const disabled=boundary ? !crop.adjust(i,dir) : !adjustControl(i,dir,state);
+                const disabled=page==="Display" ? !resize(i,dir) :
+                    page==="Boundary" ? !crop.adjust(i,dir) : !adjustControl(i,dir,state);
                 const hot=!disabled && points.some(p=>p.index===i && p.dir===dir);
                 box(mid-41,y+8,82,72,hot?"#83f0d7":"#213541");
                 ctx.fillStyle=disabled?"#768490":hot?"#082720":"#83f0d7";
                 ctx.font="500 46px system-ui";ctx.fillText(dir<0?"−":"+",mid,y+42);
             }
         });
+        if(page==="Display") {
+            box(3,header+91,954,258,"#09141ef7");
+            ctx.fillStyle="#aec3ce";ctx.font="600 26px system-ui";
+            ctx.fillText("Background",480,header+124);
+            for(const [i,value] of ["room","black"].entries()) {
+                const active=background.value===value,hot=points.some(p=>p.background===value);
+                box(i*480+12,header+156,456,80,hot?"#267769":active?"#83f0d7":"#213541");
+                ctx.fillStyle=active && !hot?"#082720":"#eff6fa";ctx.font="600 32px system-ui";
+                ctx.fillText(i?"Black":"Passthrough",i*480+240,header+196);
+            }
+            ctx.fillStyle="#aec3ce";ctx.font="500 26px system-ui";
+            ctx.fillText("Black hides the room. Keep your play area clear.",480,header+279);
+            ctx.fillText("Display changes only affect your headset.",480,header+315);
+        }
         tools().forEach(([command,label],i)=>{
             const enabled=available(command);
             const hot=enabled && points.some(p=>p.tool===i);

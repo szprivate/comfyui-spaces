@@ -3,13 +3,14 @@
 // Both AR strips are children of the projected outline. Its matrix already
 // includes perspective, lens shift and roll. Size the text in metres.
 function attachStrip(mesh,gate,width,aspect,side) {
+    width*=gate.userData.buttonScale??1;
     mesh.scale.set(width/gate.scale.x,width/aspect/gate.scale.y,1);
     mesh.position.y=side*(.5+.018/gate.scale.y+mesh.scale.y/2);
     mesh.updateWorldMatrix(true,false);
 }
 
 // Keep camera identification visible during takes, outside the picture.
-export function cameraCaption(T,frame,ar) {
+export function cameraCaption(T,frame) {
     const canvas=document.createElement("canvas");
     canvas.width=768;canvas.height=56;
     const ctx=canvas.getContext("2d"),texture=new T.CanvasTexture(canvas);
@@ -24,9 +25,9 @@ export function cameraCaption(T,frame,ar) {
     function update(gate,clock) {
         mesh.visible=!!clock.timecode;
         if(!mesh.visible) return;
-        const width=ar ? .64 : .32;
+        const size=gate.userData.buttonScale??1, width=.64*size;
         mesh.scale.set(width/gate.scale.x,width*56/768/gate.scale.y,1);
-        mesh.position.y=.5+(ar ? .115 : .01)/gate.scale.y+mesh.scale.y/2;
+        mesh.position.y=.5+(.018+.097*size)/gate.scale.y+mesh.scale.y/2;
         const key=clock.camera+"/"+clock.timecode;
         if(key===last) return;
         last=key;
@@ -77,7 +78,7 @@ export function cameraButtons(T,frame,actions) {
         previous=key;
         ctx.clearRect(0,0,768,88);
         ctx.font="600 32px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";
-        const labels=[recording?"STOP":"REC","Controls",outline?"Hide frame":"Show frame"];
+        const labels=[recording?"STOP":"REC","A · Setup",outline?"Hide frame":"Show frame"];
         labels.forEach((text,i)=>{
             const x=i*256, hot=points.some(p=>p.i===i);
             ctx.fillStyle=hot?"#267769":i===0 && recording?"#be302e":"#111a24f5";
@@ -123,8 +124,7 @@ export function timelineHud(T,send,gate) {
     const shortcuts=new Map(), hits=new Map();
     const buttons=["start","prev","toggle","next","end"];
     let open=false, clock, drag, pending, lastSeek, lastSent, previous;
-    let anchored=false, hasRange=false;
-    const forward=new T.Vector3(), bearing=new T.Vector3();
+    let hasRange=false;
     const command=(command,frame)=>send({action:"transport",command,frame});
     const mint="#83f0d7";
     // Keep the tab clear of the monitor. Aim with either target ray, including
@@ -153,12 +153,10 @@ export function timelineHud(T,send,gate) {
     function press(input) {
         if(!mesh.visible) return false;
         const hit=hits.get(input);
-        // Consume misses while expanded so aiming near the strip never
-        // records, recentres, or starts moving the room model.
-        if(!hit || drag) return !!drag || (open && !gate);
+        // Keep the trigger captured while dragging outside the timeline.
+        if(!hit || drag) return !!drag;
         if(hasRange && (hit.id==="open" || hit.id==="close")) {
             open=!open;
-            anchored=false;
             hits.clear();
         } else if(hit.id==="seek") {
             drag=input;
@@ -220,12 +218,12 @@ export function timelineHud(T,send,gate) {
         }
         texture.needsUpdate=true;
     }
-    function update(head,inputs,frame,space,state,locked) {
+    function update(inputs,frame,space,state,locked) {
         clock=state;
         hits.clear();
         hasRange=Number.isInteger(clock.start) && Number.isInteger(clock.end);
         mesh.visible=!locked && hasRange;
-        if(!mesh.visible || (!hasRange && open)) { open=anchored=false;drag=pending=undefined; }
+        if(!mesh.visible || (!hasRange && open)) { open=false;drag=pending=undefined; }
         // A/B belong to camera controls. Stick clicks play or rewind. Geometry
         // and playback remain independent of the current lens setting.
         for(const input of shortcuts.keys()) if(!inputs.includes(input)) shortcuts.delete(input);
@@ -248,22 +246,7 @@ export function timelineHud(T,send,gate) {
             canvas.width=width;canvas.height=height;
             previous=null;
         }
-        // Sit just above the shot, then open at eye level. Keep both layouts
-        // still for small head movements so you can look at each end
-        // without chasing it. Bring them back if you walk away or turn around.
-        if(gate) attachStrip(mesh,gate,open ? .76 : .36,width/height,-1);
-        else {
-            mesh.scale.set(width*.00115,height*.00115,1);
-            forward.set(0,0,-1).applyQuaternion(head.orientation);
-            bearing.subVectors(mesh.position,head.position);
-            if(!anchored || bearing.length()<.75 || bearing.length()>1.65 ||
-                bearing.normalize().dot(forward)<(open ? .9 : .95)) {
-                mesh.quaternion.copy(head.orientation);
-                mesh.position.set(0,open?0:.26,-1.2).applyQuaternion(mesh.quaternion).add(head.position);
-                anchored=true;
-            }
-            mesh.updateMatrixWorld(true);
-        }
+        attachStrip(mesh,gate,open ? .76 : .36,width/height,-1);
         for(const input of inputs) {
             const hit=locate(input,frame,space);
             if(hit) hits.set(input,hit);
