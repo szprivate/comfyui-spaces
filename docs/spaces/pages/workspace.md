@@ -51,7 +51,7 @@ History, Files, ComfyUI Graph (Desktop), Inspector and Agent share one strip on 
 - **Edit** offers Selection, Trim, Dynamic Trim and Blade. Snapping and cut commands stay beside the timeline.
 - **Comp** adds Transform, Roto or Paint nodes. **Motion** adds text, rectangle or ellipse layers.
 
-Scroll the tools on short screens. Both panel pins stay at the bottom left.
+Scroll the tools on short screens. The panel pin stays at the bottom left.
 
 ## Panels
 
@@ -67,7 +67,9 @@ Click a sidebar icon to switch panels. Click the active icon again to close that
 
 Spaces measures the viewer width. Below 1200 px the left sidebar becomes a drawer. Below 900 px the right sidebar does too. Use the left tool strip to open panels and click outside to dismiss. A named layout keeps its arrangement when you load it.
 
-**Pin a sidebar** using one of the two pins at the bottom left. The small line beside each pin marks the side it controls. Its width, active panel and open or closed state follow you across Spaces. For example, pin Files on the left and resize it in Viewer. Switch to Edit and Files stays at that width. Close it in Edit and it stays closed when you return. Each side has its own pin. Pinned panels stay docked on narrow screens. Unpin to let each Space remember its own layout again.
+**Pin both sides** with the single pin at the bottom left. Panel widths, active panels and visibility follow you across Spaces. Pinned panels stay docked on narrow screens. Click again to unpin both sides and use each Space’s own layout.
+
+To pin just one side, open **Tools → Workspace options** and choose **Pin left panels across Spaces** or **Pin right panels across Spaces**. When only one side is pinned, hover over the pin to see which side. Clicking it pins both.
 
 Open **Tools → Workspace options** to choose Compact, Standard or Comfortable controls. You can also change the density in **Engine settings → Workspace**. Workspace options let you hide drawing tools, exposure controls, framing controls, media information, thumbnail badges or playback on stills. Sidebar pins and these visibility choices are local to the browser.
 

@@ -3503,15 +3503,15 @@ audio.src-media { width: 90%; }
 .ws-panel-buttons { flex:none; }
 .ws-panel-buttons + .ws-panel-buttons { border-top:1px solid var(--sp-line); padding-top:var(--ws-gap); }
 .panel-container .ws-rail .ws-button[aria-pressed=true] { color:var(--sp-accent); }
-.ws-rail > .ws-pin { position:relative; }
-.ws-rail-body + .ws-pin { border-top:1px solid var(--sp-line); }
-/* Edge ticks identify which dock each pin or drawer menu controls. */
+.ws-rail > .ws-pin { border-top:1px solid var(--sp-line); }
+.panel-container .ws-rail > .ws-pin[aria-pressed=mixed] { color:var(--sp-accent); }
+/* Edge ticks identify which dock each drawer menu controls. */
 .ws-rail .ws-menu { position:relative; }
-.ws-rail :is(.ws-pin,.ws-menu)::after {
+.ws-rail .ws-menu::after {
     content:""; position:absolute; width:2px; height:12px; background:currentColor; opacity:.7;
 }
-.ws-pin[data-side=left]::after,.ws-panel-buttons[data-side=left] .ws-menu::after { left:1px; }
-.ws-pin[data-side=right]::after,.ws-panel-buttons[data-side=right] .ws-menu::after { right:1px; }
+.ws-panel-buttons[data-side=left] .ws-menu::after { left:1px; }
+.ws-panel-buttons[data-side=right] .ws-menu::after { right:1px; }
 /* Keep panel shortcuts fixed unless the entire strip is too short for one tool. */
 .ws-rail .ws-tools {
     min-height:calc(var(--ws-height) + 3 * var(--ws-gap)); width:var(--ws-height); overflow:hidden auto;

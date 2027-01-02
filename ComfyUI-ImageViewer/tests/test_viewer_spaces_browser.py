@@ -520,8 +520,11 @@ class ViewerSpacesTests(unittest.TestCase):
             p.workspaceOpenPanel('browser');
             p.workspaceOpenPanel('params');
         }""")
-        for side in ['left', 'right']:
-            pg.locator(f'.ws-left .ws-pin[data-side={side}]:visible').click()
+        pin = pg.locator(".ws-left .ws-pin:visible")
+        self.assertEqual(pin.count(), 1)
+        self.assertEqual(pin.get_attribute("aria-pressed"), "false")
+        pin.click()
+        self.assertEqual(pin.get_attribute("aria-pressed"), "true")
         def state():
             return pg.evaluate("""() => {
                 const p = __panel;
@@ -542,12 +545,22 @@ class ViewerSpacesTests(unittest.TestCase):
         self.assertTrue(pg.evaluate("() => __panel.isPanelFront('params')"))
         pg.evaluate("() => __panel.workspaceOpenPanel('browser')")
         self.assertEqual(state(), [True, True, 338, 365])
-        pg.locator('.ws-left .ws-pin[data-side=left]:visible').click()
+        pg.locator(".ws-sliders:visible").click()
+        pg.locator(".ws-popup button", has_text="Pin left panels across Spaces").click()
+        self.assertEqual(pin.get_attribute("aria-pressed"), "mixed")
         pg.evaluate("() => { __panel.dockSetRailSize('left', 280); __panel.dockSetRailSize('right', 350); }")
         pg.evaluate("() => __panel.spaceOpen('3d')")
         self.assertFalse(pg.evaluate("() => __panel.isPanelFront('browser')"))
         pg.evaluate("() => __panel.workspaceOpenPanel('browser')")
         self.assertEqual(state(), [True, True, 338, 350])
+        pin.click()
+        self.assertEqual(pin.get_attribute("aria-pressed"), "true")
+        pin.click()
+        self.assertEqual(pin.get_attribute("aria-pressed"), "false")
+        self.assertTrue(pg.evaluate("""() => {
+            const p = JSON.parse(localStorage.getItem('Spaces.workspace.controls'));
+            return p.left === false && p.right === false;
+        }"""))
         self.assertEqual(self.errors, [])
 
     def test_tools_share_the_navigation_rail(self):
@@ -568,7 +581,7 @@ class ViewerSpacesTests(unittest.TestCase):
             const box = s => r.querySelector(s).getBoundingClientRect();
             return box('.ws-browser').bottom <= box('.ws-tools').top &&
                    box('.ws-rail-body').bottom <= box('.ws-pin').top &&
-                   box('.ws-pin[data-side=right]').bottom <= r.getBoundingClientRect().bottom &&
+                   box('.ws-pin').bottom <= r.getBoundingClientRect().bottom &&
                    box('.ws-tools').height > 0;
         }"""))
         rail.locator(".edit-blade-btn:visible").click()

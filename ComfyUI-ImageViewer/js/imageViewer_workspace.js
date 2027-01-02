@@ -176,6 +176,10 @@ export const WorkspaceMixin = {
                     this._wsManualLayout = false;
                     this.workspaceSet("auto",value);
                 }},
+            ...["left","right"].map(side => ({
+                label: check(this._workspacePrefs[side], "Pin " + side + " panels across Spaces"),
+                run: () => this.workspaceSet(side, !this._workspacePrefs[side]),
+            })),
             ...Object.entries({ playback: "Playback on stills", tools: "Drawing tools",
                 exposure: "Exposure and colour", masks: "Overlays and framing", info: "Media information",
                 badges: "Thumbnail badges" }).map(([key,label]) => ({
@@ -186,7 +190,11 @@ export const WorkspaceMixin = {
     },
 
     workspaceSet(key, value) {
-        this._workspacePrefs[key] = value;
+        this.workspaceUpdate({[key]: value});
+    },
+
+    workspaceUpdate(changes) {
+        Object.assign(this._workspacePrefs, changes);
         try { localStorage.setItem(settingsKey, JSON.stringify(this._workspacePrefs)); } catch {}
         this.applyWorkspaceOptions();
     },
@@ -332,12 +340,13 @@ export const WorkspaceMixin = {
                 const graph = button(group,"comfyGraph","ComfyUI Graph", () => this.togglePanelDocked("comfyGraph"));
                 graph.dataset.panel = "comfyGraph";
             }
-            const pin = button(rail,"pin","Share " + side + " sidebar width and visibility across Spaces", () => {
-                this.workspaceSet(side, !this._workspacePrefs[side]);
-            });
-            pin.dataset.side = side;
-            this._wsRails[side] = {group, pin};
+            this._wsRails[side] = group;
         }
+        this._wsPin = button(rail,"pin","Pin both sides across Spaces", () => {
+            const {left, right} = this._workspacePrefs;
+            const on = !(left && right);
+            this.workspaceUpdate({left:on, right:on});
+        });
         this._wsTools = el(body, "div", "ws-tools");
         this._wsTools.setAttribute("role", "group");
         this._wsTools.setAttribute("aria-label", "Space tools");
@@ -398,10 +407,15 @@ export const WorkspaceMixin = {
         const compact = width < 900;
         this.container.classList.toggle("compact-workspace",compact);
         this.container.querySelector(".transport")?.classList.toggle("compact-tools",compact);
+        const both = prefs.left && prefs.right;
+        const one = !!prefs.left !== !!prefs.right;
+        this._wsPin.setAttribute("aria-pressed", one ? "mixed" : String(!!both));
+        this._wsPin.title = both ? "Unpin both sides" : one
+            ? (prefs.left ? "Left" : "Right") + " panels pinned · Click to pin both sides"
+            : "Pin panel sizes and visibility on both sides across Spaces";
         for (const side of ["left","right"]) {
             const rail = this.railEl[side];
-            const {group: buttons, pin} = this._wsRails[side];
-            pin.setAttribute("aria-pressed",!!prefs[side]);
+            const buttons = this._wsRails[side];
             // Custom splits containing the picture must always stay on screen.
             const auto = rail && !rail.contains(maximised) && !rail.contains(this.dockViewEl) && prefs.auto !== false &&
                 !this._wsManualLayout && !prefs[side] && width < (side === "left" ? 1200 : 900);
