@@ -1,22 +1,13 @@
-// imageViewer_theme.js    Settings → ComfyUI Image Viewer → Colours
-//
-// The viewer's colours as settings: the panels' backgrounds, the bars, the
-// buttons, and the Edit page's own (timeline, track headers, clips, playhead).
-// Asked for by Sebastian 2026-11-10 ("change the colors of the UI elements,
-// including the backgrounds of the panels").
+// Engine settings → Workspace → Colours
+// Presets populate the editable colour rows. Slate and Daylight also style
+// the workspace chrome. The shared variables are scoped to Spaces components.
 //
 // The stylesheets (imageViewer.css, Paint's in imageViewer_paintEditor.js) keep
 // their colours as they are. Each colour adds rules here, with the SAME selector
 // as the rule it changes, in a <style> appended after the stylesheet: same
 // specificity, later, so it wins exactly where the original rule applied and
 // nowhere else (a `.pt-btn` stays transparent when the buttons' colour changes).
-// `base` is the colour the stylesheet has; `def` the default, the Paint preset.
-//
-// Presets (Sebastian 2026-11-10: "a color preset selector, with the typical
-// presets, including the one that the Paint space currently uses (make this the
-// new default)"): `PRESETS`, every colour of each. Picking one in Settings writes
-// its colours into the colour settings, which stay editable; a colour changed by
-// hand makes the preset read "Custom" (`matchPreset`). "Classic" is `base`.
+// `base` is the colour the stylesheet has; `def` the default in Slate.
 //
 // Two groups:
 //   - "edit": the Edit page's own parts (they exist only on a cut's tab), always on;
@@ -162,8 +153,18 @@ const editFrom = (v, own = {}) => ({
 });
 const preset = (name, chrome, own) => ({ name, values: { ...chrome, ...editFrom(chrome, own) } });
 
-/** Every preset, every colour of it (no "#"). The first is the default. */
+export const DEFAULT_PRESET = "slate";
+const isSkin = key => key === "slate" || key === "daylight";
+
+/** Every preset, every colour of it (no "#"). */
 export const PRESETS = {
+    slate: preset("Slate", {
+        window: "10141a", panel: "222931", title: "222931", tabbar: "10141a", lowerbar: "10141a",
+        button: "333d49", text: "f0f5fa", border: "343d48", accent: "84dbd3", viewer: "10141a" }),
+    daylight: preset("Daylight", {
+        window: "e5e6e5", panel: "f6f7f6", title: "f6f7f6", tabbar: "e5e6e5", lowerbar: "e5e6e5",
+        button: "e6e9eb", text: "191e26", border: "d2d6d9", accent: "165baf", viewer: "191b1e" },
+        { select: "165baf", playhead: "183a65" }),
     paint: preset("Paint (dark grey)", {
         window: "151518", panel: "1b1b1f", title: "1d1d21", tabbar: "19191d", lowerbar: "1d1d21",
         button: "2a2a30", text: "dddddd", border: "2b2b30", accent: "ff6600", viewer: "232327" }),
@@ -187,8 +188,7 @@ export const PRESETS = {
         button: "1c1c1c", text: "ffffff", border: "808080", accent: "ffd400", viewer: "000000" },
         { clip: "1f4f8f", tclip: "3f7f1f", sclip: "1f7f5f", select: "00ffff", playhead: "ffff00" }),
 };
-// The default of every colour is the default preset's.
-for (const t of THEME) t.def = PRESETS.paint.values[t.key];
+for (const t of THEME) t.def = PRESETS[DEFAULT_PRESET].values[t.key];
 
 /** The preset whose colours these are (by key or setting id), or "custom". */
 export function matchPreset(values) {
@@ -449,17 +449,25 @@ export function accentRules(rules, accent) {
 }
 
 /** The panel side: two <style>s after the stylesheet, refreshed on a change.
- *  `readComfy()` gives ComfyUI's colours now (comfyValues) or null; with the
- *  preset "Follow ComfyUI" those are the colours, and `onFollow(values)` is told
- *  them (the settings write them into the colour rows). */
+ *  readComfy supplies the host accent or the full palette. onFollow keeps
+ *  editable colour rows aligned with the rendered colours. */
 export function makeThemeMixin(readPref, readComfy = () => null, onFollow = () => {}) {
     return {
         /** The colours to use now, by key. */
         _themeValues() {
-            if (readPref(THEME_PRESET_ID) === COMFY) {
+            const preset = readPref(THEME_PRESET_ID) ?? DEFAULT_PRESET;
+            // Resolve a named preset as a unit, even if the user's store
+            // omitted individual rows that matched a previous default.
+            let palette = PRESETS[preset]?.values;
+            if (preset === COMFY || isSkin(preset)) {
                 this._themeWatchComfy();
-                const c = readComfy();
-                if (c) { onFollow(c); return c; }
+                const host = readComfy();
+                if (preset === COMFY) palette = host;
+                else if (host?.accent) palette = { ...palette, accent: host.accent };
+            }
+            if (palette) {
+                onFollow(palette);
+                return palette;
             }
             const values = {};
             for (const t of THEME) values[t.key] = readPref(t.id);
@@ -520,6 +528,9 @@ export function makeThemeMixin(readPref, readComfy = () => null, onFollow = () =
             const out = [this.shadowRoot];
             const pop = this._themePopoutDoc();
             if (pop && pop.head) out.push(pop.head);
+            for (const group of new Set(this.panelWindows?.values())) {
+                if (!group.win.closed) out.push(group.container.getRootNode());
+            }
             return out;
         },
 
@@ -541,7 +552,8 @@ export function makeThemeMixin(readPref, readComfy = () => null, onFollow = () =
             let timer = null;
             const fire = () => {
                 timer = null;
-                if (readPref(THEME_PRESET_ID) !== COMFY) return;
+                const preset = readPref(THEME_PRESET_ID);
+                if (preset !== COMFY && !isSkin(preset)) return;
                 const c = readComfy();
                 const sig = c ? JSON.stringify(c) : "";
                 if (sig === this._themeComfySig) return;
@@ -568,7 +580,12 @@ export function makeThemeMixin(readPref, readComfy = () => null, onFollow = () =
             const on = everywhere || edit;
             const shared = this.ownerDocument?.getElementById("spaces-shared-theme");
             if (shared) shared.media = everywhere ? "all" : "not all";
+            const preset = readPref(THEME_PRESET_ID) ?? DEFAULT_PRESET;
+            const skin = on && isSkin(preset) ? preset : "";
             for (const host of this._themeHosts()) {
+                // In a full popout the styles live in head, the container in body.
+                const container = host.querySelector(".panel-container") || this.container;
+                if (container) container.dataset.skin = skin;
                 const el = host.querySelector('style[data-iv-theme="chrome"]');
                 if (el) el.media = on ? "all" : "not all";
             }

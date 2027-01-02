@@ -103,7 +103,7 @@ class SettingsPageBrowserTests(_Base):
         # With advanced on and every section open, every setting that was shown before is on the page.
         pg.evaluate("() => document.querySelectorAll('.__ivs .ivs-group.ivs-closed > .ivs-head').forEach((h) => h.click())")
         rows = pg.evaluate(ROWS)
-        state = {"ImageViewer.View.HiddenOverlays", "ImageViewer.Dock.LastSide", "ImageViewer.Colours.FollowSet"}
+        state = {"ImageViewer.View.HiddenOverlays", "ImageViewer.Dock.LastSide"}
         missing = [i for i in reg["hidden"] if i not in rows and i not in state]
         self.assertEqual(missing, [])
         # A change is written through ComfyUI's store, and its reset puts the default back.

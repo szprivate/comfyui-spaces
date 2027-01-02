@@ -87,6 +87,64 @@ class ViewerSpacesTests(unittest.TestCase):
         cls.server.terminate()
         cls.server.wait(5)
 
+    def test_workspace_skins_follow_accent_and_reach_open_windows(self):
+        pg = self.page(desktop_host=True)
+        pg.evaluate("""async () => {
+            const { app } = await import('/scripts/app.js');
+            const S = await import('/extensions/viewer/imageViewer_settings.js');
+            const p = __panel, defs = S.viewerSettings(() => p);
+            const vals = Object.fromEntries(defs.map(d => [d.id,d.defaultValue]));
+            app.extensionManager.setting = {
+                get: id => vals[id],
+                set: async (id,v) => {
+                    const old = vals[id];
+                    vals[id] = v;
+                    defs.find(d => d.id === id)?.onChange?.(v,old);
+                }
+            };
+            await S.applyStartupPrefs();
+            window.settings = app.extensionManager.setting;
+            const page = S.renderViewerSettingsPage();
+            window.skin = page.querySelector('[data-id="ImageViewer.Colours.Preset"] select');
+            window.choose = value => {
+                skin.value = value;
+                skin.dispatchEvent(new Event('change'));
+            };
+            p._themeApply();
+            p.setPanelDocked('history',true);
+            window.group = p.movePanel('history');
+            window.appearance = () => [
+                getComputedStyle(p.container).colorScheme,
+                group.win.getComputedStyle(p.historyPanel).backgroundColor,
+                getComputedStyle(p.shadowRoot.querySelector('#viewport')).backgroundColor
+            ];
+        }""")
+        self.assertEqual(pg.evaluate("skin.value"), "slate")
+        slate = ["dark", "rgb(34, 41, 49)", "rgb(16, 20, 26)"]
+        daylight = ["light", "rgb(246, 247, 246)", "rgb(25, 27, 30)"]
+        self.assertEqual(pg.evaluate("appearance()"), slate)
+        pg.evaluate("choose('daylight')")
+        self.assertEqual(pg.evaluate("appearance()"), daylight)
+        pg.evaluate("""() => {
+            const style = document.documentElement.style;
+            style.setProperty('--background','#080808');
+            style.setProperty('--primary','#1965cb');
+        }""")
+        pg.wait_for_function("getComputedStyle(__panel.container).getPropertyValue('--sp-accent').trim()==='#1965cb'",
+                             timeout=3000)
+        self.assertEqual(pg.evaluate("appearance()"), daylight)
+        pg.evaluate("choose('slate')")
+        self.assertEqual(pg.evaluate("appearance()"), slate)
+        pg.evaluate("choose('paint')")
+        self.assertEqual(pg.evaluate("appearance()[1]"), "rgb(27, 27, 31)")
+        pg.evaluate("choose('daylight')")
+        pg.wait_for_function("settings.get('ImageViewer.Colours.Panel') === 'f6f7f6'", timeout=3000)
+        pg.evaluate("settings.set('ImageViewer.Colours.Panel', 'dfdfdf')")
+        self.assertEqual(pg.evaluate("settings.get('ImageViewer.Colours.Preset')"), "custom")
+        self.assertEqual(pg.evaluate("appearance()[1]"), "rgb(223, 223, 223)")
+        pg.evaluate("__panel.movePanel('history',null)")
+        self.assertEqual(self.errors, [])
+
     def test_desktop(self):
         pg = self.page(True)
         pg.evaluate("""() => {

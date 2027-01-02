@@ -8,13 +8,13 @@ import { THEME, PRESETS, themeCss, matchPreset, cleanColor, shade, mix, swapAcce
 const CSS = readFileSync(new URL("../js/imageViewer.css", import.meta.url), "utf8") + "\n" +
             readFileSync(new URL("../js/imageViewer_paintEditor.js", import.meta.url), "utf8");
 
-test("the default is the Paint preset, and missing colours are their defaults", () => {
+test("the default is Slate, and missing colours are their defaults", () => {
     const defs = Object.fromEntries(THEME.map((t) => [t.key, t.def]));
-    assert.deepEqual(defs, PRESETS.paint.values);
+    assert.deepEqual(defs, PRESETS.slate.values);
     assert.deepEqual(themeCss({}), themeCss(defs));
-    assert.match(themeCss({}).chrome, /\.paint-root \{ background: #151518; \}/);
+    assert.match(themeCss({}).chrome, /\.paint-root \{ background: #10141a; \}/);
     // ComfyUI keeps colours without "#"; with one, or upper case, is the same colour.
-    assert.deepEqual(themeCss({ panel: "#1B1B1F" }), themeCss({}));
+    assert.deepEqual(themeCss({ panel: "#222931" }), themeCss({}));
 });
 
 test("a colour writes its rules into its group, by key or by setting id", () => {

@@ -23,7 +23,7 @@ import * as S from "./imageViewer_scene3d.js";
 import { renderSettingsPage } from "./imageViewer_settingsPage.js";
 import { RENDER_SHADING } from "./imageViewer_shadingModes.js";
 import { setHoldBudgetMB } from "./imageViewer_compCache.js";
-import { THEME, THEME_SCOPE_ID, THEME_PRESET_ID, PRESETS, COMFY, COMFY_NAME, matchPreset, makeThemeMixin,
+import { THEME, THEME_SCOPE_ID, THEME_PRESET_ID, PRESETS, DEFAULT_PRESET, COMFY, COMFY_NAME, matchPreset, makeThemeMixin,
          readComfyColours } from "./imageViewer_theme.js";
 
 const P = "ImageViewer.";
@@ -109,7 +109,6 @@ export const PREF = {
     colourScope:    THEME_SCOPE_ID,
     colourPreset:   THEME_PRESET_ID,
     colourReset:    P + "Colours.Reset",
-    colourFollowed: P + "Colours.FollowSet",
 };
 const THEME_IDS = new Set(THEME.map((t) => t.id));
 
@@ -402,19 +401,11 @@ function defs() {
         // ── Colours (imageViewer_theme.js) ──
         {
             id: PREF.colourPreset, category: sec("Colours", "Preset"),
-            name: "Colour preset",
-            tooltip: "Sets every colour below at once, for the whole viewer (panels, bars, the Edit page, Paint, " +
-                     "Dependencies). Follow ComfyUI takes them from ComfyUI's own colour palette (Appearance) " +
-                     "and changes with it. The colours stay editable; changed by hand, this reads Custom.",
-            type: "combo", defaultValue: COMFY,
-            options: opts([[COMFY, COMFY_NAME], ...Object.entries(PRESETS).map(([k, p]) => [k, p.name]), ["custom", "Custom"]]),
-            sortOrder: 646, onChange: (value, old) => { applyPreset(value, old); panelApply(PREF.colourPreset)(value); },
-        },
-        {
-            // Once "Follow ComfyUI" became the default: whether a preset kept from
-            // before (Paint, the old default) was moved to it. State, not a choice.
-            id: PREF.colourFollowed, category: sec("Colours", "FollowSet"),
-            name: "Colour preset moved to Follow ComfyUI", type: "hidden", defaultValue: false,
+            name: "Workspace skin",
+            tooltip: "Slate and Daylight use ComfyUI’s accent with a dark picture surround. Follow ComfyUI uses the whole palette. Edit individual colours under Each colour to create a custom palette.",
+            type: "combo", defaultValue: DEFAULT_PRESET,
+            options: opts([...Object.entries(PRESETS).map(([k, p]) => [k, p.name]), [COMFY, COMFY_NAME], ["custom", "Custom"]]),
+            sortOrder: 646, onChange: (value) => { _followSig = ""; panelApply(PREF.colourPreset)(value); },
         },
         {
             id: PREF.colourScope, category: sec("Colours", "Scope"),
@@ -435,7 +426,7 @@ function defs() {
         {
             id: PREF.colourReset, category: sec("Colours", "Reset"),
             name: "Back to the preset's colours", inline: true,
-            tooltip: "Every colour back to the preset's: ComfyUI's while following it, Paint's when the preset is Custom.",
+            tooltip: "Every colour back to the preset's: ComfyUI's while following it, Slate's when the preset is Custom.",
             type: () => renderColourReset(),
             defaultValue: "", sortOrder: 620,
         },
@@ -663,31 +654,14 @@ async function loadUserSettings() {
 export async function applyStartupPrefs() {
     await loadUserSettings();
     _userSync = true;
-    await followComfyOnce();
     applySceneDefaults();
-}
-
-/** "Follow ComfyUI" is the default since 2026-11-10 (Sebastian: "make Follow ComfyUI
- *  the default"). Paint was the default before it, and a viewer that kept "Paint"
- *  (Reset colours writes the preset) would never see the new default: once, a
- *  kept Paint whose colours are Paint's own is moved to it. Picked again, Paint stays. */
-async function followComfyOnce() {
-    if (pref(PREF.colourFollowed)) return;
-    try {
-        const values = {};
-        for (const t of THEME) values[t.id] = pref(t.id);
-        if (pref(PREF.colourPreset) === "paint" && matchPreset(values) === "paint") {
-            await app.extensionManager.setting.set(PREF.colourPreset, COMFY);
-        }
-        await app.extensionManager.setting.set(PREF.colourFollowed, true);
-    } catch (e) { console.warn("[ImageViewer] colour preset not moved to Follow ComfyUI", e); }
 }
 
 // ── The panel side ───────────────────────────────────────────────────────────
 // A mixin like the others: one flat object of methods on the panel.
 
 export const PrefsMixin = {
-    ...makeThemeMixin(pref, comfyColours, followComfy),
+    ...makeThemeMixin(pref, comfyColours, syncLivePalette),
 
     /** The defaults the panel starts from, before any saved state is restored. */
     _applyStartupViewerPrefs() {
@@ -709,8 +683,8 @@ export const PrefsMixin = {
     applyViewerPref(id, value) {
         if (!this.container) return;              // still starting; it reads them itself
         if (THEME_IDS.has(id)) {
-            // Following ComfyUI, the rows only show its colours (followComfy wrote them).
-            return pref(PREF.colourPreset) === COMFY ? undefined : this._themeApply();
+            // Live presets already rendered the whole palette before syncing the rows.
+            return pref(PREF.colourPreset) === "custom" ? this._themeApply() : undefined;
         }
         switch (id) {
             case PREF.colourPreset:
@@ -799,20 +773,6 @@ export const PrefsMixin = {
 
 let _presetWriting = false;    // the preset's own writes are not changes "by hand"
 
-/** Every colour setting to preset k's. */
-async function writePreset(k) {
-    const p = PRESETS[k];
-    if (!p) return;
-    _presetWriting = true;
-    try {
-        for (const t of THEME) {
-            if (String(pref(t.id)).replace(/^#/, "").toLowerCase() !== p.values[t.key]) {
-                await app.extensionManager.setting.set(t.id, p.values[t.key]);
-            }
-        }
-    } finally { _presetWriting = false; }
-}
-
 /** ComfyUI's palette as the viewer's colours, read off the main window's page. */
 function comfyColours() {
     let canvas = null;
@@ -820,33 +780,27 @@ function comfyColours() {
     try { return readComfyColours(document, canvas); } catch (e) { return null; }
 }
 
-/** Following ComfyUI: its colours into the colour rows, so that Settings shows
- *  them and a change by hand starts from them (and makes the preset Custom). */
+/** Keep editable rows in sync with the rendered preset, even during rapid switches. */
 let _following = Promise.resolve();
 let _followSig = "";
-function followComfy(values) {
+function syncLivePalette(values) {
     if (!_userSync) return;
-    const sig = JSON.stringify(values);
+    const preset = pref(PREF.colourPreset);
+    const sig = preset + JSON.stringify(values);
     if (sig === _followSig) return;
     _followSig = sig;
     _following = _following.then(async () => {
-        if (pref(PREF.colourPreset) !== COMFY) return;
+        if (pref(PREF.colourPreset) !== preset) return;
         _presetWriting = true;
         try {
             for (const t of THEME) {
+                if (pref(PREF.colourPreset) !== preset) break;
                 if (String(pref(t.id)).replace(/^#/, "").toLowerCase() !== values[t.key]) {
                     await app.extensionManager.setting.set(t.id, values[t.key]);
                 }
             }
         } finally { _presetWriting = false; }
-    }).catch((e) => console.warn("[ImageViewer] ComfyUI's colours not written", e));
-}
-
-/** The preset picked: write its colours. ComfyUI also calls this at load (old
- *  undefined), and the user's file sets it at startup: neither writes. */
-function applyPreset(value, old) {
-    if (old === undefined || value === old || !PRESETS[value] || _presetWriting || !_userSync) return;
-    writePreset(value).catch((e) => console.warn("[ImageViewer] colour preset not applied", e));
+    }).catch((e) => console.warn("[ImageViewer] Could not sync colour settings", e));
 }
 
 /** A colour changed by hand: the preset says which one these are now, or Custom. */
@@ -864,20 +818,17 @@ function colourChanged(old) {
 function renderColourReset() {
     const note = h("span", { className: "imageviewer-roots-note" });
     const btn = h("button", {
-        title: "Every colour above back to the preset's (ComfyUI's when following it, Paint's when the preset is Custom).",
+        title: "Every colour above back to the preset's (ComfyUI's when following it, Slate's when the preset is Custom).",
         onclick: async () => {
             btn.disabled = true;
             try {
                 const now = pref(PREF.colourPreset);
-                if (now === COMFY) {
+                if (now === "custom") await app.extensionManager.setting.set(PREF.colourPreset, DEFAULT_PRESET);
+                else {
                     _followSig = "";
-                    const c = comfyColours();
-                    if (c) { followComfy(c); await _following; }
-                } else {
-                    const k = PRESETS[now] ? now : "paint";
-                    await writePreset(k);
-                    await app.extensionManager.setting.set(PREF.colourPreset, k);
+                    _getPanel()?._themeApply();
                 }
+                await _following;
                 note.textContent = "Done.";
             } catch (e) {
                 note.textContent = `Not all were reset: ${e && e.message ? e.message : e}`;

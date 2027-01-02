@@ -3914,3 +3914,128 @@ audio.src-media { width: 90%; }
 .params-panel.au-mode > .au-inspector { flex:1; min-height:0; display:block; height:auto; border:0; }
 .au-main.au-docked { grid-template-columns:var(--au-nav) minmax(0,1fr); }
 .au-main.au-docked[data-mode=Run] { grid-template-columns:minmax(0,1fr); }
+
+#fps-in { width:40px; background:#111; color:#00e5ff; border:1px solid #444; text-align:center; }
+
+/* Slate and Daylight. Keep the shared chrome outside the image and the editors'
+   canvases. Scope by container so the same rules work in detached windows. */
+.panel-container[data-skin="slate"] {
+    --skin-field: #181f27;
+    --skin-view: var(--sp-bg);
+    --skin-radius: 10px;
+    --skin-tab: 16px;
+    --skin-action: color-mix(in srgb, var(--sp-accent) 76%, white);
+}
+.panel-container[data-skin="daylight"] {
+    --skin-field: var(--sp-button);
+    --skin-view: var(--sp-panel);
+    --skin-radius: 7px;
+    --skin-tab: 5px;
+    --skin-action: color-mix(in srgb, var(--sp-accent) 72%, black);
+    --sp-radius: 5px;
+}
+.panel-container:is([data-skin="slate"],[data-skin="daylight"]) {
+    --skin-pad: calc(var(--ws-gap) + 7px);
+    background: var(--sp-bg);
+    color: var(--sp-text);
+    border-color: transparent;
+    font-variant-numeric: tabular-nums;
+
+    & :is(.tab-bar,.main-area,.space-menubar,.ws-rail,.controls,.stack-splitter:not(:hover,:active)) {
+        background: var(--sp-bg);
+        border-color: transparent;
+    }
+    & .tab-bar .tab {
+        padding-inline: var(--skin-pad);
+        border: 0;
+        border-radius: var(--skin-tab);
+        box-shadow: none;
+    }
+    & .tab-bar .tab.active { color:var(--sp-text); background:var(--sp-soft); font-weight:600; }
+    & .tab-bar .tab:not(.active):hover { background:var(--sp-hover); }
+    & .tab-bar :is(button.space-trigger,#context-button,#context-pin):not(:hover,[aria-pressed=true],[aria-expanded=true]) {
+        color:var(--sp-text); background:var(--sp-button); border-color:transparent; border-radius:var(--sp-radius);
+    }
+    & .dock-rail > :is(.dock-card,.dock-view) {
+        margin: min(3px,var(--ws-gap));
+        border-color: transparent;
+        border-radius: var(--skin-radius);
+    }
+    & :is(.ws-display,.ws-info,.panel-titlebar,.ws-history,.params-header) {
+        background:var(--sp-panel); border-color:transparent; color:var(--sp-text);
+    }
+    & .dock-view > :is(.panel-titlebar,.ws-display,.ws-info) { background:var(--skin-view); }
+    & .panel-titlebar { padding-left:var(--skin-pad); }
+    & .panel-titlebar:has(.pt-tabs) { padding-left:var(--ws-gap); }
+    & .panel-titlebar :is(.pt-name,.pt-tab.on) {
+        font:600 calc(var(--ws-size) + 1px) var(--sp-font); color:var(--sp-text);
+    }
+    & .panel-titlebar .pt-tab.on {
+        background:transparent; border-radius:0; box-shadow:inset 0 -2px var(--sp-accent);
+    }
+    & .panel-titlebar .ws-more { color:var(--sp-muted); }
+    & .ws-rail .ws-button[aria-pressed=true],
+    & .ws-modes button.active, & .transport button.on { color:var(--skin-action); background:var(--sp-soft); }
+    & #overlays-btn.active > svg { stroke:currentColor; }
+    & #exposure-slider::-webkit-slider-runnable-track { background:var(--sp-muted); }
+    & #exposure-slider::-webkit-slider-thumb { background:var(--sp-text); }
+    & #exposure-slider::-moz-range-track { background:var(--sp-muted); }
+    & #exposure-slider::-moz-range-thumb { background:var(--sp-text); }
+    & :is(.ws-history,.params-header,#history-strip) { padding-inline:var(--skin-pad); }
+    & #history-strip { gap:calc(var(--ws-gap) + 3px); }
+    & .history-thumb { border-radius:var(--sp-radius); }
+    & .history-group {
+        margin-top:var(--ws-gap); border-color:transparent; color:var(--sp-muted);
+        font:500 var(--ws-size) var(--sp-font);
+    }
+    & #params-title { font:500 var(--ws-size) var(--sp-font); color:var(--sp-muted); }
+    & .params-panel > .ws-filter { margin-inline:var(--skin-pad); }
+    & .params-panel .params-content { padding:var(--skin-pad); gap:calc(2 * var(--ws-gap) + 2px); }
+    & .param-label { font-family:var(--sp-font); line-height:1.26; gap:0; }
+    & .params-panel .param-input:not(textarea) { min-height:calc(var(--ws-height) - 1px); padding-inline:7px; }
+    & :is(.ws-filter,.param-input,.transport select,.transport #fps-in,.ws-display select) {
+        font:var(--ws-size) var(--sp-font); font-variant-numeric:tabular-nums;
+        color:var(--sp-text); background:var(--skin-field);
+        border:1px solid transparent; border-radius:var(--sp-radius);
+    }
+    & .ws-filter::placeholder { color:var(--sp-muted); }
+    & :is(.transport select,.ws-display select,.transport #fps-in,#timeline-container) {
+        background:var(--sp-button); border-color:transparent; border-radius:var(--sp-radius);
+    }
+    & :is(#cur-f,#total-f,.exposure-label,#exposure-value,.params-lock-btn) { color:var(--sp-muted); }
+    & .transport #fps-in { color:var(--skin-action); }
+    & :is(.ws-filter,.param-input,.transport select,.ws-display select):hover { border-color:var(--sp-muted); }
+    & #layout-btn { color:var(--sp-text); }
+    & #total-f.editable { background:var(--skin-field); border-color:var(--sp-line); color:var(--skin-action); }
+
+    /* Keep panel labels readable on light surfaces. Leave preview stages,
+       graphs, keyed channels and coloured clips in their own palettes. */
+    & :is(.insp-title,.insp-tabs,.mg-side.mg-part,.browser-header,.browser-actions,.previz-list) {
+        background:var(--sp-panel); color:var(--sp-text); border-color:var(--sp-line);
+    }
+    & :is(.insp-row,.insp-axis,.insp-note,.insp-reset,.previz-label,.previz-empty,.cb-note,
+          .browser-row .b-meta,.browser-status,.edit-sub,.ol-filter-btn) { color:var(--sp-muted); }
+    & :is(.insp-said,.mg-side h4,.ol-search,.previz-item,.cb-name,.browser-row),
+    & .cb-row:not(.selected) .cb-label { color:var(--sp-text); }
+    & .insp-sec { color:var(--sp-muted); border-color:var(--sp-line); }
+    & .previz-item.hidden-item > :is(.ol-kind,.previz-name) { opacity:.68; }
+    & .mg-side h4 { opacity:.78; }
+    & :is(.ol-searchbox,.previz-num,.previz-text,.insp-num,.insp-text,.insp-select,.insp-area,
+          .browser-path,.browser-filter-in,.browser-filter select,.browser-root-sel option),
+    & .mg-side .mg-prop :is(input[type=number],input[type=text],select,textarea),
+    & .cb-row:not(.keyed,.keyed-now,.constrained,.locked) .cb-val {
+        background-color:var(--skin-field); color:var(--sp-text); border-color:var(--sp-line);
+    }
+    & :is(.browser-btn,.browser-open,.previz-keybtn:not(.on),.edit-btn:not(.on,.primary)) {
+        background:var(--sp-button); color:var(--sp-text); border-color:var(--sp-line);
+    }
+    & :is(.browser-row.is-dir,.browser-row.is-seq .b-name,.previz-item .ol-kind,.insp-multi) { color:var(--skin-action); }
+    & :is(.browser-row.selected,.previz-item.selected,.edit-btn.on) { color:var(--sp-text); background:var(--sp-soft); }
+    & :is(.browser-row,.browser-btn,.browser-open,.previz-item,.edit-btn,.insp-reset):not(:disabled,.selected,.on):hover {
+        background:var(--sp-hover); color:var(--sp-text);
+    }
+    & :is(.ol-search,.browser-path,.browser-filter-in)::placeholder { color:var(--sp-muted); }
+}
+.panel-container[data-skin="slate"] .ws-rail button[aria-pressed=true] { border-radius:50%; }
+.panel-container[data-skin="daylight"] .ws-engine[data-online=true] { color:#087346; }
+.panel-container[data-skin="daylight"] #timeline::-webkit-slider-thumb { background:var(--skin-action); }

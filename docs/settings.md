@@ -26,7 +26,7 @@ Changes apply immediately. **Show advanced settings** reveals less common option
 | Canvas tools | Choose the [image and video drop nodes](tools.md#load-an-image-or-video). Both default to Spaces Image Load (OIIO). Toggle alignment, cutting links and multi-connect. Alignment defaults to 180 ms. Set it to 0 for instant placement. Bind gesture keys under **Engine settings → Hotkeys**. [Gesture guide](tools.md) |
 | Where the viewer sits | Choose placement and how the viewer detaches. Advanced controls set dock dimensions. [Docking](spaces/pages/workspace.md) |
 | File browser | Choose media types, sequence folding and start folder. A start folder must already be allowed. |
-| Colours | Follow ComfyUI or choose a preset. **Everywhere** includes the Agent, menus and Groups panel. **On the Edit page** limits the palette to Edit. Expand **Each colour** for individual overrides. |
+| Colours | Choose **Workspace skin → Slate** (default) or **Daylight** for light panels. Both keep the picture surround dark and use ComfyUI’s accent when available. Choose **Follow ComfyUI** to match its entire palette. **Everywhere** includes the Agent, menus and Groups panel. **On the Edit page** limits the palette to Edit. Expand **Each colour** for individual overrides. |
 | Annotate | Set the drawing colour, stroke size and text size. |
 | 3D space and previz | Set grid, material, background, frame rate, scene length and camera resolution. Render defaults apply to shots without saved choices. |
 | Paint Generate workflows | Manage the workflow files offered for generation in [Paint](spaces/pages/paint.md). |

@@ -14,7 +14,7 @@ import test_paint_browser as paint_base  # noqa: E402
 # ComfyUI's settings store, stubbed: the harness has none, so pref() would answer the defaults.
 STORE = """async () => {
     const { app } = await import('/scripts/app.js');
-    // "Custom": the colours below are the settings' (the default follows ComfyUI's palette).
+    // "Custom": the colours below are the settings' (unspecified rows use Slate).
     const vals = { 'ImageViewer.Colours.Preset': 'custom' };
     app.extensionManager.setting = { get: (id) => vals[id], set: async (id, v) => { vals[id] = v; } };
     window.__setPref = async (id, v) => { vals[id] = v; __panel.applyViewerPref(id, v); };
@@ -72,7 +72,7 @@ class ThemeBrowserTests(_Base):
         pg.evaluate("() => __setPref('ImageViewer.Colours.Heads', '2a2a40')")
         # The timeline has a colour of its own (every preset sets it), so the panel colour is not it.
         self.assertEqual(pg.evaluate(BG, panel), before)
-        self.assertEqual(before, "rgb(27, 27, 31)", "the Paint preset's timeline")
+        self.assertEqual(before, "rgb(34, 41, 49)", "Slate timeline")
         # A V1 shot: the colour, a shade lighter on every other one, lighter still under the playhead (.on).
         shades = {"rgb(138, 48, 32)", "rgb(145, 60, 45)", "rgb(159, 85, 72)"}
         self.assertIn(pg.evaluate(BG, ".edit-shot:not(.tinted)"), shades)
@@ -96,10 +96,10 @@ class ThemeBrowserTests(_Base):
         self.assertEqual(pg.evaluate(CHROME), "not all")
         pg.evaluate("() => __setPref('ImageViewer.Colours.Scope', 'all')")
         self.assertEqual(pg.evaluate(CHROME), "all")
-        # Back at the defaults: the Paint preset's colours, the panels Paint's own.
+        # Back at the defaults: the Slate timeline.
         for key in ("Panel", "Clip", "Heads", "Timeline", "Button"):
             pg.evaluate("(k) => __setPref('ImageViewer.Colours.' + k, undefined)", key)
-        self.assertEqual(pg.evaluate(BG, panel), "rgb(27, 27, 31)")
+        self.assertEqual(pg.evaluate(BG, panel), "rgb(34, 41, 49)")
         self.assertEqual(self.errors, [])
 
 
@@ -136,24 +136,22 @@ class ThemeBrowserTests(_Base):
         self.assertEqual(pg.evaluate(BG, panel), "rgb(64, 64, 64)")
         self.assertEqual(self.errors, [])
 
-    def test_a_paint_preset_kept_from_before_moves_to_follow_comfyui_once(self):
+    def test_slate_is_the_default_and_saved_presets_stay_selected(self):
         pg = self.page()
         res = pg.evaluate("""async () => {
             const { app } = await import('/scripts/app.js');
             const S = await import('/extensions/viewer/imageViewer_settings.js');
-            const run = async (vals) => {
-                app.extensionManager.setting = { get: (id) => vals[id], set: async (id, v) => { vals[id] = v; } };
+            const id = 'ImageViewer.Colours.Preset';
+            const result = [];
+            for (const preset of [undefined, 'paint', 'comfy', 'daylight', 'custom']) {
+                const vals = { [id]: preset };
+                app.extensionManager.setting = { get: k => vals[k], set: async (k,v) => { vals[k] = v; } };
                 await S.applyStartupPrefs();
-                return vals;
-            };
-            const P = 'ImageViewer.Colours.Preset', F = 'ImageViewer.Colours.FollowSet';
-            const kept = await run({ [P]: 'paint' });
-            const again = await run({ [P]: 'paint', [F]: true });          // picked Paint since: it stays
-            const grey = await run({ [P]: 'grey' });                        // another preset: left alone
-            const changed = await run({ [P]: 'paint', 'ImageViewer.Colours.Panel': '404040' });
-            return [kept[P], kept[F], again[P], grey[P], grey[F], changed[P]];
+                result.push(S.pref(id));
+            }
+            return result;
         }""")
-        self.assertEqual(res, ["comfy", True, "paint", "grey", True, "paint"])
+        self.assertEqual(res, ["slate", "paint", "comfy", "daylight", "custom"])
         self.assertEqual(self.errors, [])
 
     def test_a_change_reaches_the_popped_out_viewer_at_once(self):
@@ -209,10 +207,10 @@ class ThemePaintBrowserTests(_PaintBase):
         pg.evaluate(STORE)
         self.open_photo(pg)
         root, wrap = ".paint-root", ".paint-wrap"
-        # The default, the Paint preset: Paint looks as it always did.
-        self.assertEqual(pg.evaluate(BG, root), "rgb(21, 21, 24)")
-        self.assertEqual(pg.evaluate(BG, wrap), "rgb(35, 35, 39)")
-        self.assertEqual(pg.evaluate(BG, ".space-menubar"), "rgb(29, 29, 33)")
+        # Paint starts with Slate's dark picture surround.
+        self.assertEqual(pg.evaluate(BG, root), "rgb(16, 20, 26)")
+        self.assertEqual(pg.evaluate(BG, wrap), "rgb(16, 20, 26)")
+        self.assertEqual(pg.evaluate(BG, ".space-menubar"), "rgb(34, 41, 49)")
         # Another preset's colours: Paint follows.
         pg.evaluate("""async () => {
             const { PRESETS, THEME } = await import('/extensions/viewer/imageViewer_theme.js');
