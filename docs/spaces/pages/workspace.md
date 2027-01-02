@@ -11,9 +11,9 @@ The menu below the tabs follows the active Space. [See the Windows window with t
 - **Windows and Linux** use one menu bar. Choose **Tools → Engine settings** or press **Ctrl+,**. Press **Ctrl+W** to close the focused window.
 - **macOS** also has a **Spaces** menu with **Engine settings** (**Cmd+,**), **Close Window** (**Cmd+W**) and **Quit Spaces** (**Cmd+Q**).
 
-The server icon beside the context pin is green when the server is available and red when disconnected. Hover over it for the server address. The pin beside the selector keeps the current History and tabs when you change workflows.
+A green chain link beside the context pin means ComfyUI is connected. A red broken link means it is offline. Hover over it for the server address. The pin beside the selector keeps the current History and tabs when you change workflows.
 
-Click the connected nodes (**ComfyUI Graph**) on the left rail to show or hide the live workflow. You can also choose **Window → ComfyUI Graph** or press **Ctrl+Shift+G** (**Cmd+Shift+G** on macOS). In Paint and the Comp node graph, the same shortcut ungroups the selection. Drag its divider to resize it or double-click its header to maximise. Drag the Graph header onto a second monitor or choose **••• → Move to new window**. The same live workflow moves with the panel, including unsaved edits. You can group it with other panels and return it to the main window at any time.
+Click the three connected nodes (**ComfyUI Graph**) on the left rail to show or hide the live workflow. You can also choose **Window → ComfyUI Graph** or press **Ctrl+Shift+G** (**Cmd+Shift+G** on macOS). In Paint and the Comp node graph, the same shortcut ungroups the selection. Drag its divider to resize it or double-click its header to maximise. Drag the Graph header onto a second monitor or choose **••• → Move to new window**. The same live workflow moves with the panel, including unsaved edits. You can group it with other panels and return it to the main window at any time.
 
 Drag a Spaces panel header out onto the desktop to open a new window. To move it between windows, drop the header over a visible panel in the destination window. Press **Esc** to cancel a drag. You can also use **••• → Move to new window**.
 

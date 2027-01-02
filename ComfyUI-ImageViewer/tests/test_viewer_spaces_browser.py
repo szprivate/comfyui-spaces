@@ -580,9 +580,12 @@ class ViewerSpacesTests(unittest.TestCase):
         badge = pg.locator(".ws-engine")
         self.assertEqual(badge.inner_text(), "")
         self.assertTrue(badge.locator("svg").is_visible())
+        self.assertEqual(rail.locator(".ws-comfyGraph svg rect").count(), 3)
+        linked = badge.locator("svg path").get_attribute("d")
         for event, online in [("reconnecting", False), ("reconnected", True),
                               ("status", False), ("status", True)]:
             pg.evaluate("([name,up])=>__api.dispatch(name,up ? {} : null)", [event,online])
+            self.assertEqual(badge.locator("svg path").get_attribute("d") == linked, online)
             self.assertEqual(badge.get_attribute("aria-label"),
                              "ComfyUI connected" if online else "ComfyUI unavailable")
             self.assertEqual(badge.locator("svg").evaluate("e => getComputedStyle(e).stroke"),

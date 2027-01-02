@@ -23,10 +23,10 @@ export const StandaloneMixin = {
         const badge = this.engineBadge = document.createElement("span");
         badge.className = "ws-engine";
         badge.setAttribute("role", "status");
-        this._setIcon(badge, "icon-engine");
         const availability = online => {
             if (badge.dataset.online === String(online)) return;
             const label = online ? "ComfyUI connected" : "ComfyUI unavailable";
+            this._setIcon(badge, online ? "icon-engine" : "icon-engine-offline");
             badge.dataset.online = String(online);
             badge.setAttribute("aria-label", label);
             badge.title = label + " · " + location.origin + " · Engine settings (Ctrl/Cmd + ,)";
