@@ -39,6 +39,7 @@ select{font-size:16px}
 .quest fieldset span{display:block;color:#b9cad8;font-size:14px;font-weight:400;margin-top:5px}
 .quest fieldset button::before{content:"";float:right;width:12px;height:12px;border:2px solid #8394a3;border-radius:50%;margin:4px 0 0 5px}
 .quest [aria-pressed=true]::before{border-color:var(--mint);background:var(--mint);box-shadow:inset 0 0 0 3px #123d39}
+#sceneViews{margin-top:18px}
 .quest p{margin:18px 0;color:#c7d6e0;line-height:1.5}
 #questStatus{color:var(--mint)}
 #ar,#vr{width:100%}
@@ -109,7 +110,11 @@ section{gap:4px}footer{bottom:48px}
 <button id="local" aria-pressed="false" disabled>Load scene<span>Explore the 3D scene in your room. Renders on Quest.</span></button>
 <button id="desktop" aria-pressed="false" disabled>Stream desktop<span>See the live camera feed in the frame. No scene download.</span></button>
 </fieldset>
-<p>Move with the left stick. Turn or change height with the right stick. Press A for controls, point at − or + and pull the trigger. Press B to close.</p>
+<div id="sceneViews" hidden>
+<label id="arChoice">AR environment<select id="arView"><option value="bounded">Room-tracked box</option><option value="full">Full scene</option></select></label>
+<label id="vrChoice">VR camera<select id="vrView"><option value="frame">Full scene + frame</option><option value="monitor">Handheld monitor</option></select></label>
+</div>
+<p>Move with the left stick. Turn or change height with the right stick. Press A for setup. Point and pull the trigger to adjust controls. Press B to close.</p>
 <p role="status" id="questStatus">Connecting…</p>
 <button id="ar" disabled>Enter AR</button>
 <button id="vr" disabled>Enter VR</button>

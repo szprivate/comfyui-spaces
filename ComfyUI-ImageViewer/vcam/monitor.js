@@ -229,13 +229,21 @@ function roomMaterial(T,target) {
 // preserves asymmetric frusta, canted displays and the measured eye poses.
 // At wide angles, converge the excess disparity at the physical guide
 // instead of spreading the virtual eyes farther apart than the user's IPD.
-export function roomProjection(lens,view,settings,scale,eyeToHead,{film,zoom}) {
-    const near=settings.clip[0]*scale, far=settings.clip[1]*scale;
+export function roomProjection(lens,view,settings,scale,eyeToHead,projection) {
+    // A fitted model may be many orders of magnitude larger or smaller
+    // than one metre. Use room distances for the native tabletop view.
+    const near=projection ? settings.clip[0]*scale : .005;
+    const far=projection ? settings.clip[1]*scale : 100;
     lens.near=near;
     lens.far=far;
     const p=lens.projectionMatrix.fromArray(view.projectionMatrix).elements;
     p[10]=-(far+near)/(far-near);
     p[14]=-2*far*near/(far-near);
+    if(!projection) {
+        lens.projectionMatrixInverse.copy(lens.projectionMatrix).invert();
+        return;
+    }
+    const {film,zoom}=projection;
     const headToEye=eyeToHead.clone().invert();
     const transform=film.clone();
     if(zoom<1) {
@@ -265,16 +273,20 @@ export function roomLens(T,overlay) {
         return {target,quad};
     }
     return {
-        draw(renderer,scene,head,settings,gate,scale,boundary) {
+        draw(renderer,scene,head,settings,gate,scale,boundary,crop,editing) {
             const previous=renderer.getRenderTarget(), xr=renderer.xr.enabled;
             const cameras=renderer.xr.getCamera().cameras;
             const views=head.views;
-            const projection=roomFilm(T,gate,settings,boundary);
+            // Native asymmetric eye projections keep the model registered to
+            // the room. Zooming around a moving viewfinder would introduce slip.
+            const projection=crop ? null : roomFilm(T,gate,settings,boundary);
+            const planes=renderer.clippingPlanes;
             const worldToHead=new T.Matrix4().makeRotationFromQuaternion(
                 new T.Quaternion().copy(head.transform.orientation)).setPosition(
                     head.transform.position.x,head.transform.position.y,head.transform.position.z).invert();
             try {
                 renderer.xr.enabled=false;
+                if(crop) renderer.clippingPlanes=crop.planes;
                 for(const {quad} of eyes) quad.visible=false;
                 for(let i=0;i<views.length;i++) {
                     const {target,quad}=eyes[i] ??= makeEye(i);
@@ -286,10 +298,10 @@ export function roomLens(T,overlay) {
                     lens.matrix.fromArray(view.transform.matrix).decompose(lens.position,lens.quaternion,lens.scale);
                     const eyeToHead=new T.Matrix4().multiplyMatrices(worldToHead,lens.matrix);
                     roomProjection(lens,view,settings,scale,eyeToHead,projection);
-                    const {mm,filmHeight,focus,aperture,clip,ev=0}=settings;
+                    const {mm,filmHeight,focus,aperture,ev=0}=settings;
                     const u=quad.material.uniforms;
-                    u.gain.value=2**ev;
-                    u.nearFar.value.fromArray(clip);
+                    u.gain.value=2**ev*(editing ? .14 : 1);
+                    u.nearFar.value.set(lens.near/scale,lens.far/scale);
                     u.focusDistance.value=focus || 1;
                     // Convert the thin-lens circle of confusion from a fraction
                     // of the gate to a fraction of this eye's full field.
@@ -301,6 +313,7 @@ export function roomLens(T,overlay) {
                     renderer.render(scene,lens);
                 }
             } finally {
+                renderer.clippingPlanes=planes;
                 renderer.setRenderTarget(previous);
                 renderer.xr.enabled=xr;
             }
@@ -383,26 +396,35 @@ export function adjustControl(index,dir,state,held=0) {
 
 // Each row has two independent targets per field. Repeats stop as soon
 // as the ray leaves the pressed button, even if the trigger is still down.
-export function createLensHud(T,monitor,send,director=false) {
+export function createLensHud(T,setup,send,crop) {
     const canvas=document.createElement("canvas");
-    const tools=[["prev","‹ Camera"],["next","Camera ›"],["new","+ New"],["calibrate","Calibrate"]];
-    canvas.width=960;canvas.height=440;
+    const cameraTools=[["prev","‹ Camera"],["next","Camera ›"],["new","+ New"],["calibrate","Calibrate"]];
+    const cropTools=[["reset","Reset box"],["refit","Fit scene"]];
+    const tabs=crop ? ["Camera","Boundary"] : ["Camera"];
+    let boundary=false;
+    const fields=()=>boundary ? crop.fields : cameraFields;
+    const tools=()=>boundary ? cropTools : cameraTools;
+    const header=80;
+    canvas.width=960;canvas.height=header+440;
     const ctx=canvas.getContext("2d"), texture=new T.CanvasTexture(canvas);
     texture.colorSpace=T.SRGBColorSpace;
     texture.generateMipmaps=false;texture.minFilter=T.LinearFilter;
     const strip=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({
         map:texture,transparent:true,toneMapped:false,depthWrite:false,depthTest:false
     }));
-    strip.renderOrder=9902;
+    strip.renderOrder=9905;
+    strip.scale.set(.96,.52,1);
     strip.visible=false;
-    monitor.add(strip);
+    setup.add(strip);
     const ray=new T.Raycaster(), aim=new T.Vector3(), hits=new Map();
     let last,state,held,now;
     function available(command) {
-        if(command==="calibrate") return true;
+        if(command==="reset" || command==="calibrate") return true;
+        if(command==="refit") return !state.recording;
         return !state.recording && (command==="new" ? state.canCreate : state.cameraCount>0);
     }
     function change(hit,elapsed=0) {
+        if(boundary) return crop.adjust(hit.index,hit.dir,elapsed,true);
         const msg=adjustControl(hit.index,hit.dir,state,elapsed);
         if(!msg) return;
         send(msg);
@@ -411,26 +433,32 @@ export function createLensHud(T,monitor,send,director=false) {
     function press(input) {
         const hit=hits.get(input);
         if(!hit || !strip.visible) return false;
-        if(hit.tool!=null) {
-            const [command]=tools[hit.tool];
-            if(available(command)) send(command==="calibrate" ? {action:"calibrate"} : {action:"camera",command});
+        held=null;
+        if(hit.tab!=null) {
+            hits.clear();
+            if(hit.tab===-1) send({action:"done"});
+            else boundary=hit.tab===1;
+        } else if(hit.tool!=null) {
+            const [command]=tools()[hit.tool];
+            if(!available(command)) return true;
+            if(command==="reset") crop.reset();
+            else if(command==="refit" || command==="calibrate") send({action:command});
+            else send({action:"camera",command});
         } else if(hit.dir) {
             change(hit);
-            if(!cameraFields[hit.index].options) held={input,hit,start:now,next:now+380};
+            if(!fields()[hit.index].options) held={input,hit,start:now,next:now+380};
         }
         return true;
     }
     function release(input) {
         if(held?.input===input) held=null;
     }
-    function update(inputs,xrFrame,space,time,settings,enabled,gate=monitor) {
+    function update(inputs,xrFrame,space,time,settings,enabled,message="") {
         hits.clear();
         state=settings;now=time;
-        strip.visible=enabled && monitor.visible;
-        if(!strip.visible) {held=null;return;}
-        const width=director ? Math.max(.8,Math.min(.96,gate.scale.x)) : .88;
-        strip.scale.set(width/gate.scale.x,width*canvas.height/canvas.width/gate.scale.y,1);
-        strip.position.y=director ? -.5-strip.scale.y*.56 : 0;
+        strip.visible=enabled && setup.visible;
+        if(!strip.visible) {held=null;boundary=false;return;}
+        const toolWidth=canvas.width/tools().length;
         strip.updateWorldMatrix(true,false);
         for(const input of inputs) {
             const pose=input.targetRaySpace && xrFrame.getPose(input.targetRaySpace,space);
@@ -439,11 +467,16 @@ export function createLensHud(T,monitor,send,director=false) {
             const uv=ray.intersectObject(strip,false)[0]?.uv;
             if(!uv) continue;
             const x=Math.min(959,Math.round(uv.x*960)),y=Math.min(canvas.height-1,Math.round((1-uv.y)*canvas.height));
-            if(y>=352) {
-                hits.set(input,{x,y,tool:Math.floor(x/240)});
+            if(y<header) {
+                const tab=x>=780 ? -1 : x<240*tabs.length ? Math.floor(x/240) : undefined;
+                hits.set(input,{x,y,tab});
                 continue;
             }
-            const index=Math.floor(y/88)*2+Math.floor(x/480);
+            if(y>=header+352) {
+                hits.set(input,{x,y,tool:Math.floor(x/toolWidth)});
+                continue;
+            }
+            const index=Math.floor((y-header)/88)*2+Math.floor(x/480);
             hits.set(input,{x,y,index,dir:x%480<98?-1:x%480>=382?1:0});
         }
         if(held) {
@@ -452,10 +485,10 @@ export function createLensHud(T,monitor,send,director=false) {
             else if(now>=held.next) {change(hit,now-held.start);held.next=now+90;}
         }
         const {mm,focus,aperture,ev=0,ratios,films,ratioIndex,filmIndex,moveSpeed=1,turnSpeed=1}=state;
-        const values=[mm+" mm",String(focus),aperture?"ƒ/"+aperture:"Off",(ev>0?"+":"")+ev+" EV",
+        const values=boundary ? crop.labels() : [mm+" mm",String(focus),aperture?"ƒ/"+aperture:"Off",(ev>0?"+":"")+ev+" EV",
             ratios?.[ratioIndex] || "Camera",films?.[filmIndex] || "Camera",moveSpeed+"×",turnSpeed+"×"];
         const points=[...hits.values()];
-        const key=[...values,state.recording,state.cameraCount,state.canCreate,...points.flatMap(p=>[p.x,p.y])].join("/");
+        const key=[boundary,message,...values,state.recording,state.cameraCount,state.canCreate,...points.flatMap(p=>[p.x,p.y])].join("/");
         if(key===last) return;
         last=key;
         ctx.clearRect(0,0,canvas.width,canvas.height);
@@ -463,8 +496,22 @@ export function createLensHud(T,monitor,send,director=false) {
         function box(x,y,w,h,color) {
             ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,13);ctx.fill();
         }
-        cameraFields.forEach(({label,options},i)=>{
-            const x=480*(i%2),y=88*Math.floor(i/2);
+        function tabButton(label,i) {
+            const x=i<0?780:240*i, width=i<0?180:240;
+            const hot=points.some(p=>p.tab===i), active=i===Number(boundary);
+            box(x+3,3,width-6,74,hot?"#267769":active?"#83f0d7":"#102532");
+            ctx.fillStyle=active && !hot?"#082720":"#eff6fa";
+            ctx.font="600 31px system-ui";ctx.fillText(label,x+width/2,40);
+        }
+        tabs.forEach(tabButton);
+        tabButton("Done",-1);
+        const start=tabs.length*240;
+        box(start+3,3,774-start,74,"#09141ef7");
+        ctx.fillStyle=state.recording?"#ff7870":"#aec3ce";
+        ctx.font="600 25px system-ui";
+        ctx.fillText(message || (state.recording?"● REC":"Quest setup"),(780+start)/2,40,750-start);
+        fields().forEach(({label,options},i)=>{
+            const x=480*(i%2),y=header+88*Math.floor(i/2);
             const locked=state.recording && (options==="ratios" || options==="films");
             box(x+3,y+3,474,82,"#09141ef7");
             ctx.fillStyle=locked?"#8e9ba8":"#aec3ce";
@@ -473,20 +520,20 @@ export function createLensHud(T,monitor,send,director=false) {
             ctx.fillText(values[i],x+240,y+58,276);
             for(const dir of [-1,1]) {
                 const mid=x+240+dir*190;
-                const disabled=!adjustControl(i,dir,state);
+                const disabled=boundary ? !crop.adjust(i,dir) : !adjustControl(i,dir,state);
                 const hot=!disabled && points.some(p=>p.index===i && p.dir===dir);
                 box(mid-41,y+8,82,72,hot?"#83f0d7":"#213541");
                 ctx.fillStyle=disabled?"#768490":hot?"#082720":"#83f0d7";
                 ctx.font="500 46px system-ui";ctx.fillText(dir<0?"−":"+",mid,y+42);
             }
         });
-        tools.forEach(([command,label],i)=>{
+        tools().forEach(([command,label],i)=>{
             const enabled=available(command);
             const hot=enabled && points.some(p=>p.tool===i);
-            box(240*i+3,355,234,82,hot?"#267769":"#102532f7");
+            box(toolWidth*i+3,header+355,toolWidth-6,82,hot?"#267769":"#102532f7");
             ctx.fillStyle=enabled?"#83f0d7":"#768490";
             ctx.font="600 31px system-ui";
-            ctx.fillText(label,240*i+120,396,218);
+            ctx.fillText(label,toolWidth*(i+.5),header+396,toolWidth-22);
         });
         for(const {x,y} of points) {
             ctx.fillStyle="#83f0d7";ctx.strokeStyle="#062727";ctx.lineWidth=3;

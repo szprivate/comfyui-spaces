@@ -96,6 +96,7 @@ class ControllerHUD(unittest.TestCase):
             self.assertTrue(page.is_disabled("#ar"))
             page.click("#desktop")
             self.assertTrue(page.is_enabled("#ar"))
+            self.assertFalse(page.is_visible("#sceneViews"))
             self.assertEqual(page.evaluate("sent"), [{"action":"preview","mode":"standby"}])
             page.click("#local")
             self.assertEqual(page.evaluate("sent.at(-1)"), {"action":"scene"})
@@ -110,21 +111,23 @@ class ControllerHUD(unittest.TestCase):
             self.assertIn("Scene ready", page.inner_text("#questStatus"))
             result = page.evaluate("""async () => {
                 const T = await import("/three.module.js");
+                const {roomCrop}=await import("/scene.js");
+                const crop=roomCrop(T);
                 const {createLensHud} = await import("/monitor.js");
                 const frame=new T.Group(), changes=[];
-                const lens=createLensHud(T,frame,msg=>changes.push(msg),true);
+                const lens=createLensHud(T,frame,msg=>changes.push(msg),crop);
                 frame.position.z=-1;
                 const state={mm:35,focus:5,aperture:0,ratios:["Camera","9:16"],films:["Camera","Super 35"],
                     ratioIndex:0,filmIndex:0,resolution:[1920,1080],filmback:[36,24],speeds:[.5,1,2],moveSpeed:1,cameraCount:2,canCreate:true};
                 const input={targetRaySpace:"ray"},strip=frame.children[0];
-                const gate={scale:new T.Vector3(1,1,1)};
-                lens.update([],{},null,0,state,true,gate);
+
+                lens.update([],{},null,0,state,true);
                 let t=0;
                 function point(x,y) {
-                    const aim=strip.localToWorld(new T.Vector3(x/960-.5,.5-y/strip.material.map.image.height,0)).normalize();
+                    const aim=strip.localToWorld(new T.Vector3(x/960-.5,.5-(y+80)/strip.material.map.image.height,0)).normalize();
                     const transform={position:new T.Vector3(),orientation:new T.Quaternion()
                         .setFromUnitVectors(new T.Vector3(0,0,-1),aim)};
-                    lens.update([input],{getPose:()=>({transform})},null,t+=500,state,true,gate);
+                    lens.update([input],{getPose:()=>({transform})},null,t+=500,state,true);
                 }
                 function click(x,y) {point(x,y);lens.press(input);lens.release(input);}
                 click(430,44);click(910,220);click(430,220);
@@ -134,15 +137,18 @@ class ControllerHUD(unittest.TestCase):
                 click(430,220);click(50,308);
                 point(430,44);lens.press(input);
                 point(240,44);point(430,44); // Dragging off cancels the hold.
-                const active=strip.material.map.image.getContext("2d").getImageData(410,20,1,1).data;
+                const active=strip.material.map.image.getContext("2d").getImageData(410,100,1,1).data;
+                click(360,-40);click(50,44);click(910,132);
+                const labels=crop.labels();
+                click(860,-40);
                 lens.dispose();
-                return {changes,below:strip.position.y+strip.scale.y/2<-.5,highlight:active[1]>active[0] && active[3]===255};
+                return {changes,centered:strip.position.y===0,width:labels[0],angle:labels[3],highlight:active[1]>active[0] && active[3]===255};
             }""")
             self.assertEqual(result, {"changes": [{"mm":36},{"action":"format","filmIndex":1},
                 {"action":"format","ratioIndex":1},{"action":"camera","command":"prev"},
                 {"action":"camera","command":"next"},{"action":"camera","command":"new"},
-                {"action":"calibrate"},{"action":"tracking","moveSpeed":.5},{"mm":37}],
-                "below":True,"highlight":True})
+                {"action":"calibrate"},{"action":"tracking","moveSpeed":.5},{"mm":37},{"action":"done"}],
+                "centered":True,"width":"1.15 m","angle":"5°","highlight":True})
             # Keep the bookmarked tab open between sessions, but never reuse its scene.
             page.evaluate("socket.onclose({})")
             page.wait_for_selector("#login")
@@ -220,6 +226,8 @@ class ControllerHUD(unittest.TestCase):
                 receive({type:"endScene"});
                 receive({type:"timeline",frame:0,rate:0});
             }""")
+            self.assertEqual(page.input_value("#vrView"),"frame")
+            page.select_option("#vrView","monitor")
             page.click("#vr")
             page.wait_for_function("sent.some(m=>m.mode==='local')")
             result = page.evaluate("""async () => {
@@ -255,7 +263,7 @@ class ControllerHUD(unittest.TestCase):
                 const input=session.inputSources[1];
                 input.targetRaySpace="pointer";
                 pad.buttons[4]={pressed:true};
-                const aim=new T.Vector3(-.046,-.139,-.6);
+                const aim=new T.Vector3(-.05,.136,-.6);
                 const aiming={...frame,getPose:id=>{
                     if(id!=="pointer") return frame.getPose(id);
                     const ray=pose(.2);
@@ -267,7 +275,7 @@ class ControllerHUD(unittest.TestCase):
                 for(const type of ["selectstart","selectend"])
                     session.dispatchEvent(Object.assign(new Event(type),{inputSource:input}));
                 // Calibrate gives the operator two seconds to level their hands.
-                aim.set(.33,-.46,-.6);
+                aim.set(.36,-.216,-.6);
                 step(180,aiming);
                 for(const type of ["selectstart","selectend"])
                     session.dispatchEvent(Object.assign(new Event(type),{inputSource:input}));
@@ -292,6 +300,8 @@ class ControllerHUD(unittest.TestCase):
             self.assertEqual(result["error"], 0)
             self.assertLess(result["moved"][0], 60)
             self.assertGreater(result["pixel"][0], result["pixel"][1] + 30)
+            self.assertEqual(page.input_value("#arView"),"bounded")
+            page.select_option("#arView","full")
             page.click("#ar")
             page.wait_for_function("sent.at(-1)?.mode==='ar-local'")
             room = page.evaluate("""() => {
@@ -410,7 +420,7 @@ class ControllerHUD(unittest.TestCase):
                 step(350,frame);
                 window.travel=sent.at(-1);
                 // A opens controls even while recording. Point at focal +.
-                aim.set(-.046,-.345,-1.15);step(360,frame);click();
+                aim.set(-.05,.136,-1.1);step(360,rolled);click();
                 pad.buttons[4].pressed=false;
                 pad.axes=[0,0,0,0];step(370,frame);
                 pad.axes[3]=-1;step(380,frame);
@@ -528,6 +538,32 @@ class ControllerHUD(unittest.TestCase):
             self.assertEqual(actual[1]["p"],[6,5,-2])
             self.assertEqual(actual[1]["q"],[0,0,0,1])
             self.assertEqual(actual[1]["cameraVersion"],1)
+            # Framed VR uses opaque surroundings and the full-scene camera.
+            page.select_option("#vrView","frame")
+            page.click("#vr")
+            page.wait_for_function("sent.at(-1)?.mode==='ar-local'")
+            vr=page.evaluate("""() => {
+                step(440,xrFrame);
+                const result={mode,alpha:xrPixel(0,0)[3],p:sent.at(-1).p,error:gl.getError()};
+                session.end();
+                return result;
+            }""")
+            self.assertEqual(vr,{"mode":"immersive-vr","alpha":255,"p":[6,5,-2],"error":0})
+            # Bounded AR fits even a distant camera's scene on the tabletop.
+            page.select_option("#arView","bounded")
+            page.click("#ar")
+            page.wait_for_function("sent.at(-1)?.mode==='ar-local'")
+            ar=page.evaluate("""() => {
+                step(460,xrFrame);
+                const result={mode,alpha:xrPixel(0,0)[3],p:sent.at(-1).p,error:gl.getError()};
+                session.end();
+                return result;
+            }""")
+            self.assertEqual(ar["mode"],"immersive-ar")
+            self.assertEqual(ar["alpha"],0)
+            self.assertEqual(ar["error"],0)
+            self.assertAlmostEqual(ar["p"][1],.35*.3/.8,places=5)
+            self.assertEqual(errors, [])
             # A new pairing can stream directly, with no scene request.
             page.goto("https://controller.test/?stream#stream")
             page.evaluate("""receive({type:"settings",aspect:2,mm:50,filmHeight:18,scale:1,clip:[.1,100],shift:[0,0]})""")
@@ -601,9 +637,39 @@ class ControllerHUD(unittest.TestCase):
                     return [sample(127),sample(200),gl.getError()];
                 }
                 const shots=[render(2,1.4),render(5,1.4),render(5,0),render(2,1.4,1,true),render(5,1.4)];
+                // Clip a foreground occluder out of the volume. At 1 m
+                // distance the box edge projects ~92 pixels from centre.
+                const {roomCrop}=await import("/scene.js");
+                const crop=roomCrop(T);
+                crop.update(head.transform);
+                const front=new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({color:0xff0000}));
+                front.position.z=-.4;
+                stage.add(front);
+                const original=renderer.clippingPlanes;
+                function sampleCrop(editing) {
+                    feed.draw(renderer,stage,head,props,gate,.5,null,crop,editing);
+                    renderer.render(output,camera);
+                    const sample=x=>{
+                        const pixel=new Uint8Array(4);
+                        gl.readPixels(x,128,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+                        return [...pixel];
+                    };
+                    return [sample(200),sample(230),original===renderer.clippingPlanes,gl.getError()];
+                }
+                const normal=sampleCrop(false),dim=sampleCrop(true);
+                for(let i=0;i<8;i++) crop.adjust(0,-1,0,true);
+                crop.update(head.transform);
+                window.cropped=[normal,dim,sampleCrop(false)];
                 feed.dispose();renderer.dispose();
                 return shots;
             }""")
+            normal, dim, smaller = page.evaluate("cropped")
+            self.assertGreater(normal[0][1],100)
+            self.assertLess(dim[0][1],normal[0][1]-30)
+            self.assertEqual(smaller[0][3],0)
+            for view in (normal,dim,smaller):
+                self.assertEqual(view[1][3],0)
+                self.assertEqual(view[2:],[True,0])
             browser.close()
             sharp, soft, off, brighter, restored = result
             self.assertLess(sharp[0], 5)

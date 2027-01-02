@@ -159,7 +159,7 @@ export function initVirtualCamera(panel) {
     const focal=number(lensBox,"Focal length (mm)",5,500,35,.1);
     const focus=number(lensBox,"Focus distance",.01,10000,5,.1);
     const aperture=number(lensBox,"F-stop (0 = off)",0,64,0,.1);
-    const ev=number(lensBox,"Passthrough preview (EV)",-6,6,0,.1);
+    const ev=number(lensBox,"Quest scene preview (EV)",-6,6,0,.1);
     add(lensBox,"small","In AR with Load scene, the lens affects the whole virtual scene. EV affects the preview only.");
     const tracking=section("Tracking");
     const speeds=[.1,.25,.5,.75,1,1.5,2,4,8];

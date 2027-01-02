@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as T from "../vendor/three/three.core.js";
 import {questScene, transferScene} from "../js/imageViewer_questScene.js";
-import {sceneReceiver, buildScene, followCamera} from "../vcam/scene.js";
+import {sceneReceiver, buildScene, followCamera, roomCrop} from "../vcam/scene.js";
 
 function fixture() {
     const scene=new T.Scene(), camera=new T.PerspectiveCamera();
@@ -281,4 +281,28 @@ test("a constrained camera moves the displayed scene without feeding back into t
     assert.deepEqual(world.position.toArray(),[1,2,3]);
     followCamera(T,content,null);
     assert.deepEqual(content.position.toArray(),[0,0,0]);
+});
+
+test("the tabletop crop stays in room coordinates across head motion, rotation and edits",()=>{
+    const crop=roomCrop(T);
+    const head={position:new T.Vector3(1,2,3),orientation:new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI/2)};
+    crop.update(head);
+    const center=crop.guide.position.clone();
+    assert.ok(center.distanceTo(new T.Vector3(-.3,1.65,3))<1e-6);
+    head.position.x+=2;
+    head.orientation.identity();
+    crop.adjust(3,1,0,true);
+    crop.adjust(0,-1,0,true);
+    crop.update(head);
+    assert.deepEqual(crop.guide.position,center);
+    assert.equal(crop.guide.scale.x,1.15);
+    for(const [i,p] of crop.planes.entries()) {
+        const half=crop.guide.scale.getComponent(i>>1)/2;
+        assert.ok(Math.abs(p.distanceToPoint(center)-half)<1e-6);
+        const point=center.clone().addScaledVector(p.normal,-half-.01);
+        assert.equal(crop.planes.filter(plane=>plane.distanceToPoint(point)<0).length,1);
+    }
+    crop.reset();
+    crop.update(head);
+    assert.ok(crop.guide.position.distanceTo(new T.Vector3(3,1.65,1.7))<1e-6);
 });

@@ -61,7 +61,7 @@ export function cameraButtons(T,frame,actions) {
     const ray=new T.Raycaster(), aim=new T.Vector3(), hits=new Map();
     const commands=["record","lens","frame"];
     let previous;
-    function update(gate,inputs,xrFrame,space,recording,editing,outline,enabled) {
+    function update(gate,inputs,xrFrame,space,recording,outline,enabled) {
         attachStrip(mesh,gate,.76,768/88,1);
         hits.clear();
         for(const input of inputs) {
@@ -72,15 +72,15 @@ export function cameraButtons(T,frame,actions) {
             if(uv) hits.set(input,{x:Math.round(uv.x*768),y:Math.round((1-uv.y)*88),i:Math.min(2,Math.floor(uv.x*3))});
         }
         const points=[...hits.values()];
-        const key=[recording,editing,outline,enabled,...points.flatMap(p=>[p.x,p.y])].join("/");
+        const key=[recording,outline,enabled,...points.flatMap(p=>[p.x,p.y])].join("/");
         if(key===previous) return;
         previous=key;
         ctx.clearRect(0,0,768,88);
         ctx.font="600 32px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";
-        const labels=[recording?"STOP":"REC",editing?"Done":"Controls",outline?"Hide frame":"Show frame"];
+        const labels=[recording?"STOP":"REC","Controls",outline?"Hide frame":"Show frame"];
         labels.forEach((text,i)=>{
             const x=i*256, hot=points.some(p=>p.i===i);
-            ctx.fillStyle=hot?"#267769":i===0 && recording?"#be302e":i===1 && editing?"#15534e":"#111a24f5";
+            ctx.fillStyle=hot?"#267769":i===0 && recording?"#be302e":"#111a24f5";
             ctx.beginPath();ctx.roundRect(x+4,0,248,88,18);ctx.fill();
             ctx.fillStyle=i===0 && !enabled?"#94a2af":"#f2f7fa";
             ctx.fillText(text,x+(i===0?148:128),44);

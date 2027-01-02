@@ -177,11 +177,76 @@ export function followCamera(T,content,pose) {
         .add(new T.Vector3().fromArray(pose.rawP));
 }
 
+// The model and the crop start together, then move independently in WebXR
+// local coordinates. Neither the camera rig nor an animated parent owns the box.
+function tabletopPose(T,head) {
+    const forward=new T.Vector3(0,0,-1).applyQuaternion(head.orientation);
+    forward.y=0;
+    if(forward.lengthSq()<.001) forward.z=-1;
+    forward.normalize();
+    const center=forward.clone().multiplyScalar(1.3).add(head.position);
+    center.y-=.35;
+    return {center,yaw:Math.atan2(-forward.x,-forward.z)};
+}
+
+export function roomCrop(T) {
+    const box=new T.BoxGeometry();
+    const guide=new T.LineSegments(new T.EdgesGeometry(box),new T.LineBasicMaterial({
+        color:0x83f0d7,transparent:true,opacity:.55,depthTest:false,depthWrite:false
+    }));
+    box.dispose();
+    guide.visible=false;
+    const planes=Array.from({length:6},()=>new T.Plane());
+    const fields=[
+        {label:"Width",initial:1.2,min:.1,max:10},
+        {label:"Height",initial:1,min:.1,max:10},
+        {label:"Depth",initial:1,min:.1,max:10},
+        {label:"Rotation",initial:0,min:-180,max:180,step:5},
+        {label:"Left / right",initial:0,min:-10,max:10},
+        {label:"Down / up",initial:0,min:-10,max:10},
+        {label:"Near / far",initial:0,min:-10,max:10},
+        {label:"Show edges",initial:1,min:0,max:1,step:1,options:true}
+    ];
+    let anchor, values;
+    function reset() {
+        values=fields.map(field=>field.initial);
+        anchor=null;
+    }
+    reset();
+    function update(head) {
+        anchor??=tabletopPose(T,head);
+        const [width,height,depth,angle,x,y,distance,edges]=values;
+        guide.visible=!!edges;
+        guide.scale.set(width,height,depth);
+        guide.rotation.y=anchor.yaw;
+        guide.position.set(x,y,-distance).applyQuaternion(guide.quaternion).add(anchor.center);
+        guide.rotation.y+=T.MathUtils.degToRad(angle);
+        // Inward normals keep the positive half of each plane. Clipping is
+        // performed on geometry before depth testing, including animated meshes.
+        planes.forEach((plane,i)=>{
+            const axis=i>>1;
+            plane.normal.set(0,0,0).setComponent(axis,i%2?1:-1).applyQuaternion(guide.quaternion);
+            plane.constant=guide.scale.getComponent(axis)/2-plane.normal.dot(guide.position);
+        });
+    }
+    function adjust(index,dir,elapsed=0,apply=false) {
+        const {min,max,step=.05}=fields[index];
+        const value=T.MathUtils.clamp(+(values[index]+dir*step*(elapsed>=1200?4:1)).toFixed(2),min,max);
+        if(value===values[index]) return false;
+        if(apply) values[index]=value;
+        return true;
+    }
+    function labels() {
+        return values.map((value,i)=>i===7 ? (value?"On":"Off") : i===3 ? value+"°" : value.toFixed(2)+" m");
+    }
+    return {guide,planes,fields,update,adjust,labels,reset};
+}
+
 // In passthrough the scene root is a virtual model in metres. Only this root
 // moves. No transforms, gestures or room data are sent to the desktop.
 export function roomPlacement(T,world,startCamera,unitsPerMetre=1) {
     const held=new Set(), up=new T.Vector3(0,1,0);
-    const anchor=new T.Vector3(), pivot=new T.Vector3(), forward=new T.Vector3();
+    const anchor=new T.Vector3(), pivot=new T.Vector3();
     const initial=new T.Quaternion();
     let ready=false, previous, scale=1, yaw=0, tabletop=false;
     function reset() { ready=false;previous=null;held.clear();tabletop=true; }
@@ -212,13 +277,9 @@ export function roomPlacement(T,world,startCamera,unitsPerMetre=1) {
         const size=box.getSize(new T.Vector3());
         scale=.8/Math.max(.001,size.x,size.y,size.z);
         box.getCenter(pivot);
-        forward.set(0,0,-1).applyQuaternion(head.orientation);
-        forward.y=0;
-        if(forward.lengthSq()<.001) forward.z=-1;
-        forward.normalize();
-        yaw=Math.atan2(-forward.x,-forward.z);
-        anchor.copy(head.position).addScaledVector(forward,1.3);
-        anchor.y-=.35;
+        const pose=tabletopPose(T,head);
+        yaw=pose.yaw;
+        anchor.copy(pose.center);
         ready=true;
     }
     function update(head,inputs,positionOf,dt) {
