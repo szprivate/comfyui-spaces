@@ -219,6 +219,7 @@ function editor(v, rec) {
     function transform() {
         const {x,y,s} = view;
         world.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+        world.style.setProperty("--au-selection-width",2/s+"px");
         stage.style.backgroundPosition = `${x}px ${y}px`;
         stage.style.backgroundSize = `${22*s}px ${22*s}px`;
     }
@@ -538,7 +539,7 @@ function editor(v, rec) {
     stage.addEventListener("pointermove",e => { pointer = stagePoint(e); });
     stage.onpointerleave = () => { pointer = null; };
     stage.ondblclick = e => {
-        if (e.target === stage) openMenu(stagePoint(e));
+        if (e.target === stage && !e.shiftKey) openMenu(stagePoint(e));
     };
     stage.onkeydown = e => {
         if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
@@ -613,14 +614,31 @@ function editor(v, rec) {
         changed(source); focusCanvas();
         say("Replaced media · "+paths.length+(paths.length === 1 ? " file" : " files"));
     });
-    function dragNode(e, n) {
+    function selectNodes(ids,primary) {
+        selected.clear();
+        for (const id of ids) selected.add(id);
+        current=selected.has(primary?.id) ? primary : g.nodes.find(n=>selected.has(n.id));
+        picked=null;
+        highlight(); inspect();
+    }
+    function toggleNode(n) {
+        const ids=new Set(selected);
+        if (current) ids.add(current.id);
+        if (ids.delete(n.id)) selectNodes(ids,current);
+        else selectNodes(ids.add(n.id),n);
+    }
+    function dragNode(e, n, onClick) {
         if (e.button !== 0 || rec.busy) return;
+        e.preventDefault();
         const moving = g.nodes.filter(a => a === n || selected.has(a.id)).map(a => [a,a.x,a.y]);
         const target = e.target;
-        let insertion,hot;
+        let insertion,hot,moved=false;
         target.setPointerCapture(e.pointerId);
         target.onpointermove = a => {
+            if (a.pointerId!==e.pointerId) return;
             const x = a.clientX-e.clientX, y = a.clientY-e.clientY;
+            if (!moved && Math.hypot(x,y)<3) return;
+            moved=true;
             for (const [node,left,top] of moving) {
                 node.x = left+x/view.s; node.y = top+y/view.s;
                 place(node);
@@ -632,43 +650,78 @@ function editor(v, rec) {
                 hot=insertion([n.x+card.offsetWidth/2,n.y+card.offsetHeight/2]);
             } else hot=null;
         };
-        target.onpointercancel = () => { hot=null; };
-        target.onlostpointercapture = () => {
-            target.onpointermove = target.onpointercancel = null;
-            if (hot && editable()) {
+        target.onpointerup = target.onpointercancel = target.onlostpointercapture = a => {
+            if (a.pointerId!==e.pointerId) return;
+            target.onpointermove = target.onpointerup = target.onpointercancel = target.onlostpointercapture = null;
+            if (!moved) {
+                if (a.type==="pointerup") onClick?.();
+                return;
+            }
+            if (hot && a.type==="pointerup" && editable()) {
                 try { commitWires([hot.wire],hot.add); return; }
                 catch (err) { say(err.message); links(); }
             }
             persist().catch(e => say(e.message));
         };
     }
+    let cancelMarquee;
     function marquee(e) {
-        e.preventDefault();
-        const box = div("marquee"), [x,y] = stagePoint(e);
-        const initial = e.ctrlKey || e.metaKey ? g.nodes.filter(n => n === current || selected.has(n.id)) : [];
-        stage.setPointerCapture(e.pointerId);
-        stage.append(box);
-        stage.onpointermove = a => {
-            const [u,v] = stagePoint(a);
-            Object.assign(box.style,{left:Math.min(x,u)+"px",top:Math.min(y,v)+"px",
-                width:Math.abs(x-u)+"px",height:Math.abs(y-v)+"px"});
-        };
-        stage.onpointerup = stage.onlostpointercapture = a => {
-            stage.onpointermove = stage.onpointerup = stage.onlostpointercapture = null;
-            box.remove();
-            if (a.type !== "pointerup") return;
-            const left = Math.min(e.clientX,a.clientX), right = Math.max(e.clientX,a.clientX);
-            const top = Math.min(e.clientY,a.clientY), bottom = Math.max(e.clientY,a.clientY);
-            selected.clear();
-            for (const n of initial) selected.add(n.id);
-            for (const [id,card] of cards) {
-                const r = card.getBoundingClientRect();
-                if (r.right > left && r.left < right && r.bottom > top && r.top < bottom) selected.add(id);
+        e.preventDefault(); e.stopPropagation();
+        const box=div("marquee"), id=e.pointerId;
+        const initial=new Set();
+        if (e.ctrlKey || e.metaKey) {
+            for (const key of selected) initial.add(key);
+            if (current) initial.add(current.id);
+        }
+        // Compare viewport coordinates throughout. Include sockets beyond the
+        // card edges and a small screen-pixel tolerance at every zoom level.
+        let targets,origin;
+        function hits(a) {
+            const left=Math.min(e.clientX,a.clientX), top=Math.min(e.clientY,a.clientY);
+            const right=Math.max(e.clientX,a.clientX), bottom=Math.max(e.clientY,a.clientY);
+            const stageRect=stage.getBoundingClientRect();
+            // The nodes stay still during selection. Measure once unless the
+            // viewport moves or zooms, even on graphs with many sockets.
+            const {x,y}=world.getBoundingClientRect();
+            if (!origin || origin.x!==x || origin.y!==y || origin.s!==view.s) {
+                origin={x,y,s:view.s};
+                targets=Array.from(cards,([key,card])=>[key,
+                    [card,...card.querySelectorAll(".au-socket")].map(el=>el.getBoundingClientRect())]);
             }
-            picked = null;
-            current = g.nodes.find(n => selected.has(n.id));
-            highlight(); inspect();
+            const touches=r=>r.right>=left-3 && r.left<=right+3 && r.bottom>=top-3 && r.top<=bottom+3;
+            const ids=new Set(initial);
+            for (const [key,parts] of targets) if (parts.some(touches)) ids.add(key);
+            if (box.isConnected) Object.assign(box.style,{left:left-stageRect.left+stage.scrollLeft+"px",top:top-stageRect.top+stage.scrollTop+"px",
+                width:right-left+"px",height:bottom-top+"px"});
+            return ids;
+        }
+        const escape=a=>{
+            if (a.key!=="Escape") return;
+            a.preventDefault(); a.stopPropagation(); finish();
         };
+        function finish(a) {
+            if (a && a.pointerId!==id) return;
+            stage.onpointermove=stage.onpointerup=stage.onpointercancel=stage.onlostpointercapture=null;
+            stage.ownerDocument.removeEventListener("keydown",escape,true);
+            cancelMarquee=null;
+            box.remove();
+            if (stage.hasPointerCapture(id)) stage.releasePointerCapture(id);
+            if (a?.type==="pointerup") {
+                const moved=Math.hypot(a.clientX-e.clientX,a.clientY-e.clientY)>=3;
+                selectNodes(moved ? hits(a) : initial,current);
+            }
+            else highlight();
+        }
+        cancelMarquee=finish;
+        stage.ownerDocument.addEventListener("keydown",escape,true);
+        stage.setPointerCapture(id);
+        stage.append(box);
+        stage.onpointermove=a=>{
+            if (a.pointerId!==id) return;
+            const ids=hits(a);
+            for (const [key,card] of cards) card.classList.toggle("selected",ids.has(key));
+        };
+        stage.onpointerup=stage.onpointercancel=stage.onlostpointercapture=finish;
     }
     stage.onpointerdown = e => {
         if (e.target.closest(".au-node-menu")) return;
@@ -719,7 +772,7 @@ function editor(v, rec) {
         drop:(wire,old)=>commitWires(old?[old]:[],wire?[wire]:[]),
         pick:(ev,source)=>openMenu(stagePoint(ev),source),
     });
-    function cancelDrag() { dragWire.cancel(); edges.cancel(); clipboard.cancel(); }
+    function cancelDrag() { cancelMarquee?.(); dragWire.cancel(); edges.cancel(); clipboard.cancel(); }
     function links() {
         loops.layout();
         paths.replaceChildren();
@@ -778,6 +831,7 @@ function editor(v, rec) {
         }
     }
     function graph() {
+        cancelMarquee?.();
         dragWire.cancel();
         if (world.querySelector(":focus")) focusCanvas();
         world.replaceChildren(loops.layer,paths);
@@ -799,15 +853,28 @@ function editor(v, rec) {
             card.onpointerdown = e => {
                 if (e.button !== 0) return;
                 focusCanvas();
-                if (!selected.has(n.id) || (e.target !== header && !e.altKey)) selected.clear();
+                const socket=e.target.closest("button");
+                if (!socket && e.shiftKey && !e.altKey) {
+                    // Keeping Shift down after a marquee must still let the
+                    // artist drag the selection. Only a click removes a node.
+                    const wasSelected=current===n || selected.has(n.id);
+                    if (!wasSelected) toggleNode(n);
+                    dragNode(e,n,()=>{ if (wasSelected) toggleNode(n); });
+                    return;
+                }
+                // A body click inspects one node, but dragging anywhere on a
+                // selected node should carry the whole marquee selection.
+                if (socket || !selected.has(n.id)) selected.clear();
                 current = n; highlight(); inspect();
-                if (!e.target.closest("button")) {
+                if (!socket) {
                     if (e.altKey && editable()) clipboard.drag(e);
-                    else dragNode(e,n);
+                    else dragNode(e,n,()=>{
+                        if (selected.size>1 && e.target!==header) selectNodes([n.id],n);
+                    });
                 }
             };
             card.ondblclick = safe(e => {
-                if (e.target.closest("button")) return;
+                if (e.shiftKey || e.target.closest("button")) return;
                 if (n.kind==="group") openGroup(n);
                 else if (!builtins[n.kind]) return editSource(n);
             });
@@ -890,7 +957,7 @@ function editor(v, rec) {
         }
         if (selected.size > 1) {
             inspector.append(div("heading",selected.size+" nodes selected"),
-                div("muted","Drag a header to move the group. Click a node body to edit it or empty space to clear."));
+                div("muted","Drag a selected node to move the group. Shift-click to add or remove a node. Click a node body to edit it or empty space to clear."));
             if (!rec.busy) inspector.append(button("Create subgraph",createGroup,"go"),button("Remove selected",() => removeNode(n)));
             return;
         }

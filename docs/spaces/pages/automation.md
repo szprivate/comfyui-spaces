@@ -146,7 +146,9 @@ Use **Undo** and **Redo** in the toolbar or the **Edit** menu. With the canvas f
 
 Navigation matches the [Comp node graph](comp-reference.md#the-node-graph). Drag empty space to pan, or hold **Alt** and drag empty space. A middle-button drag pans even over a node. Scroll to zoom around the pointer. Press **F** or click **Fit** to frame all nodes. Panning keeps your selection. Clicking empty space clears it.
 
-**Shift-drag** from empty canvas to select every node the box touches. Hold **Ctrl** or **Cmd** with **Shift** to add to your selection. Drag a selected header to move the group.
+**Shift-click** a node to add it to the selection or remove it. **Shift-drag** from empty canvas to draw a marquee. Nodes highlight as the box touches or encloses them. Hold **Ctrl** or **Cmd** with **Shift** to add to the selection. Press **Esc** during the drag to restore the previous selection.
+
+Drag any selected node to move the group. Click a node body to inspect just that node, or click empty canvas to clear the selection.
 
 **Alt-drag** a node or selected group to duplicate it. Press **Esc** during the drag to cancel. With the canvas focused, use the **Edit** menu or the shortcuts below. Copies retain parameters and wires between selected nodes. They start with fresh run history.
 
