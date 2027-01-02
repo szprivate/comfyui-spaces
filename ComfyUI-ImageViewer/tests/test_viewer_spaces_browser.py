@@ -87,7 +87,7 @@ class ViewerSpacesTests(unittest.TestCase):
         cls.server.terminate()
         cls.server.wait(5)
 
-    def test_workspace_skins_follow_accent_and_reach_open_windows(self):
+    def skin_page(self):
         pg = self.page(desktop_host=True)
         pg.evaluate("""async () => {
             const { app } = await import('/scripts/app.js');
@@ -111,6 +111,13 @@ class ViewerSpacesTests(unittest.TestCase):
                 skin.dispatchEvent(new Event('change'));
             };
             p._themeApply();
+        }""")
+        return pg
+
+    def test_workspace_skins_follow_accent_and_reach_open_windows(self):
+        pg = self.skin_page()
+        pg.evaluate("""() => {
+            const p = __panel;
             p.setPanelDocked('history',true);
             window.group = p.movePanel('history');
             window.appearance = () => [
@@ -143,6 +150,46 @@ class ViewerSpacesTests(unittest.TestCase):
         self.assertEqual(pg.evaluate("settings.get('ImageViewer.Colours.Preset')"), "custom")
         self.assertEqual(pg.evaluate("appearance()[1]"), "rgb(223, 223, 223)")
         pg.evaluate("__panel.movePanel('history',null)")
+        self.assertEqual(self.errors, [])
+
+    def test_automation_skins_follow_canvas_and_detached_inspector(self):
+        pg = self.skin_page()
+        pg.set_default_timeout(5000)
+        pg.evaluate("""() => {
+            // The desktop harness also mounts a second full-screen viewer.
+            for (const p of document.querySelectorAll('comfyui-image-viewer-panel')) {
+                if (p !== __panel) p.remove();
+            }
+            __panel.newSpaceTab('automation');
+            __panel.setPanelDocked('params',true);
+        }""")
+        root = pg.locator(".au-root:visible")
+        root.get_by_text("Match a look", exact=True).click()
+        pg.evaluate("""() => {
+            const p = __panel;
+            const background = el => el.ownerDocument.defaultView.getComputedStyle(el).backgroundColor;
+            window.automationColors = () => [
+                background(p.container.querySelector('.au-root')),
+                background(p.container.querySelector('.au-stage')),
+                background(p.paramsPanel.querySelector('.au-inspector')),
+                background(p.paramsPanel.querySelector('.au-inspector input'))
+            ];
+        }""")
+        slate = ["rgb(34, 41, 49)", "rgb(16, 20, 26)", "rgb(34, 41, 49)", "rgb(24, 31, 39)"]
+        daylight = ["rgb(246, 247, 246)", "rgb(229, 230, 229)", "rgb(246, 247, 246)", "rgb(230, 233, 235)"]
+        self.assertEqual(pg.evaluate("automationColors()"), slate)
+        pg.evaluate("choose('daylight')")
+        self.assertEqual(pg.evaluate("automationColors()"), daylight)
+        pg.evaluate("__panel.movePanel('params')")
+        for skin, colors in [("slate",slate), ("daylight",daylight)]:
+            pg.evaluate("name=>choose(name)", skin)
+            self.assertEqual(pg.evaluate("automationColors()"), colors)
+        pg.evaluate("__panel.movePanel('params',null)")
+        root.get_by_role("button", name="Add node", exact=True).click()
+        self.assertEqual(root.locator(".au-node-menu").evaluate("e=>getComputedStyle(e).backgroundColor"), daylight[0])
+        pg.keyboard.press("Escape")
+        root.get_by_role("button", name="Run", exact=True).click()
+        self.assertEqual(root.locator(".au-runs").evaluate("e=>getComputedStyle(e).backgroundColor"), daylight[1])
         self.assertEqual(self.errors, [])
 
     def test_desktop(self):

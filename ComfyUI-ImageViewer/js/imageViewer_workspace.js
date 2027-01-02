@@ -48,7 +48,7 @@ function railLabels(rail) {
             : b.matches(".ws-menu") ? "Panels" : b.matches(".model-snap-more") ? "Targets"
             : b.matches(".paint-swatch.bg") ? "Background" : b.matches(".paint-swatch.fg") ? "Foreground"
             : b.matches(".paint-tools .quick") ? "Mask" : word;
-        tip.textContent = names[b.dataset.panel] || names[b.dataset.tool] || label;
+        tip.textContent = b.dataset.railLabel || names[b.dataset.panel] || names[b.dataset.tool] || label;
         suppliedLabel = !!title && !b.hasAttribute("aria-label");
         if (!tip.textContent) return;
         if (suppliedLabel) b.setAttribute("aria-label",title);

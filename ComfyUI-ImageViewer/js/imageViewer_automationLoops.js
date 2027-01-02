@@ -52,7 +52,9 @@ function cap(a,b) {
     return [a[0]+t*dx,a[1]+t*dy];
 }
 
-const colors = ["#f3ab53","#79bcfa","#c89afa","#79d9af","#fa9186"];
+// Shared by the loop caption, bracket and card marks, including after a skin change.
+const colors = ["#df8520","#368ded","#a35aee","#21b077","#ee6658"]
+    .map(tone => `color-mix(in srgb,${tone} 55%,var(--sp-text))`);
 function padded({x,y,w,h}, pad) {
     const top = pad+16;
     return {x:x-pad, y:y-top, w:w+2*pad, h:h+pad+top};

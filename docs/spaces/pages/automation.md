@@ -2,6 +2,8 @@
 
 Turn a workflow or a Spaces document into a single node. Feed it a list of shots, run a test, and review the results before they reach the next stage. Open **Spaces → Automation**. The graph lives in its own tab. You can keep editing the original in its own space.
 
+In **Build**, the five buttons below the divider on the left add **Media**, **ComfyUI Workflow**, **Agent task**, **If / Else** and **Artist approval** nodes. Click to add a node at the end of the graph or drag it to a specific spot. Press **Tab** to search all nodes. The shortcuts disappear in **Run**, where you review results.
+
 Use **File** to save, open, import or export an automation. In **Edit**, add nodes and configure roles. Choose **View → Run history** to review results and **View → Graph** to resume editing. **View** also lets you fit the graph or hide the node library.
 
 ## Try a grade match

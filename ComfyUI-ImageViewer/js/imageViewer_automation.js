@@ -131,6 +131,7 @@ function editor(v, rec) {
         resize.disconnect();
         cancelDrag();
         if (v._auParams !== seatInspector) return;
+        v.workspaceTools("automation");
         v._auParams = null;
         main.append(inspector);
         main.classList.remove("au-docked");
@@ -177,6 +178,17 @@ function editor(v, rec) {
         const b = el("button",cls,text);
         b.type = "button";
         b.onclick = safe(fn);
+        return b;
+    }
+    function action(icon, label, fn, tip = label, cls = "") {
+        const b = button(label,fn,cls);
+        b.title = tip;
+        b.setAttribute("aria-label",label);
+        v._setIcon(b,"icon-" + icon);
+        if (b.firstElementChild) {
+            b.firstElementChild.setAttribute("aria-hidden","true");
+            b.append(el("span","label",label));
+        }
         return b;
     }
     const field = (label,value,update,area=false) => {
@@ -440,9 +452,7 @@ function editor(v, rec) {
             const b = button(name, async () => add(await get()),"item");
             b.title = name;
             b.disabled = rec.busy;
-            b.draggable = draggable && !rec.busy;
-            b.ondragstart = e => { dragSource = get; e.dataTransfer.setData("text/plain",name); };
-            b.ondragend = () => { dragSource = null; };
+            if (draggable && !rec.busy) enableNodeDrag(b,name,get);
             parent.append(b);
             return b;
         }
@@ -494,6 +504,31 @@ function editor(v, rec) {
     }
     let dragSource, pointer;
     const editable = () => g && mode === "Build" && !rec.busy && !rec.closed;
+    function enableNodeDrag(b,name,get) {
+        b.draggable = true;
+        b.ondragstart = e => { dragSource = get; e.dataTransfer.setData("text/plain",name); };
+        b.ondragend = () => { dragSource = null; };
+    }
+    // Each tab owns its creation buttons. A background run must never replace
+    // the active tab's tools when it finishes or redraws its checkpoints.
+    const tools = doc.createElement("div");
+    tools.className = "ws-create";
+    for (const [kind,icon,label] of [
+        ["files","media","Media"], ["workflow","workflow","ComfyUI Workflow"],
+        ["agent","task","Agent task"], ["if","branch","If / Else"], ["approval","approval","Artist approval"],
+    ]) {
+        const get = () => make(kind);
+        const b = v._workspaceButton(tools,icon,"Add " + label + " node",safe(() => {
+            if (editable()) add(get());
+        }));
+        b.dataset.railLabel = icon[0].toUpperCase() + icon.slice(1);
+        enableNodeDrag(b,label,get);
+    }
+    function syncTools() {
+        if (v._auParams !== seatInspector) return;
+        if (editable()) v.workspaceTools("automation",tools);
+        else v.workspaceTools("automation");
+    }
     function stagePoint(e) {
         const r = stage.getBoundingClientRect();
         return [e.clientX-r.left,e.clientY-r.top];
@@ -1436,51 +1471,54 @@ function editor(v, rec) {
             v.vtRelabel(rec.key,g.name);
             return persist();
         });
-        bar.replaceChildren(title);
-        for (const name of ["Build","Run"]) {
-            const b = button(name,() => setMode(name));
-            b.setAttribute("aria-pressed",mode === name); bar.append(b);
+        syncTools();
+        const modes = div("modes");
+        for (const [name,icon,tip] of [["Build","build","Edit the automation graph"],["Run","runs","View run history"]]) {
+            const b = action(icon,name,() => setMode(name),tip);
+            b.setAttribute("aria-pressed",mode === name);
+            modes.append(b);
         }
+        bar.replaceChildren(title,modes);
         if (editable()) {
             for (const [name,redo] of [["Undo",false],["Redo",true]]) {
-                const b=button(redo?"↷":"↶",()=>historyStep(redo));
-                b.dataset.history=name.toLowerCase();
-                b.title=name+" · Ctrl/Cmd+"+(redo?"Shift+":"")+"Z";
-                b.setAttribute("aria-label",name);
+                const b = action(name.toLowerCase(),name,() => historyStep(redo),
+                    name+" · Ctrl/Cmd+"+(redo?"Shift+":"")+"Z","icon");
+                b.dataset.history = name.toLowerCase();
                 bar.append(b);
             }
             syncHistory();
-            const addButton = button("+ Add node",() => openMenu());
-            addButton.title = "Add node (Tab)";
-            bar.append(addButton);
+            bar.append(action("circle-plus","Add node",() => openMenu(),"Add node (Tab)","add-node"));
         }
         if (mode === "Build") {
-            const frame = button("Fit",() => { fit(); focusCanvas(); });
-            frame.title = "Frame all nodes (F)";
-            bar.append(frame);
+            bar.append(action("fit","Fit",() => { fit(); focusCanvas(); },"Frame all nodes (F)","icon"));
+            if (editable()) bar.append(action("roles","Roles",configureRoles,"Configure agent roles","icon"));
         }
-        if (mode === "Build" && !rec.busy) bar.append(button("Roles",configureRoles));
-        const spacer = div("spacer");
-        bar.append(spacer);
-        if (!rec.busy && Object.keys(g.runs).length && compile(g).nodes.some(n=>n.kind==="cache"))
-            bar.append(button("Reuse cache",()=>{
+        bar.append(div("spacer"));
+        const resume = Object.keys(g.runs).length > 0;
+        if (!rec.busy && resume && compile(g).nodes.some(n=>n.kind==="cache"))
+            bar.append(action("cache","Reuse cache",()=>{
                 const keep=cachedRuns(g);
                 if (!Object.keys(keep).length) throw Error("No completed cache available");
                 if (!doc.defaultView.confirm("Keep completed stages leading to Cache nodes and clear the remaining results? Reset the sources instead if files have changed.")) return;
                 g.runs=keep; delete g.runId;
                 changed(); say("Cached work kept · Resume to run the remaining stages");
-            }));
-        if (!rec.busy && Object.keys(g.runs).length) bar.append(button("New run",() => {
+            },"Keep completed work up to cache nodes","reset"));
+        if (!rec.busy && resume) bar.append(action("restart","New run",() => {
             if (!doc.defaultView.confirm("Clear all checkpoints and decisions for this graph? Output files stay on disk.")) return;
             g.runs = {};
             delete g.runId;
             changed(); say("Ready for a new run");
-        }));
-        if (rec.busy) bar.append(button("Pause",() => { rec.stop = true; say("Pausing after the current job"); }));
-        else bar.append(button("Save",saveGraph),
-            button("Export",exportFile),
-            button("Test one",() => run(true)),
-            button(Object.keys(g.runs).length ? "Resume" : "Run all",() => run(false),"go"));
+        },"Clear checkpoints and decisions for a new run","reset"));
+        if (rec.busy) {
+            bar.append(action("pause","Pause",() => { rec.stop = true; say("Pausing after the current job"); },
+                "Pause after the current job","go"));
+        } else {
+            bar.append(action("save","Save",saveGraph,"Save in this browser","icon"),
+                action("export","Export",exportFile,"Export automation as JSON","icon"),
+                action("test","Test one",() => run(true),"Test one item without group stages","test"),
+                action("play",resume ? "Resume" : "Run all",() => run(false),
+                    resume ? "Resume pending work" : "Run all items","go"));
+        }
         main.dataset.mode = mode;
         if (mode!=="Build") cancelDrag();
         if (mode === "Build") { if (current && !g.nodes.includes(current)) current=null; drawLibrary(); graph(); inspect(); }
@@ -1518,6 +1556,7 @@ function editor(v, rec) {
             v._auParams = seatInspector;
             resize.observe(stage);
             seatInspector();
+            syncTools();
             if (mode === "Build") focusCanvas();
             await refresh();
         }),
