@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'">
-<title>Spaces</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'">
+<title>Spaces (beta)</title>
+<link rel="stylesheet" href="splash.css">
 <style>
 *{box-sizing:border-box}html{color-scheme:dark}body{margin:0;color:#ebedef;background:#151619;font:14px/1.5 system-ui;min-height:calc(100vh - 80px)}
 main{width:min(1150px,91%);margin:40px auto}header{display:flex;align-items:center;gap:14px;margin-bottom:26px}
@@ -102,9 +103,22 @@ main{margin:0 auto 32px}
 details{scroll-margin:12px}
 form>fieldset{min-width:0;background:#191b20}
 form>fieldset>small{display:block;margin-top:5px}
-@media(max-width:735px){header{justify-content:center;padding:0 6px}header img,h1{display:none}nav{margin:0}nav button{padding:9px}}
+@media(max-width:735px){header{flex-wrap:wrap;justify-content:center;align-content:center;gap:4px 8px;padding:0 6px}
+header img{width:20px}h1{font-size:15px}nav{margin:0;flex-basis:100%;justify-content:center;padding:3px}nav button{padding:6px 9px}}
+#setup h2{text-transform:none}
+h1 small{color:#95dcd7;font-size:14px}
+#startup-status{position:absolute;left:5%;right:5%;margin-top:20px;color:#b8c5d1}
+#startup-log{position:absolute;bottom:22px;background:transparent;color:#b8c5d1}
+#startup-log:hover{background:#222931;color:#fff}
+body:has(#startup:not([hidden])) > :is(header,#engine,#connect-note){display:none}
 </style></head>
-<body><header><img src="../docs/logos/spaces-white.svg" alt=""><h1>Engine settings</h1>
+<body>
+<section id="startup" class="spaces-startup" hidden>
+    <div><strong class="spaces-wordmark">Spaces <small>(beta)</small></strong>
+    <div id="startup-status" role="status"></div></div>
+    <button id="startup-log">Open engine log</button>
+</section>
+<header><img src="../docs/logos/spaces-white.svg" alt=""><h1>Spaces <small>(beta)</small></h1>
 <nav aria-label="Engine settings">
 <button data-page="engine" aria-pressed="true">Builds &amp; engine</button>
 <button data-page="workspace">Workspace</button>
@@ -116,9 +130,9 @@ form>fieldset>small{display:block;margin-top:5px}
 <button id="go-engine">Choose a build</button></section>
 <div id="engine"><main>
 <section id="chooser" hidden>
-<div class="heading"><h2>Launch ComfyUI</h2><button id="rescan">Rescan</button><button id="folder">Scan folder…</button></div>
+<div class="heading"><h2>Choose a ComfyUI build</h2><button id="rescan">Rescan</button><button id="folder">Scan folder…</button></div>
 <button class="primary" id="new-build">Install new build…</button><div style="height:14px"></div><div id="builds"></div></section>
-<div id="state" role="status">Starting Spaces…</div>
+<div id="state" role="status">Starting Spaces (beta)…</div>
 <details><summary>Build settings</summary><form>
 <fieldset><legend>ComfyUI installation</legend>
 <label>Saved installations<select id="installations"></select></label>
@@ -153,7 +167,7 @@ form>fieldset>small{display:block;margin-top:5px}
 <small id="running-version" hidden></small>
 </main></div>
 <dialog id="setup" aria-labelledby="setup-title">
-<h2>Spaces &nbsp; / &nbsp; Desktop setup</h2>
+<h2>Spaces (beta) &nbsp; / &nbsp; Desktop setup</h2>
 <h3 id="setup-title">Install a new ComfyUI build</h3>
 <div id="application" hidden>
 <p id="app-summary">Install Spaces for your account. You can then launch it from your applications menu and choose a new or existing ComfyUI build.</p>

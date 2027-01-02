@@ -108,6 +108,8 @@ window.launcher.ready(({text, error, edit, settings, installations}) => {
     statusLine.textContent = text;
     statusLine.classList.toggle('error', error);
     const busy = !(error || edit);
+    document.getElementById('startup').hidden = !busy;
+    document.getElementById('startup-status').textContent = busy ? text : '';
     for (const button of document.querySelectorAll('#chooser button,button[type=submit]')) button.disabled = busy;
     if (busy) return;
     chooser.hidden = false;
@@ -160,6 +162,7 @@ for (const row of form.querySelectorAll('.folder')) {
 document.querySelector('footer button[type=button]').onclick = () => window.launcher.log();
 
 const byId = id => document.getElementById(id);
+byId('startup-log').onclick = () => window.launcher.log();
 const setup = byId('setup');
 const destination = byId('destination');
 const hardware = byId('hardware');
@@ -405,7 +408,7 @@ byId('install').onclick = async () => {
     byId('clients').hidden = true;
     byId(page).hidden = byId('back').hidden = byId('install').hidden = true;
     byId('setup-title').textContent = page === 'choices' ? 'Installing ComfyUI' :
-        page === 'application' ? (updatingApp ? 'Updating Spaces' : 'Installing Spaces') : page === 'clients' ? 'Connecting MCP clients' : 'Installing the Agent';
+        page === 'application' ? (updatingApp ? 'Updating ' : 'Installing ') + document.title : page === 'clients' ? 'Connecting MCP clients' : 'Installing the Agent';
     message.className = '';
     steps.max = page === 'choices' ? 7 : 100;
     steps.value = 0;
@@ -413,7 +416,7 @@ byId('install').onclick = async () => {
         const result = await window.launcher.install(options);
         if (result.error) throw Error(result.error);
         if (page === 'application') {
-            showPage('installed',updatingApp ? 'Spaces updated' : 'Spaces is installed','','Continue in Spaces');
+            showPage('installed',document.title + (updatingApp ? ' updated' : ' is installed'),'','Continue in ' + document.title);
             message.textContent = [result.connections,updatingApp ? 'Select “Use existing build” to reopen your current ComfyUI installation.' : 'Next, select your ComfyUI build and configure the Agent.'].filter(Boolean).join('\n\n');
         } else if (page === 'clients') {
             showPage('connected','Spaces MCP','','Done');
@@ -422,7 +425,7 @@ byId('install').onclick = async () => {
             await openAgent(result.profile);
         } else {
             agentProfile = {...agentProfile,setupAgent:true,agent:byId('agent-start').checked};
-            showPage('complete','Agent setup complete','','Launch Spaces');
+            showPage('complete','Agent setup complete','','Launch ' + document.title);
             message.textContent = (result.pending ? 'Some tools require additional setup. ' : '') +
                 'Finish authorization in Settings → Spaces Agent → MCP servers.';
         }
@@ -441,7 +444,7 @@ byId('install').onclick = async () => {
 };
 window.launcher.options().then(({parent,devices,node,first,application,wizard,clients,installed,revision,checkout}) => {
     const running = byId('running-version');
-    running.textContent = ['Spaces', revision || 'Revision unavailable', checkout].join(' · ');
+    running.textContent = [document.title, revision || 'Revision unavailable', checkout].join(' · ');
     running.hidden = false;
     destination.value = parent;
     offerAgent = first || wizard;
@@ -456,7 +459,7 @@ window.launcher.options().then(({parent,devices,node,first,application,wizard,cl
         const version = byId('app-version');
         version.textContent = [installed && 'Installed · ' + installed, revision && 'Checkout · ' + revision].filter(Boolean).join('   →   ');
         version.hidden = !version.textContent;
-        const action = updatingApp ? 'Update Spaces' : 'Install Spaces';
+        const action = (updatingApp ? 'Update ' : 'Install ') + document.title;
         showPage('application',action,'Run from checkout',action);
     } else if (first) openSetup();
 });

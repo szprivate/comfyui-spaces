@@ -1,0 +1,28 @@
+/* Shared by the local launcher and the desktop workspace's temporary loader. */
+.spaces-startup {
+    position:fixed; inset:0; display:grid; place-items:center;
+    color:#f0f5fa; background:radial-gradient(ellipse at 50% 45%,#1d2933 0%,#10141a 66%);
+    font:14px/1.5 system-ui,sans-serif; text-align:center;
+}
+.spaces-startup[hidden] { display:none; }
+.spaces-startup .spaces-wordmark {
+    display:block; font-size:clamp(34px,5vw,46px); line-height:1.15;
+    font-weight:600; letter-spacing:-.045em;
+}
+.spaces-startup .spaces-wordmark small {
+    color:#95dcd7; font:500 .47em/1 system-ui,sans-serif; letter-spacing:-.025em;
+    vertical-align:.2em;
+}
+.spaces-startup .spaces-wordmark::before {
+    content:""; display:block; margin:0 auto 24px; width:clamp(72px,13vmin,104px);
+    aspect-ratio:1; background:center/contain no-repeat url("../docs/logos/spaces-white.svg");
+}
+.spaces-startup .spaces-wordmark::after {
+    content:""; display:block; margin:32px auto 0; width:208px; height:3px; border-radius:4px;
+    background:#34434e linear-gradient(90deg,transparent,#84dbd3,transparent) center/65% 100% no-repeat;
+    animation:spaces-loading 1.4s ease-in-out infinite alternate;
+}
+@keyframes spaces-loading { from { background-position:-60% } to { background-position:160% } }
+@media (prefers-reduced-motion:reduce) {
+    .spaces-startup .spaces-wordmark::after { animation:none; }
+}

@@ -17,6 +17,12 @@ const {AyonSession,actions} = require('./ayon.cjs');
 const ayon = process.env.SPACES_AYON_SESSION ? new AyonSession(process.env.SPACES_AYON_SESSION) : null;
 delete process.env.SPACES_AYON_SESSION;
 const ayonWindows = new WeakSet();
+// The engine page cannot load file: assets. Send only the bundled artwork to
+// its sandboxed preload so local and remote builds use the same startup screen.
+const splashStyle = fs.readFileSync(path.join(__dirname,'splash.css'),'utf8').replace(
+    '../docs/logos/spaces-white.svg',
+    'data:image/svg+xml;base64,' + fs.readFileSync(path.join(__dirname,'../docs/logos/spaces-white.svg'),'base64')
+);
 const title = 'Spaces';
 app.setName(title);
 process.title = title;
@@ -71,7 +77,7 @@ function showLauncher(edit = false, page = 'engine') {
         launcher.webContents.send('settings-page',page);
         return;
     }
-    launcher = new BrowserWindow({title,width:1060,height:800,minWidth:470,minHeight:520,backgroundColor:'#151619',
+    launcher = new BrowserWindow({title:'Spaces (beta)',width:1060,height:800,minWidth:470,minHeight:520,backgroundColor:'#151619',
         webPreferences:{...secure,preload:path.join(__dirname,'preload.cjs')}});
     launcher.on('resize',prefs.resize);
     launcher.on('closed',prefs.close);
@@ -244,6 +250,7 @@ async function launch(input) {
                 if (details.resourceType === 'script') details.requestHeaders['Cache-Control'] = 'no-cache';
                 done({requestHeaders:details.requestHeaders});
             });
+        next.webContents.ipc.on('splash-style', event => { event.returnValue = splashStyle; });
         next.on('page-title-updated', event => event.preventDefault());
         guard(next,new URL(c.address).origin);
         next.webContents.session.setPermissionRequestHandler((_wc,permission,done) => done(permission === 'fullscreen'));
