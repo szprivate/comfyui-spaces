@@ -1,0 +1,34 @@
+name: Spaces desktop menus
+on:
+  push:
+    branches: [dev]
+    paths: ['.github/workflows/windows-preview.yml', 'checks/capture-workspace.cjs']
+permissions:
+  contents: read
+jobs:
+  capture:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci --prefix desktop
+      - run: node desktop/node_modules/electron/install.js
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a node checks/capture-workspace.cjs
+      - if: runner.os != 'Linux'
+        run: node checks/capture-workspace.cjs
+      - if: runner.os == 'Windows' && always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: windows-capture
+          path: spaces-win32.png
+          if-no-files-found: error
