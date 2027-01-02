@@ -124,7 +124,16 @@ public class Capture {
                     !!document.querySelector('#running-version').textContent && !!document.querySelector('#builds')`);
                 if (!ready) throw Error('Build settings unavailable');
                 console.log('::notice::Build settings and revision visible');
-                if (mac) launcher.close();
+                if (mac) {
+                    const roles = menu.items[0].submenu.items.filter(i=>!i.visible);
+                    for (const role of ['copy','cut','paste','undo','redo','selectall']) {
+                        const item = roles.find(i=>i.role.toLowerCase()===role);
+                        if (!item || !item.getDefaultRoleAccelerator() || !item.acceleratorWorksWhenHidden)
+                            throw Error('Missing native accelerator: '+role);
+                    }
+                    console.log('::notice::Native editing accelerators registered');
+                    launcher.close();
+                }
                 else { launcher.focus(); await delay(250); ctrl(launcher,'W'); }
                 await delay(600);
                 if (!launcher.isDestroyed() || win.isDestroyed()) throw Error('Close did not target settings');
