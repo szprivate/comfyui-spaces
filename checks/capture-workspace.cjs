@@ -34,7 +34,7 @@ if (!process.versions.electron) {
             clearTimeout(timeout);
             console.log('::notice::Electron exit '+code);
             server.kill();
-            process.exitCode = code || (process.platform === 'win32' && !fs.existsSync(file)) ? 1 : 0;
+            process.exitCode = code !== 0 || (process.platform === 'win32' && !fs.existsSync(file)) ? 1 : 0;
             fs.rmSync(profile,{recursive:true,force:true,maxRetries:4});
         });
     });
