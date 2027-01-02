@@ -7,7 +7,7 @@ import {execute} from "../js/imageViewer_automationRun.js";
 import {viewerOperations,compFor} from "../js/imageViewer_automationViewer.js";
 import {makeScene,parseScene} from "../js/imageViewer_scene3d.js";
 import {cameraGroup} from "../js/imageViewer_automationTemplates.js";
-import {blank,mediaSource,connect} from "../js/imageViewer_automationModel.js";
+import {blank,mediaSource,connect,make} from "../js/imageViewer_automationModel.js";
 import {compile} from "../js/imageViewer_automationGroups.js";
 import {cameraPreviews} from "../js/imageViewer_automationMatchmove.js";
 
@@ -51,10 +51,21 @@ async function run() {
     const camera=scene.items.find(i=>i.id===scene.activeCamera);
     assert.equal(camera.tracks.rotation.length,plates.length);
 
-    const ctx={row:{attempt:"testingEdits"},n:{kind:"timeline"},v:{fps:24},
-        batch:plates.slice(0,2).map(file=>({clip:ops.createClip({v:{file,start:0,length:1}}).result}))};
-    const original=await ops.timeline(ctx);
-    const edit=await ops.arrange({...ctx,n:{kind:"arrange"},v:{timeline:original.result,order:"2,1"}});
+    const cut=blank(), timeline=make("timeline"), append=make("append");
+    cut.nodes.push(timeline,append);
+    const wire=(from,to,input)=>connect(cut,{from:from.id,out:"result",to:to.id,in:input});
+    wire(timeline,append,"timeline");
+    for (let i=0;i<4;i++) {
+        const clip=make("createClip");
+        clip.values={file:plates[i],length:0.5};
+        cut.nodes.push(clip);
+        wire(clip,i<2?timeline:append,i%2?"clip2":"clip");
+    }
+    assert.equal(await execute(cut,host),"Complete");
+    const saved=cut.runs[append.id][0].out.result;
+    const {edit:combined}=await request("/imageviewer/timeline?external=1&path="+encodeURIComponent(saved));
+    assert.deepEqual(combined.clips.map(c=>c.file),plates.slice(0,4));
+    const edit=await ops.arrange({row:{attempt:"testingEdits"},n:{kind:"arrange"},v:{timeline:saved,order:"4,3,2,1"}});
     const otio=await ops.exportTimeline({v:{timeline:edit.result}});
     const movie=await ops.renderTimeline({v:{timeline:otio.result},row:{attempt:"render"}});
     assert.ok((await stat(movie.result)).size>0);

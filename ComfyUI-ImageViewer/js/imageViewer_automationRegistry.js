@@ -94,11 +94,12 @@ paint("applyLayer","Apply layer",[file,input("foreground","Layer","media"),input
 paint("inpaint","Inpaint · Heal",[file,input("mask","Mask","mask"),int("iterations","Smoothing passes",3)],media);
 paint("outpaint","Extend canvas",[file,int("padding","Padding",128)],[...media,["mask","Outpaint mask","mask"]]);
 const edit = register("Edit","viewer");
+export const clipPort=i=>input(i===1?"clip":"clip"+i,"Clip "+i,"clip","");
 edit("createClip","Create clip",[file,text("label","Clip ID"),num("start","In (seconds)"),num("length","Length (seconds)",3)],result("clip"));
 edit("trim","Trim clip",[clip,num("start","In (seconds)"),num("length","Length (seconds)",3)],result("clip"));
 edit("clipFile","Clip media",[clip],media);
-edit("timeline","Create timeline",[clip,fps],result("cut"),{batch:true});
-edit("append","Add clips",[cut,clip],result("cut"),{batch:true});
+edit("timeline","Create timeline",[clipPort(1),clipPort(2),fps],result("cut"),{batch:true,dynamicPorts:true});
+edit("append","Add clips",[cut,clipPort(1),clipPort(2)],result("cut"),{batch:true,dynamicPorts:true});
 edit("arrange","Arrange timeline",[cut,text("order","Clip numbers","1,2")],result("cut"));
 edit("renderTimeline","Render timeline",[cut],media);
 edit("exportTimeline","Export OTIO",[cut],result("cut"));

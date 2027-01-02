@@ -425,6 +425,7 @@ export const BarGroupsMixin = {
             return [
                 { label:"Undo", disabled:!ui.canStep(false), run:()=>ui.historyStep(false) },
                 { label:"Redo", disabled:!ui.canStep(true), run:()=>ui.historyStep(true) },
+                "-", ...ui.clipboardMenu(),
                 "-", { label:"Fit graph", run:()=>ui.fit() },
             ];
         }

@@ -3735,7 +3735,8 @@ audio.src-media { width: 90%; }
 .au-stage,.au-runs { position:relative; background:#181a1d; }
 .au-stage { overflow:hidden; touch-action:none; background-image:radial-gradient(#393c41 1px,transparent 1.3px); }
 .au-world { position:absolute; width:0; height:0; transform-origin:0 0; }
-.au-world>svg { position:absolute; overflow:visible; width:1px; height:1px; pointer-events:none; fill:none; stroke:#79b8bf; stroke-width:2px; }
+.au-copy-preview { position:absolute; pointer-events:none; opacity:.8; z-index:5; }
+.au-world>svg, .au-copy-preview>svg { position:absolute; overflow:visible; width:1px; height:1px; pointer-events:none; fill:none; stroke:#79b8bf; stroke-width:2px; }
 .au-loops polygon { fill:currentColor; fill-opacity:.08; stroke:currentColor; stroke-opacity:.58; stroke-width:1px; }
 .au-loops polyline { stroke:currentColor; stroke-width:2.5px; stroke-linejoin:round; stroke-linecap:round; }
 .au-loops :is(polygon,polyline) { vector-effect:non-scaling-stroke; }

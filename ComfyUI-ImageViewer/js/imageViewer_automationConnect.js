@@ -1,4 +1,4 @@
-import {compatibleTypes,ports,typedLogic,order,invalidate} from "./imageViewer_automationModel.js";
+import {syncClipInputs,compatibleTypes,ports,typedLogic,order,invalidate} from "./imageViewer_automationModel.js";
 import {itemTypes,specFor} from "./imageViewer_automationRegistry.js";
 
 export function wireBetween(a,b) {
@@ -56,6 +56,7 @@ export function editWires(g,remove,add=[]) {
     if (unchanged) return;
     order({...g,wires:next},false);
     g.wires=next;
+    syncClipInputs(g);
     for (const id of new Set([...remove,...add].map(w=>w.to))) invalidate(g,id);
 }
 

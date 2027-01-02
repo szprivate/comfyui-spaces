@@ -4,7 +4,7 @@ import {executeOperation,taskPacket,checkTask} from "./imageViewer_automationOpe
 import { evaluateValue, valueKinds } from "./imageViewer_automationValues.js";
 // File batches are zipped in editorial order. A scalar (e.g. the look reference)
 // broadcasts. Barriers require every upstream shot, including on resume.
-import { cast, order, ports, uid, invalidate, isLoop, loopCount, maxLoopRows, isBatchStage, batchLines } from "./imageViewer_automationModel.js";
+import { takesClips, cast, order, ports, uid, invalidate, isLoop, loopCount, maxLoopRows, isBatchStage, batchLines } from "./imageViewer_automationModel.js";
 
 export const providers = {
     spaces:"Spaces Agent", codex:"Codex via MCP", claude:"Claude via MCP",
@@ -92,9 +92,27 @@ export function planRun(doc, test = false) {
         if (n.kind==="spread" && incoming.some(w=>sizes.get(w.from)>1)) throw Error("Unpack one collected list at a time");
         if (n.kind === "qa" && n.repair && !repairTargets(doc,n).some(p => p.id === n.repair))
             throw Error("Clear the repair control on " + n.name + " or restore the original unlocked prompt");
+        // Timeline inputs concatenate whole batches in socket order, including
+        // scalar clips exactly once. Other nodes zip or broadcast their inputs.
+        let clipRows;
         const counts = incoming.map(w => sizes.get(w.from)).filter(x => x > 1);
         let count = counts[0] || 1;
-        if (counts.some(x => x !== count)) throw Error(n.name + " needs equal batch sizes");
+        if (takesClips(n)) {
+            clipRows=[];
+            const wired=new Map(incoming.map(w=>[w.in,w]));
+            for (const port of ports(n).inputs) {
+                const wire=wired.get(port.id);
+                if (port.type!=="clip") {
+                    if (wire && sizes.get(wire.from)>1) throw Error(n.name+" needs one shared "+port.name);
+                    continue;
+                }
+                if (!wire && !n.values[port.id]) continue;
+                const length=wire ? sizes.get(wire.from) : 1;
+                if (clipRows.length+length>maxLoopRows) throw Error(n.name+" accepts up to "+maxLoopRows+" clips");
+                for (let index=0;index<length;index++) clipRows.push({port,index});
+            }
+            count=clipRows.length;
+        } else if (counts.some(x => x !== count)) throw Error(n.name + " needs equal batch sizes");
         let repeats = 1, items;
         if (n.kind === "files" || n.kind === "variants") {
             items = batchLines(n.values.files || n.values.lines);
@@ -117,8 +135,8 @@ export function planRun(doc, test = false) {
         }
         if (n.kind === "qa" && n.repair && count !== sizes.get(incoming.find(w => w.in === "file").from))
             throw Error("One repairable workflow result is required per shot");
-        if (!test && isBatchStage(n) && incoming.some(w=>sizes.get(w.from)>1 &&
-            (n.kind==="structured" ? w.in==="brief" : !["file","item","clip"].includes(w.in))))
+        if (!test && !clipRows && isBatchStage(n) && incoming.some(w=>sizes.get(w.from)>1 &&
+            (n.kind==="structured" ? w.in==="brief" : !["file","item"].includes(w.in))))
             throw Error("Use one shared brief and reference for "+n.name);
         if ((n.kind==="spread" && !doc.runs[n.id]?.[0]) || incoming.some(w=>unknown.has(w.from))) unknown.add(n.id);
         if (n.kind === "sequence" && count < 2 && !test && !unknown.has(n.id)) throw Error("Sequence QA needs at least two shots");
@@ -126,7 +144,7 @@ export function planRun(doc, test = false) {
         if (grouped) aggregate.add(n.id);
         if (n.kind==="spread") count=Object.keys(doc.runs[n.id] || {}).length || 1;
         sizes.set(n.id, isBatchStage(n) && n.kind!=="sequence" ? 1 : count);
-        return { n, count, incoming, grouped, sizes, repeats, items };
+        return { n, count, incoming, grouped, sizes, repeats, items, clipRows };
     });
 }
 
@@ -144,20 +162,23 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
     for (const {n} of plan) resolveProvider(n,mappings);
     doc.runId ||= uid();
     doc=compile(doc);
-    for (const {n, count, incoming, grouped, sizes, repeats, items} of plan) {
+    for (const {n, count, incoming, grouped, sizes, repeats, items, clipRows} of plan) {
         if (test && grouped) continue;
         const rows = doc.runs[n.id] ??= {};
         const { inputs } = ports(n);
+        const wired=new Map(incoming.map(w=>[w.in,w]));
+        const shared=clipRows && inputs.filter(p=>p.type!=="clip");
         const valuesFor = i => {
             const values = {};
             let blocked = false;
             if (!repeats) return skip;
-            const sourceIndex = Math.floor(i/repeats);
-            for (const p of inputs) {
-                const w = incoming.find(w => w.in === p.id);
+            const sourceIndex = clipRows ? clipRows[i].index : Math.floor(i/repeats);
+            for (const p of clipRows ? [...shared,clipRows[i].port] : inputs) {
+                const key=clipRows && p.type==="clip" ? "clip" : p.id;
+                const w = wired.get(p.id);
                 if (!w) {
                     const value=n.values[p.id] ?? p.value;
-                    values[p.id] = items ? items[sourceIndex] : (value==="" && p.required===false ? "" : cast(p.type,value));
+                    values[key] = items ? items[sourceIndex] : (value==="" && p.required===false ? "" : cast(p.type,value));
                 }
                 else {
                     const row = doc.runs[w.from]?.[sizes.get(w.from) === 1 ? 0 : sourceIndex];
@@ -167,7 +188,7 @@ export async function execute(doc, host, { test = false, stop = () => false, sav
                     }
                     if (row?.state !== "done") { blocked = true; continue; }
                     if (row.out[w.out] == null) throw Error("Missing " + p.name + " for " + n.name);
-                    values[p.id] = cast(p.type, row.out[w.out]);
+                    values[key] = cast(p.type, row.out[w.out]);
                 }
             }
             if (blocked) return null;

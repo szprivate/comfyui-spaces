@@ -1,3 +1,4 @@
+import {clipboardControls} from "./imageViewer_automationClipboard.js";
 import {libraryDivider,savedDialog} from "./imageViewer_automationSidebar.js";
 import {wireGestures,swapInputs} from "./imageViewer_automationEdges.js";
 import {socketDrag,wireBetween,connectionChoices,editWires} from "./imageViewer_automationConnect.js";
@@ -13,7 +14,7 @@ import { comboChoices, defaultOp, operations, scalarTypes, valueKinds } from "./
 // the open Comp, Motion or 3D tab. A saved run also owns its pending decisions.
 import { api } from "../../scripts/api.js";
 import { openFilePicker, notice } from "./imageViewer_exportUI.js";
-import { branchTests, typedLogic, blank, make, copy, uid, ports, describe, builtins, connect, invalidate, order,
+import { takesClips, syncClipInputs, branchTests, typedLogic, blank, make, copy, uid, ports, describe, builtins, connect, invalidate, order,
     isBatchStage, loopCount, batchLines, mediaSource, isMediaSource } from "./imageViewer_automationModel.js";
 import { loopOverlay } from "./imageViewer_automationLoops.js";
 import { cachedRuns, execute, planRun, approve, retry, repairTargets, providers, roles, modelStages,
@@ -104,7 +105,7 @@ function editor(v, rec) {
     status.setAttribute("role","status");
     stage.tabIndex = 0;
     stage.setAttribute("aria-label","Automation canvas");
-    stage.setAttribute("aria-keyshortcuts","Tab Delete Backspace F");
+    stage.setAttribute("aria-keyshortcuts","Tab Delete Backspace F Control+C Control+V Control+Shift+V Control+D Control+X");
     const focusCanvas = () => stage.focus({preventScroll:true});
     stage.append(world);
     main.append(library,libraryDivider({main,el,library,user:api.user || "default"}),stage,runs,inspector);
@@ -210,6 +211,7 @@ function editor(v, rec) {
         return writes;
     }
     function changed(n,rename) {
+        syncClipInputs(g);
         if (n) invalidate(g,n.id);
         draw();
         persist(rename).catch(e => say("Could not save · " + e.message));
@@ -691,6 +693,16 @@ function editor(v, rec) {
     const svg = tag => doc.createElementNS("http://www.w3.org/2000/svg",tag);
     const paths = svg("svg");
     const loops = loopOverlay(svg,div,cards);
+    const clipboard=clipboardControls({stage,world,paths,cards,view,graph:()=>g,editable,say,
+        selection:()=>g.nodes.filter(n=>n===current || selected.has(n.id)),
+        pointer:()=>pointer,remove:()=>removeNode(current),
+        commit:nodes=>{
+            selected.clear();
+            if (nodes.length>1) for (const n of nodes) selected.add(n.id);
+            current=nodes[0]; picked=null;
+            changed(); focusCanvas();
+        }});
+    stage.addEventListener("keydown",clipboard.key);
     function commitWires(remove,add) {
         editWires(g,remove,add);
         picked=null; changed(); focusCanvas();
@@ -707,7 +719,7 @@ function editor(v, rec) {
         drop:(wire,old)=>commitWires(old?[old]:[],wire?[wire]:[]),
         pick:(ev,source)=>openMenu(stagePoint(ev),source),
     });
-    function cancelDrag() { dragWire.cancel(); edges.cancel(); }
+    function cancelDrag() { dragWire.cancel(); edges.cancel(); clipboard.cancel(); }
     function links() {
         loops.layout();
         paths.replaceChildren();
@@ -787,9 +799,12 @@ function editor(v, rec) {
             card.onpointerdown = e => {
                 if (e.button !== 0) return;
                 focusCanvas();
-                if (!selected.has(n.id) || e.target !== header) selected.clear();
+                if (!selected.has(n.id) || (e.target !== header && !e.altKey)) selected.clear();
                 current = n; highlight(); inspect();
-                if (!e.target.closest("button")) dragNode(e,n);
+                if (!e.target.closest("button")) {
+                    if (e.altKey && editable()) clipboard.drag(e);
+                    else dragNode(e,n);
+                }
             };
             card.ondblclick = safe(e => {
                 if (e.target.closest("button")) return;
@@ -931,6 +946,7 @@ function editor(v, rec) {
             selector.title=family.label;
             inspector.append(selector);
         }
+        if (takesClips(n)) inspector.append(div("muted","Connect clips from top to bottom in edit order. Each batch stays together. The last socket adds another input."));
         if (n.kind==="gate") inspector.append(div("muted","Pauses only when Pass is false. Use Artist approval to always pause."));
         if (n.kind==="checkpoint") inspector.append(div("muted","Runs save progress automatically. Choose Cache to reuse upstream results across runs."));
         if (Object.hasOwn(operations,n.kind)) {
@@ -1090,6 +1106,7 @@ function editor(v, rec) {
                 inspector.append(div("muted",p.name+" ← "+g.nodes.find(x => x.id === w.from).name));
                 continue;
             }
+            if (takesClips(n) && p.type==="clip" && !n.values[p.id]) continue;
             if (n.kind === "merge") {
                 inspector.append(div("muted","Connect the "+p.name+" input."));
                 continue;
@@ -1146,7 +1163,7 @@ function editor(v, rec) {
             }
         }
         const actions = div("actions");
-        actions.append(button("Duplicate",() => add({...copy(n),id:uid()},n.x+20,n.y+cards.get(n.id).offsetHeight+25)),
+        actions.append(button("Duplicate",()=>clipboard.run("duplicate")),
             button("Remove",() => removeNode(n)));
         if (n.kind!=="group") actions.append(button("Create subgraph",createGroup));
         inspector.append(actions);
@@ -1394,6 +1411,7 @@ function editor(v, rec) {
         if (!g) g = rec.graph = await store("get",rec.key.slice(11));
         if (!g) { say("This document is unavailable in this browser. Open a new automation to import a copy."); return; }
         upgradeClips(g);
+        syncClipInputs(g);
         history=graphHistory(g);
         current = g.nodes[0];
         draw();
@@ -1412,6 +1430,6 @@ function editor(v, rec) {
             await refresh();
         }),
         dispose() { resize.disconnect(); cancelDrag(); },
-        historyStep,canStep,openSaved:safe(openSaved),refresh:safe(refresh),fit,importFile:safe(async () => add(await browseNode())),exportFile:safe(exportFile),
+        historyStep,canStep,clipboardMenu:clipboard.menu,openSaved:safe(openSaved),refresh:safe(refresh),fit,importFile:safe(async () => add(await browseNode())),exportFile:safe(exportFile),
     };
 }

@@ -1,5 +1,5 @@
 import {segCross} from "./imageViewer_compModel.js";
-import {compatibleTypes,ports} from "./imageViewer_automationModel.js";
+import {compatibleTypes,ports,takesClips} from "./imageViewer_automationModel.js";
 import {editWires} from "./imageViewer_automationConnect.js";
 
 // Sample the actual SVG, including the return paths between rows. As in
@@ -33,7 +33,8 @@ export function spliceCandidate(g,node,wire) {
 export function swapInputs(g,nodes) {
     const remove=[],add=[];
     for (const node of nodes) {
-        const [a,b]=ports(node).inputs.filter(p=>!p.parameterOnly && !node.locked.includes(p.id) && p.id!=="mask");
+        const [a,b]=ports(node).inputs.filter(p=>(!takesClips(node) || p.type==="clip") &&
+            !p.parameterOnly && !node.locked.includes(p.id) && p.id!=="mask");
         if (!b) continue;
         for (const w of g.wires) {
             if (w.to!==node.id || (w.in!==a.id && w.in!==b.id)) continue;

@@ -1,6 +1,6 @@
 // The library groups operations by what the artist wants to do. Each mode
 // still has its own port contract, scheduling and execution ID in the graph.
-import {builtins,make,order,ports} from "./imageViewer_automationModel.js";
+import {builtins,make,order,ports,takesClips,setClipInputs} from "./imageViewer_automationModel.js";
 import {registry,presets,presetData} from "./imageViewer_automationRegistry.js";
 
 export const palette = {
@@ -68,6 +68,7 @@ export function changeMode(g,n,kind,confirm) {
     if (!family || !Object.hasOwn(family.options,kind)) throw Error("Unknown node mode");
     const data=registry[kind]?.typed && n.data.type ? {type:n.data.type} : {};
     const next=make(kind,data);
+    if (takesClips(n) && takesClips(next)) setClipInputs(next,n.exposed.length-1);
     Object.assign(next,{id:n.id,x:n.x,y:n.y});
     if (n.name!==builtins[n.kind][0] && !(n.kind==="structured" && n.name===n.data.role)) next.name=n.name;
     if (n.provider) {

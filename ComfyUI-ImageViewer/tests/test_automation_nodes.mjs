@@ -1,3 +1,4 @@
+import {copyNodes,pasteNodes} from "../js/imageViewer_automationClipboard.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {graphHistory} from "../js/imageViewer_automationHistory.js";
@@ -388,4 +389,69 @@ test("Existing Shot nodes and exposed group inputs upgrade without changing unre
     assert.equal(task.data.inputs[0].type,"list:clip");
     assert.equal(ports(group).inputs[0].name,"My shot");
     assert.equal(compile(g).wires[0].in,"clip");
+});
+
+test("Create timeline and Add clips concatenate unequal batches by socket, without repeating singles",async()=>{
+    const timeline=make("timeline"), append=make("append");
+    const g=graph(timeline,append);
+    assert.throws(()=>planRun(g),/at least one clip/);
+    const add=(...files)=>{
+        const src=mediaSource(files),clip=make("createClip");
+        g.nodes.push(src,clip);
+        wire(g,src,clip,"file");
+        return clip;
+    };
+    const opening=add("title"), scenes=add("a","b","c"), tail=add("d","e");
+    wire(g,scenes,timeline,"clip2");
+    wire(g,tail,timeline,"clip3");
+    wire(g,opening,timeline,"clip");
+    assert.deepEqual(ports(timeline).inputs.map(p=>p.id),["clip","clip2","clip3","clip4","fps"]);
+    wire(g,timeline,append,"timeline");
+    wire(g,opening,append,"clip2");
+    wire(g,tail,append,"clip");
+    wire(g,opening,append,"clip3");
+    wire(g,scenes,append,"clip4");
+    editWires(g,[g.wires.find(w=>w.to===append.id && w.in==="clip3")]);
+    const cuts=[];
+    const ops=viewerOperations({
+        post:async(route,data)=>{
+            cuts.push(data.edit.clips.map(c=>c.file));
+            return {otio:"/cut"+cuts.length+".otio"};
+        },
+        request:async()=>({edit:{clips:cuts[0].map(file=>({file}))}}),
+    });
+    assert.equal(await execute(g,{operation:ctx=>ops[ctx.n.kind](ctx)}),"Complete");
+    assert.deepEqual(cuts,[["title","a","b","c","d","e"],
+        ["title","a","b","c","d","e","d","e","title","a","b","c"]]);
+    editWires(g,[g.wires.find(w=>w.to===append.id && w.in==="clip4")]);
+    assert.deepEqual(ports(append).inputs.map(p=>p.id),["timeline","clip","clip2","clip3"]);
+    assert.equal(value(g,timeline),"/cut1.otio");
+    assert.equal(g.runs[append.id],undefined);
+    swapInputs(g,[append]);
+    assert.ok(g.wires.some(w=>w.to===append.id && w.in==="timeline" && w.from===timeline.id));
+    assert.ok(g.wires.some(w=>w.to===append.id && w.in==="clip" && w.from===opening.id));
+    const switched=changeMode(g,timeline,"append");
+    assert.equal(ports(switched).inputs.filter(p=>p.type==="clip").length,4);
+});
+
+test("Copies remap internal wires and isolate parameters, job history and external connections",()=>{
+    const a=make("string"),b=make("join"),c=make("case"),g=graph(a,b,c);
+    wire(g,a,b,"a");wire(g,b,c,"string");
+    b.values.b=" ending";
+    g.runs[b.id]={0:{state:"done"}};
+    const fragment=copyNodes(g,[b,c]);
+    const [d,e]=pasteNodes(g,fragment,40,120);
+    assert.notEqual(d.id,b.id);
+    assert.equal(d.y,b.y+120);
+    assert.deepEqual(g.wires.at(-1),{from:d.id,to:e.id,out:"result",in:"string"});
+    assert.equal(g.wires.length,3);
+    assert.equal(g.runs[d.id],undefined);
+    d.values.b="other";
+    assert.equal(b.values.b," ending");
+    const [outer]=pasteNodes(g,fragment,70,50,true);
+    assert.ok(g.wires.some(w=>w.from===a.id && w.to===outer.id));
+    const other=graph();
+    pasteNodes(other,fragment,5,20,true);
+    assert.equal(other.wires.length,1);
+    assert.equal(other.nodes[0].values.b," ending");
 });

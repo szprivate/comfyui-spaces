@@ -1,5 +1,5 @@
 import {placeholderPort,bindPlaceholders,isDraft,blankCanvas} from "./imageViewer_automationWorkflow.js";
-import {registry,specFor,contract,itemTypes,presetData} from "./imageViewer_automationRegistry.js";
+import {registry,specFor,contract,itemTypes,presetData,clipPort} from "./imageViewer_automationRegistry.js";
 import {groupPorts,compile} from "./imageViewer_automationGroups.js";
 import { scalarTypes, valueSpecs, workflowTypes } from "./imageViewer_automationValues.js";
 // A stage owns a snapshot. Ports are derived from that snapshot, never arbitrary
@@ -179,8 +179,34 @@ export function make(kind, data = {}, name) {
         x: 40, y: 40 };
 }
 
+export const takesClips=n=>n.kind==="timeline" || n.kind==="append";
+
+// Keep socket IDs stable across disconnects and undo. Only trailing empty
+// sockets can disappear. The first clip retains the original "clip" ID.
+export function setClipInputs(n,count) {
+    n.exposed=Array.from({length:count},(_,i)=>clipPort(i+1).id);
+    if (n.kind==="timeline") n.exposed.push("fps");
+    else n.exposed.unshift("timeline");
+}
+export function syncClipInputs(doc) {
+    for (const n of doc.nodes.filter(takesClips)) {
+        const used=new Set(doc.wires.filter(w=>w.to===n.id).map(w=>w.in));
+        let last=0;
+        for (let i=1;i<n.exposed.length;i++) {
+            const id=clipPort(i).id;
+            if (used.has(id) || n.locked.includes(id) || n.values[id]) last=i;
+        }
+        const count=Math.max(2,last+1);
+        if (count!==n.exposed.length-1) setClipInputs(n,count);
+    }
+}
+
 export function ports(node) {
     const spec = describe(node.kind, node.data);
+    if (takesClips(node) && node.exposed.length>3) {
+        const extra=Array.from({length:node.exposed.length-3},(_,i)=>clipPort(i+3));
+        spec.inputs.splice(spec.inputs.findIndex(p=>p.id==="clip2")+1,0,...extra);
+    }
     if (node.kind === "workflow") {
         for (const id of node.outputs) if (!spec.outputs.some(p => p.id === id) && Object.hasOwn(node.data.graph, id))
             spec.outputs.push(out(id, node.data.graph[id].class_type + " #" + id));
@@ -259,6 +285,8 @@ export function order(doc, complete = true) {
         if (complete) {
             if (n.outputs.length !== outputs.length || n.exposed.length !== inputs.length)
                 throw Error("Some controls on " + n.name + " no longer exist. Update the source.");
+            if (takesClips(n) && !inputs.some(p=>p.type==="clip" && (used.has(p.id) || n.values[p.id])))
+                throw Error(n.name+" needs at least one clip");
             if (n.kind === "merge" && (!used.has("then") || !used.has("else")))
                 throw Error("Connect both branches to " + n.name);
             if (n.kind === "if" && !Object.hasOwn(branchTests,n.data.operator ?? "equals"))
@@ -293,6 +321,7 @@ export function connect(doc, wire) {
     const wires = doc.wires.filter(w => w.to !== wire.to || w.in !== wire.in).concat(wire);
     order({ ...doc, wires }, false);
     doc.wires = wires;
+    syncClipInputs(doc);
     invalidate(doc, wire.to);
 }
 

@@ -148,6 +148,16 @@ Navigation matches the [Comp node graph](comp-reference.md#the-node-graph). Drag
 
 **Shift-drag** from empty canvas to select every node the box touches. Hold **Ctrl** or **Cmd** with **Shift** to add to your selection. Drag a selected header to move the group.
 
+**Alt-drag** a node or selected group to duplicate it. Press **Esc** during the drag to cancel. With the canvas focused, use the **Edit** menu or the shortcuts below. Copies retain parameters and wires between selected nodes. They start with fresh run history.
+
+| Action | Shortcut |
+| --- | --- |
+| Copy selected nodes | **Ctrl/Cmd+C** |
+| Cut selected nodes | **Ctrl/Cmd+X** |
+| Paste at the pointer, including in another Automation tab | **Ctrl/Cmd+V** |
+| Paste with incoming wires from the same graph | **Ctrl/Cmd+Shift+V** |
+| Duplicate in place with a small offset | **Ctrl/Cmd+D** |
+
 Select one or more nodes and press **Delete** or **Backspace**, or choose **Remove** in its inspector. This removes its wires and clears results that depend on it. The original source files and approved library copies stay intact.
 
 - Right-click a History selection or selected Edit clips to create an automation from them. Edit supplies whole source files in cut order. Trims, retimes and transitions stay in the original cut.
@@ -184,6 +194,14 @@ An item travels down a wire once per row. **Collect** turns the ordered rows int
 | Build a cut | Connect **Create clip → Trim clip → Create timeline**. **Arrange timeline** takes each clip number once, starting at 1. **Add clips** and **Arrange timeline** save copies. Open the OTIO in Edit to refine it. |
 
 Still proxy, masks, Paint operations and RGB difference use display-referred images. Use Comp for HDR finishing. **Measure difference** compares equal-size images pixel by pixel. It measures a change in the same framing and cannot judge continuity across camera angles.
+
+### Connect multiple clips
+
+Choose **Edit → Clip** in the node library to add **Create clip**. Connect its output to **Clip 1** on **Create timeline**. Connect another clip to **Clip 2** and a new socket appears. You can also drag a wire onto the node header to fill the first free compatible input.
+
+The cut follows socket order from top to bottom. Empty sockets are skipped. Each socket accepts a single clip or a batch from **Create clip**. For example, connect a title card to **Clip 1**, five storyboard panels to **Clip 2** and an end card to **Clip 3** for a seven-clip timeline. **Shift+X** swaps the first two clip connections.
+
+To extend a cut, choose **Add clips** as the Timeline node’s mode. Connect the existing cut to **Timeline** and the new clips to the numbered inputs. The result is a new timeline with the original clips first.
 
 ### Logic and loops
 
