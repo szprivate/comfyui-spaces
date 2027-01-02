@@ -6,6 +6,7 @@
 *{box-sizing:border-box}html{color-scheme:dark}body{margin:0;color:#ebedef;background:#151619;font:14px/1.5 system-ui;min-height:calc(100vh - 80px)}
 main{width:min(1150px,91%);margin:40px auto}header{display:flex;align-items:center;gap:14px;margin-bottom:26px}
 h1{font-size:28px;letter-spacing:-1px;font-weight:400;margin:0}img{width:53px}
+#running-version:not([hidden]){display:block;color:#a8adb8;margin-top:24px;overflow-wrap:anywhere;user-select:text}
 #state{display:flex;align-items:center;gap:10px;overflow-wrap:anywhere;color:#cdd3db}
 #state:before{content:'';flex:none;width:9px;height:9px;background:#ffc26b;border-radius:50%}
 #state.error:before{background:#ff8383}details{margin-top:24px;padding-top:16px;border-top:1px solid #363940}
@@ -148,7 +149,9 @@ form>fieldset>small{display:block;margin-top:5px}
 </fieldset>
 <label>Extra arguments as JSON<input name="args" placeholder='["--lowvram"]'></label>
 <footer><button type="submit">Save and connect</button><button type="button">Open engine log</button></footer>
-</form></details></main></div>
+</form></details>
+<small id="running-version" hidden></small>
+</main></div>
 <dialog id="setup" aria-labelledby="setup-title">
 <h2>Spaces &nbsp; / &nbsp; Desktop setup</h2>
 <h3 id="setup-title">Install a new ComfyUI build</h3>

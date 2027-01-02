@@ -439,7 +439,10 @@ byId('install').onclick = async () => {
         byId('cancel').hidden = true;
     }
 };
-window.launcher.options().then(({parent,devices,node,first,application,wizard,clients,installed,revision}) => {
+window.launcher.options().then(({parent,devices,node,first,application,wizard,clients,installed,revision,checkout}) => {
+    const running = byId('running-version');
+    running.textContent = ['Spaces', revision || 'Revision unavailable', checkout].join(' · ');
+    running.hidden = false;
     destination.value = parent;
     offerAgent = first || wizard;
     for (const [value,name] of Object.entries(devices)) hardware.add(new Option(name,value));

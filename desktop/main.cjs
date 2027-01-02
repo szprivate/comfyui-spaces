@@ -11,6 +11,7 @@ const {installApplication,locations,sourceRevision,installedRevision} = require(
 const agentSetup = require('./agent-setup.cjs');
 const mcpClients = require('./mcp-clients.cjs');
 const {prepare} = require('./prepare.cjs');
+const {installMenu} = require('./menu.cjs');
 const {allowedPopup} = require('./windows.cjs');
 const {AyonSession,actions} = require('./ayon.cjs');
 const ayon = process.env.SPACES_AYON_SESSION ? new AyonSession(process.env.SPACES_AYON_SESSION) : null;
@@ -72,7 +73,6 @@ function showLauncher(edit = false, page = 'engine') {
     }
     launcher = new BrowserWindow({title,width:1060,height:800,minWidth:470,minHeight:520,backgroundColor:'#151619',
         webPreferences:{...secure,preload:path.join(__dirname,'preload.cjs')}});
-    launcher.removeMenu();
     launcher.on('resize',prefs.resize);
     launcher.on('closed',prefs.close);
     launcher.webContents.on('will-navigate', e => e.preventDefault());
@@ -148,20 +148,18 @@ async function startAgent(address) {
 // A healthy server can be running the regular Spaces extension. Check the
 // rendered control too, including after reloads and frontend redirects.
 const graphSelector = `document.querySelector('comfyui-image-viewer-panel')?.shadowRoot?.querySelector('.ws-comfyGraph')`;
-async function checkGraph(win, address, toggle = false) {
+async function checkGraph(win, address) {
     if (win.isDestroyed()) return;
-    const available = await win.webContents.executeJavaScript(toggle
-        ? `(() => { const b = ${graphSelector}; b?.click(); return !!b; })()`
-        : `new Promise(resolve => {
-            const until = Date.now() + 60000;
-            function check() {
-                if (${graphSelector}) return resolve(true);
-                const root = document.querySelector('comfyui-image-viewer-panel')?.shadowRoot;
-                if (root?.querySelector('.ws-rail .ws-history') || Date.now() >= until) return resolve(false);
-                setTimeout(check, 250);
-            }
-            check();
-        })`).catch(() => null);
+    const available = await win.webContents.executeJavaScript(`new Promise(resolve => {
+        const until = Date.now() + 60000;
+        function check() {
+            if (${graphSelector}) return resolve(true);
+            const root = document.querySelector('comfyui-image-viewer-panel')?.shadowRoot;
+            if (root?.querySelector('.ws-rail .ws-history') || Date.now() >= until) return resolve(false);
+            setTimeout(check, 250);
+        }
+        check();
+    })`).catch(() => null);
     if (available !== false || win.isDestroyed() || win !== workspace) return;
     const {response} = await dialog.showMessageBox(win, {
         type:'warning', message:'ComfyUI Graph is missing from this workspace',
@@ -302,7 +300,8 @@ ipcMain.handle('setup-options', async event => {
     if (event.sender !== launcher?.webContents) return;
     return {parent:path.join(app.getPath('home'),'ComfyUI-Installs'),devices:targets[process.platform],
         installed:installingApp ? await installedRevision(target) : null,
-        revision:installingApp ? await sourceRevision() : '',
+        revision:checkout === target.code ? await installedRevision(target).catch(() => null) : await sourceRevision(),
+        checkout,
         clients:mcpClients.choices(), application:installingApp ? target.folder : null, wizard:process.argv.includes('--setup-build') || installingApp,
         node:process.env.SPACES_NODE_VERSION, first:!workspace && (process.argv.includes('--setup-build') || process.argv.includes('--install') || (!isExtension && !installations.size))};
 });
@@ -400,7 +399,7 @@ ipcMain.handle('scan-builds', async (event, choose) => {
 });
 ipcMain.on('settings-page',(e,page)=>{
     if (e.sender === launcher?.webContents) prefs.select(page);
-    if (e.sender === workspace?.webContents && ['workspace','agent','hotkeys'].includes(page))
+    if (e.sender === workspace?.webContents && ['engine','workspace','agent','hotkeys'].includes(page))
         showLauncher(true,page);
 });
 ipcMain.on('launch',(e,c) => { if (e.sender === launcher?.webContents) launch(c); });
@@ -429,25 +428,6 @@ app.whenReady().then(async () => {
         catch (e) { dialog.showErrorBox('Build scan failed', e.message); edit = true; }
         if (installations.size > 1) edit = true;
     }
-    Menu.setApplicationMenu(Menu.buildFromTemplate([
-        {label:title,submenu:[
-            {label:'About Spaces',click:async () => {
-                const installed = checkout === target.code;
-                const revision = installed ? await installedRevision(target) : await sourceRevision();
-                dialog.showMessageBox({message:'Spaces',type:'info',
-                    detail:[installed ? 'Installed app' : 'Running from checkout',revision,checkout].filter(Boolean).join('\n')});
-            }},
-            {type:'separator'},
-            {label:'Choose ComfyUI installation…',click:()=>showLauncher(true)},
-            {label:'Toggle ComfyUI Graph',accelerator:'CmdOrCtrl+Shift+G',click:() => {
-                if (!workspace) return;
-                workspace.focus();
-                checkGraph(workspace,settings.address,true);
-            }},
-            {label:'Engine settings…',accelerator:'CmdOrCtrl+,',click:()=>showLauncher(true)},
-            {label:'Connect / start engine',click:()=>launcher ? launch(settings) : showLauncher()},
-            {label:'Open engine log',click:log}, {type:'separator'}, {role:'quit'}]},
-        {role:'editMenu'}, {role:'viewMenu'}, {role:'windowMenu'}
-    ]));
+    installMenu({Menu,app,BrowserWindow}, () => showLauncher(true));
     if (!quitting) showLauncher(edit && !(process.argv.includes('--resume-build') && !first && installations.has(settings.installation)));
 });

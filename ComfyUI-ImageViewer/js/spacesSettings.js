@@ -184,7 +184,7 @@ function reveal(name) {
     showPage(name);
     pane.focus();
 }
-export function openPreferences(name = "workspace") {
+export function openPreferences(name = window.spacesPreferences ? "engine" : "workspace") {
     if (window.spacesPreferences) window.spacesPreferences.open(name);
     else reveal(name);
 }

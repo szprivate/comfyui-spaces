@@ -4,7 +4,7 @@
   "license": "GPL-3.0-only",
   "private": true,
   "main": "main.cjs",
-  "scripts": { "start": "electron .", "test": "node --test engine.test.cjs installer.test.cjs application.test.cjs mcp-clients.test.cjs ayon.test.cjs" },
+  "scripts": { "start": "electron .", "test": "node --test menu.test.cjs engine.test.cjs installer.test.cjs application.test.cjs mcp-clients.test.cjs ayon.test.cjs" },
   "engines": { "node": ">=22.12.0" },
   "dependencies": { "electron": "45.8.3" }
 }

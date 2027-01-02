@@ -122,6 +122,14 @@ export const UIMixin = {
         if (this._paintOn && this.paintKeyDown && this.paintKeyDown(e)) return;
         // Comp's keys, while the focus is in the comp's graph, Layers, Properties or picture (imageViewer_compPanel.js).
         if (this._cpOn && this.compKeyDown && this.compKeyDown(e)) return;
+        // Let Paint and Comp handle Ungroup before the desktop Graph shortcut.
+        if (this.comfyGraphPanel && this.isViewerVisible() && (e.ctrlKey || e.metaKey) &&
+            e.shiftKey && !e.altKey && e.key.toLowerCase() === "g") {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (!e.repeat) this.togglePanelDocked("comfyGraph");
+            return;
+        }
         // Walking a world takes the keyboard (imageViewer_world3d.js).
         if (this._model3d && this._model3d.walking) return;
         // The file browser's list is a focusable widget: while it has the focus

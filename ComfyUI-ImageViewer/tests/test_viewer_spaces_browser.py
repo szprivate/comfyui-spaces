@@ -309,6 +309,24 @@ class ViewerSpacesTests(unittest.TestCase):
         self.assertTrue(pg.evaluate("!!__panel.engineBadge && !!__panel.comfyGraphPanel"))
         self.assertEqual(self.errors, [])
 
+    def test_desktop_settings_and_graph_without_native_menu(self):
+        pg = self.page(desktop_host=True)
+        pg.set_default_timeout(4500)
+        pg.evaluate("""() => {
+            for (const p of document.querySelectorAll('comfyui-image-viewer-panel')) if (p !== __panel) p.remove();
+            window.spacesPreferences = {open: page => { window.settingsPage = page }};
+            __send("Desk","Shots");
+            __panel.setPanelDocked("comfyGraph",false);
+        }""")
+        pg.locator(".space-menubar .space-tools:visible").click()
+        pg.locator(".previz-menu-item:visible", has_text="Engine settings").click()
+        self.assertEqual(pg.evaluate("settingsPage"), "engine")
+        pg.keyboard.press("Control+Shift+g")
+        self.assertTrue(pg.evaluate("__panel.isPanelFront('comfyGraph')"))
+        pg.keyboard.press("Meta+Shift+g")
+        self.assertFalse(pg.evaluate("__panel.isPanelDocked('comfyGraph')"))
+        self.assertEqual(self.errors, [])
+
     def test_browser_has_no_desktop_controls(self):
         pg = self.page()
         self.assertEqual(pg.locator(".ws-comfyGraph").count(), 0)
