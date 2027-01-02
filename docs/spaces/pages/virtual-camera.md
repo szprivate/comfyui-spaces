@@ -69,7 +69,7 @@ Choose **Load scene** and wait for **Scene ready**. Keep the headset’s safety 
 
 | View | What you see |
 | --- | --- |
-| **AR environment → Room-tracked box** (default AR) | A tabletop scene cropped to a box in your room. Walk around it to see other angles. |
+| **AR environment → Room-tracked box** (default AR) | Look through the active Spaces camera inside a box anchored in your room. |
 | **AR environment → Full scene** | The scene fills your view. Your room shows through gaps. |
 | **VR camera → Full scene + frame** (default VR) | The same handheld camera frame in an immersive scene with its own background. |
 | **VR camera → Handheld monitor** | A separate viewfinder you can hold and move independently of your head. |
@@ -78,14 +78,27 @@ Choose the view **before** entering AR or VR. **Stream desktop** sends a flat im
 
 ### Adjust the AR boundary
 
-1. Select **Room-tracked box** under **AR environment**, then **Enter AR**. The scene fits inside a box 1.3 metres ahead of you.
-2. Press **A** or select **Controls**, then **Boundary**. Point at **−** or **+** and pull the trigger to resize, rotate or move the box. **Show edges** hides or reveals its outline. The crop stays active either way.
-3. Select **Done** or press **B**. Move the model with the triggers or sticks to bring different parts into the box. The box stays in the room as you move.
-4. **Reset box** restores the default size and places the box in front of you again. **Fit scene** also fits the model back inside. Stop recording before fitting.
+Select **Room-tracked box** under **AR environment**, then **Enter AR**. The box appears 1.3 metres ahead. It acts as a window into the scene, so you can see distant subjects and preview camera moves, zoom and lens shift. Moving its edges changes the visible area in the headset. The saved shot keeps its full frame.
 
-![Room-tracked box dimensions, rotation, position and edges](../images/quest-boundary.png)
+**Grab an edge** with setup closed and recording stopped. Reach for an edge or point at it from a distance. When it lights up mint, hold the trigger or pinch. The held edge turns amber.
 
-The crop lasts for this session and affects only the headset preview. The box uses the headset’s natural stereo view to stay aligned with the room. Focal length and film shift still affect the recorded shot. Choose **Full scene** for a through-the-lens preview. The box does not detect walls or replace the Quest safety boundary.
+- **One edge** — drag to resize the two faces that meet at the edge. The opposite edge stays put.
+- **Two edges** — grab another edge with your other hand. Move both hands together to reposition the box, turn them around each other to rotate it horizontally, or spread them apart to enlarge it. Bring them closer to shrink it.
+- Release to leave the box in place. To move the scene separately, start a left-trigger drag away from the edges.
+
+**Recenter** by facing the desired direction and holding the Meta button. When Quest Browser reports the reset, Spaces brings the box and scene together in front of you, keeping the size and rotation. If the browser misses the reset, press **A → Boundary → Recenter**.
+
+![Boundary setup with Recenter, Reset box, Fit scene and Camera view](../images/quest-boundary.png)
+
+Open **Controls → Boundary** for precise adjustments. **Show edges** controls the outline and edge grabs. Turning it off keeps the crop active.
+
+| Command | Result |
+| --- | --- |
+| **Reset box** | Restore the default box in front of you and leave the scene in place. |
+| **Fit scene** | Switch to a tabletop overview. The six sides cut through the geometry so you can inspect a section of the model. |
+| **Camera view** | Return to the active camera’s starting pose and lens. Switching cameras also exits the tabletop overview. |
+
+The box lasts for this session. It does not detect walls or replace the Quest safety boundary.
 
 ### Frame and record
 
@@ -95,7 +108,7 @@ The small caption above the frame shows the active camera name and Spaces timeco
 
 1. Hold the controllers comfortably in front of you, even at waist height. The first tracked position centres the frame. To centre it again, point away from the buttons and tap the left trigger. With **Both controllers**, move the pair together to aim and raise one hand to roll. The controls rotate with the frame. Choose **Headset** to follow your gaze or either grip to aim with one hand.
 2. Point at **REC** and pull a trigger or pinch. Select **STOP** to save. With camera controls closed, the right trigger away from the buttons is a shortcut for both actions. A red rim indicates recording. Squeeze the left grip to save a still pose.
-3. **Hide frame** removes the outline while tracking continues. Select **Show frame** to restore it. In full-scene mode, hold the right grip to magnify the view for inspection. This leaves the recorded focal length unchanged.
+3. **Hide frame** removes the outline while tracking continues. Select **Show frame** to restore it. In camera view, hold the right grip to magnify the view for inspection. This leaves the recorded focal length unchanged.
 
 ### Move during a take
 
@@ -109,7 +122,7 @@ Press **A** on the right controller or select **Controls** above the frame. The 
 
 ### Switch cameras and calibrate
 
-Press **A** in AR or VR. Use **‹ Camera** and **Camera ›** to cycle through perspective cameras. In full-scene mode Spaces switches to the selected camera’s position, orientation and lens. The room-tracked box keeps its placement when you switch cameras. Cameras with an aim target, orthographic cameras and referenced cameras are unavailable for handheld tracking.
+Press **A** in AR or VR. Use **‹ Camera** and **Camera ›** to cycle through perspective cameras. In a framed view Spaces switches to the selected camera’s position, orientation and lens. The room-tracked box keeps its placement when you switch cameras. Cameras with an aim target, orthographic cameras and referenced cameras are unavailable for handheld tracking.
 
 Select **+ New** to create a camera at the current framing, including the lens and mount, and start using it immediately. Stop recording before switching or creating cameras. You can stay in the headset.
 

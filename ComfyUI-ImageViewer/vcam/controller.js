@@ -330,7 +330,6 @@ async function enterVR(passthrough) {
     if(passthrough) renderer.setClearColor(0,0);
     renderer.xr.enabled=true;
     renderer.xr.setReferenceSpaceType("local");
-    const space=await xr.requestReferenceSpace("local");
     const scene=new T.Scene(), camera=new T.PerspectiveCamera(), world=new T.Group();
     world.visible=false;
     const content=framed && !stream ? new T.Group() : world;
@@ -341,8 +340,7 @@ async function enterVR(passthrough) {
     const fill=new T.HemisphereLight(0xffffff,0x989eb0,1.7);
     scene.add(world,fill);
     const placement=framed && !stream ? roomPlacement(T,world,settings.startCamera,settings.scale) : null;
-    const crop=bounded ? roomCrop(T) : null;
-    if(crop) placement.reset();
+    const crop=bounded ? roomCrop(T,placement) : null;
     const shotBackground=new T.Color(0x191d22);
     scene.background=passthrough ? null : shotBackground;
     const textures=stream ? [] : snapshots.map(snapshot=>scoutTexture(T,snapshot));
@@ -354,7 +352,7 @@ async function enterVR(passthrough) {
         playback=nextWorld;
         objects=playback.objects;
         content.add(playback.root);
-        if(placement && next.header.refit && (crop || !settings.startCamera)) {
+        if(placement && next.header.refit && !placement.cameraView) {
             placement.reset();
             crop?.reset();
         }
@@ -373,8 +371,8 @@ async function enterVR(passthrough) {
     const texture=new T.Texture($("image"));
     texture.colorSpace=T.SRGBColorSpace;texture.minFilter=T.LinearFilter;texture.generateMipmaps=false;
     const hud=framed ? new T.Scene() : scene;
-    if(crop) hud.add(crop.guide);
-    const optics=placement ? roomLens(T,hud) : null;
+    if(crop) hud.add(crop.guide,crop.handles);
+    const optics=placement ? roomLens(T,hud,crop) : null;
     const director=framed ? directorFrame(T) : null;
     if(framed) hud.add(director.frame);
     const display=framed ? new T.Object3D() : new T.Mesh(new T.PlaneGeometry(1,1),
@@ -390,10 +388,16 @@ async function enterVR(passthrough) {
     // frame or handheld monitor. Both eyes see the same head-relative panel.
     const setup=new T.Group();
     hud.add(setup);
+    let recenterPending=false;
     let calibrateAt=0, cameraVersion=settings.cameraVersion||0;
     const lensHud=createLensHud(T,setup,msg=>{
         if(msg.action==="calibrate") calibrateAt=lastFrame+2000;
         else if(msg.action==="done") editing=false;
+        else if(msg.action==="recenterBox") recenterPending=true;
+        else if(msg.action==="cameraView") {
+            placement.startAt(settings.startCamera,settings.scale);
+            recenterPending=true;
+        }
         else if(msg.action==="refit") {placement.reset();crop.reset();resetCamera();}
         else send(msg);
     },crop);
@@ -466,6 +470,10 @@ async function enterVR(passthrough) {
     on("selectstart",({inputSource:input})=>{
         // A missed adjustment must never start a take or grab the model.
         if(editing) {lensHud.press(input);return;}
+        // Direct edge contact takes priority over a ray that happens to
+        // cross the HUD. A distant pointer still respects visible buttons.
+        if(!moving.size && !settings.recording && crop?.press(input)) return;
+        if(crop?.grabbing) return;
         if(!moving.size && (buttons?.press(input) || transport.press(input))) return;
         // Start a grab with the left trigger. Add the right to scale or
         // rotate. A right trigger on its own remains the record shortcut.
@@ -478,6 +486,7 @@ async function enterVR(passthrough) {
         else record();
     });
     on("selectend",({inputSource:input})=>{
+        crop?.release(input);
         lensHud.release(input);
         transport.release(input);
         if(moving.delete(input)) {
@@ -489,7 +498,7 @@ async function enterVR(passthrough) {
     if(framed) {
         hint.visible=beam.visible=false;
         on("squeezestart",({inputSource})=>{
-            if(editing) return;
+            if(editing || crop?.grabbing) return;
             if(moving.size) {moving.clear();placement.reset();crop?.reset();resetCamera();}
             else if(inputSource.handedness==="left" && canCapture) send({action:"still"});
             else if(inputSource.handedness==="right") inspecting=inputSource;
@@ -522,18 +531,30 @@ async function enterVR(passthrough) {
         xr=null;send({action:"preview",mode:"standby"});
     },{once:true});
     await renderer.xr.setSession(xr);
+    const space=renderer.xr.getReferenceSpace();
+    // Quest owns the Meta button. Use the renderer’s WebXR reset notification
+    // and wait for a tracked pose in the new coordinates before moving anything.
+    if(crop) space.addEventListener("reset",()=>{recenterPending=true;},{signal:actions.signal});
     send({action:"preview",mode:stream?"desktop":framed?"ar-local":"local"});
     origin=null;
     renderer.setAnimationLoop((t,frame)=>{
         if (!frame || !xr) return;
         const head=frame.getViewerPose(space);
         if (!head) return;
+        if(recenterPending) {
+            recenterPending=false;
+            for(const input of moving) placement.select(input,false);
+            moving.clear();
+            leftDown=null;
+            crop.recenter(head.transform);
+            resetCamera();
+        }
         if(cameraVersion!==(settings.cameraVersion||0)) {
             cameraVersion=settings.cameraVersion||0;
             origin=null;
             calibrateAt=0;
             resetCamera();
-            if(!crop) placement?.startAt(settings.startCamera,settings.scale);
+            placement?.startAt(settings.startCamera,settings.scale);
         }
         let calibrationHint="";
         if(calibrateAt) {
@@ -561,7 +582,7 @@ async function enterVR(passthrough) {
         const pressed=(rightPad?.buttons[4]?.pressed?1:0)|(rightPad?.buttons[5]?.pressed?2:0);
         const down=pressed & ~faceButtons;
         faceButtons=pressed;
-        if(down && !moving.size && !held) editing=!(down&2);
+        if(down && !moving.size && !held && !crop?.grabbing) editing=!(down&2);
         setup.visible=editing;
         if(editing) {
             setup.quaternion.copy(head.transform.orientation);
@@ -591,7 +612,6 @@ async function enterVR(passthrough) {
                 const pose=wrist ? frame.getJointPose(wrist,space) : frame.getPose(input.gripSpace||input.targetRaySpace,space);
                 return pose?.transform.position;
             },dt);
-            if(world.visible) crop?.update(head.transform);
         }
         const poseOf=hand=>{
             // Touch and hand tracking can briefly expose two sources per side.
@@ -612,7 +632,7 @@ async function enterVR(passthrough) {
             : paired ? rig.sample(left,rightGrip) : source==="head" ? head.transform : grips[0];
         if(framed) placeFrame(display,head.transform,settings.aspect,expanded);
         else showHint(head.transform,calibrationHint || paired && !tracked && "Hold both hands apart in front of you");
-        if(!moving.size && tracked) {
+        if(!moving.size && !crop?.grabbing && tracked) {
             // Stick sensitivity affects navigation only. Keep real-world
             // tracking, grab gestures and the units-per-metre scale intact.
             const ahead=new T.Vector3(0,0,-1).applyQuaternion(head.transform.orientation);
@@ -640,7 +660,7 @@ async function enterVR(passthrough) {
             }
             filtered=cameraPose;
         }
-        if(cameraPose && t-lastSent>=8) {
+        if(cameraPose && !crop?.grabbing && t-lastSent>=8) {
             lastSent=t;
             const pose=placement ? sceneCameraPose(T,world,cameraPose) : framed ?
                 {p:cameraPose.position.clone().add(offset).toArray(),q:cameraPose.orientation.clone().premultiply(travelRotation).toArray()} :
@@ -656,17 +676,22 @@ async function enterVR(passthrough) {
                 else if(!rightGrip) reason="Right grip missing · bring it into view";
                 else reason="Hold the grips in front of you and apart";
             }
-            showHint(head.transform,reason || calibrationHint);
+            showHint(head.transform,!crop?.grabbing && (reason || calibrationHint));
             if(placement) {
                 followCamera(T,content,mountPose);
                 scene.environmentRotation.setFromQuaternion(world.quaternion.clone().multiply(content.quaternion));
             }
             const boundary=projectBoundary(T,mount,head.transform,cameraPose || head.transform,display);
-            director.frame.visible=!editing;
-            if(!editing) caption.update(display,clock);
-            if(!editing) buttons.update(display,inputs,frame,space,settings.recording,outline,canCapture || settings.recording);
-            transport.update(head.transform,inputs,frame,space,clock,editing || settings.recording || !!moving.size);
-            optics?.draw(renderer,scene,head,settings,display,world.scale.x,boundary,crop,editing);
+            director.frame.visible=!editing && !crop?.grabbing;
+            if(director.frame.visible) caption.update(display,clock);
+            if(director.frame.visible) buttons.update(display,inputs,frame,space,settings.recording,outline,canCapture || settings.recording);
+            transport.update(head.transform,inputs,frame,space,clock,!director.frame.visible || settings.recording || !!moving.size);
+            if(crop && world.visible) {
+                const locked=editing || settings.recording || moving.size || inspecting;
+                crop.update(head.transform,locked ? [] : inputs,frame,space,
+                    input=>!crop.grabbing && (buttons.targeted(input) || transport.targeted(input)));
+            }
+            optics?.draw(renderer,scene,head,settings,display,world.scale.x,boundary,editing);
             renderer.render(hud,camera);
             return;
         }

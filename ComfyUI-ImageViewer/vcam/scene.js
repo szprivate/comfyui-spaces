@@ -179,17 +179,75 @@ export function followCamera(T,content,pose) {
 
 // The model and the crop start together, then move independently in WebXR
 // local coordinates. Neither the camera rig nor an animated parent owns the box.
-function tabletopPose(T,head) {
+function boxPose(T,head,cameraView=false) {
     const forward=new T.Vector3(0,0,-1).applyQuaternion(head.orientation);
     forward.y=0;
     if(forward.lengthSq()<.001) forward.z=-1;
     forward.normalize();
     const center=forward.clone().multiplyScalar(1.3).add(head.position);
-    center.y-=.35;
+    center.y-=cameraView ? .065 : .35;
     return {center,yaw:Math.atan2(-forward.x,-forward.z)};
 }
 
-export function roomCrop(T) {
+// Pick in metres, not in the non-uniformly scaled box's local space.
+// Near grabs use the pinch centre or grip. Distant grabs keep their ray
+// distance until release, even when the pointer leaves the original edge.
+function edgePointer(T,input,frame,space,grab) {
+    if(!grab || grab.near) {
+        const joint=name=>{
+            const id=input.hand?.get(name);
+            return id && frame.getJointPose(id,space)?.transform.position;
+        };
+        const finger=joint("index-finger-tip"), thumb=joint("thumb-tip");
+        const grip=input.gripSpace && frame.getPose(input.gripSpace,space)?.transform.position;
+        const point=finger ? new T.Vector3().copy(finger).lerp(thumb || finger,.5) :
+            grip && new T.Vector3().copy(grip);
+        if(grab) return point;
+        const ray=input.targetRaySpace && frame.getPose(input.targetRaySpace,space)?.transform;
+        return {point,ray};
+    }
+    const ray=frame.getPose(input.targetRaySpace,space)?.transform;
+    return ray && new T.Vector3(0,0,-grab.distance).applyQuaternion(ray.orientation).add(ray.position);
+}
+
+function edgePicker(T,guide) {
+    const positions=guide.geometry.attributes.position;
+    const a=new T.Vector3(), b=new T.Vector3(), closest=new T.Vector3(), along=new T.Vector3();
+    const line=new T.Line3(a,b), pointer=new T.Ray();
+    return ({point,ray})=>{
+        if(!point && !ray) return;
+        if(ray) {
+            pointer.origin.copy(ray.position);
+            pointer.direction.set(0,0,-1).applyQuaternion(ray.orientation);
+        }
+        let best,score=Infinity;
+        for(let i=0;i<positions.count;i+=2) {
+            a.fromBufferAttribute(positions,i).applyMatrix4(guide.matrixWorld);
+            b.fromBufferAttribute(positions,i+1).applyMatrix4(guide.matrixWorld);
+            const reach=point && line.closestPointToPoint(point,true,closest).distanceTo(point);
+            const near=reach!=null && reach<.065;
+            let distance, error;
+            if(near) error=reach-1;
+            else {
+                if(!ray) continue;
+                const gap=pointer.distanceSqToSegment(a,b,along,closest);
+                distance=along.distanceTo(pointer.origin);
+                const radius=T.MathUtils.clamp(distance*.025,.018,.075);
+                if(distance<.05 || gap>radius*radius) continue;
+                error=gap/(radius*radius)+distance*.001;
+            }
+            if(error>=score) continue;
+            score=error;
+            // Each edge has two fixed signs and one free axis.
+            const signs=new T.Vector3().fromBufferAttribute(positions,i)
+                .add(new T.Vector3().fromBufferAttribute(positions,i+1));
+            best={near,distance,signs,point:near ? point : along.clone()};
+        }
+        return best;
+    };
+}
+
+export function roomCrop(T,placement) {
     const box=new T.BoxGeometry();
     const guide=new T.LineSegments(new T.EdgesGeometry(box),new T.LineBasicMaterial({
         color:0x83f0d7,transparent:true,opacity:.55,depthTest:false,depthWrite:false
@@ -208,19 +266,116 @@ export function roomCrop(T) {
         {label:"Show edges",initial:1,min:0,max:1,step:1,options:true}
     ];
     let anchor, values;
+    const pick=edgePicker(T,guide), hover=new Map(), grabs=new Map();
+    const up=new T.Vector3(0,1,0), handles=new T.Group();
+    for(let i=0;i<2;i++) {
+        const bar=new T.Mesh(new T.BoxGeometry(),new T.MeshBasicMaterial({
+            transparent:true,depthTest:false,depthWrite:false,toneMapped:false
+        }));
+        bar.renderOrder=9900;
+        bar.visible=false;
+        handles.add(bar);
+    }
+    let start;
+    function rebase() {
+        // Switching between one and two grabs must never jump or accumulate drift.
+        for(const hit of grabs.values()) hit.from=hit.point.clone();
+        start=grabs.size ? {center:guide.position.clone(),rotation:guide.quaternion.clone(),
+            size:guide.scale.clone(),angle:values[3]} : null;
+    }
+    function press(input) {
+        const hit=hover.get(input);
+        if(!hit || grabs.size===2 || grabs.has(input)) return false;
+        grabs.set(input,hit);
+        hover.delete(input);
+        rebase();
+        return true;
+    }
+    function release(input) {
+        if(grabs.delete(input)) rebase();
+    }
+    function drag() {
+        const [a,b]=grabs.values();
+        const center=start.center.clone(), size=start.size.clone();
+        if(!b) {
+            // Drag both faces that meet at the edge, fixing the opposite edge.
+            const delta=a.point.clone().sub(a.from).applyQuaternion(start.rotation.clone().invert());
+            size.add(delta.multiply(a.signs)).clampScalar(.1,10);
+            center.add(delta.subVectors(size,start.size).multiply(a.signs).multiplyScalar(.5)
+                .applyQuaternion(start.rotation));
+        } else {
+            const before=b.from.clone().sub(a.from), after=b.point.clone().sub(a.point);
+            const ratio=before.length()<.08 ? 1 : T.MathUtils.clamp(after.length()/before.length(),
+                .1/Math.min(size.x,size.y,size.z),10/Math.max(size.x,size.y,size.z));
+            const angle=Math.min(Math.hypot(before.x,before.z),Math.hypot(after.x,after.z))<.08 ? 0 :
+                Math.atan2(before.z,before.x)-Math.atan2(after.z,after.x);
+            size.multiplyScalar(ratio);
+            center.sub(a.from.clone().lerp(b.from,.5)).multiplyScalar(ratio).applyAxisAngle(up,angle)
+                .add(a.point.clone().lerp(b.point,.5));
+            values[3]=T.MathUtils.euclideanModulo(start.angle+T.MathUtils.radToDeg(angle)+180,360)-180;
+        }
+        size.toArray(values);
+        center.sub(anchor.center).applyAxisAngle(up,-anchor.yaw).clampScalar(-10,10);
+        values[4]=center.x;values[5]=center.y;values[6]=-center.z;
+    }
+    function highlight(inputs,frame,space,overHud) {
+        hover.clear();
+        guide.updateMatrixWorld();
+        for(const input of inputs) {
+            if(grabs.has(input)) continue;
+            const hit=pick(edgePointer(T,input,frame,space));
+            if(hit && (hit.near || !overHud?.(input))) hover.set(input,hit);
+        }
+        const targets=[...grabs.values(),...hover.values()];
+        handles.children.forEach((bar,i)=>{
+            const hit=targets[i];
+            bar.visible=!!hit;
+            if(!hit) return;
+            bar.material.color.setHex(i<grabs.size ? 0xffbb5c : 0x83f0d7);
+            bar.quaternion.copy(guide.quaternion);
+            bar.position.copy(hit.signs).multiply(guide.scale).multiplyScalar(.5)
+                .applyQuaternion(guide.quaternion).add(guide.position);
+            bar.scale.setScalar(.009);
+            for(const axis of ["x","y","z"]) if(!hit.signs[axis]) bar.scale[axis]=guide.scale[axis];
+        });
+    }
+    function cancel() {
+        grabs.clear();
+        hover.clear();
+        for(const bar of handles.children) bar.visible=false;
+    }
+    function recenter(head) {
+        cancel();
+        if(!anchor) return;
+        // Apply the same rigid motion to the scene and crop. Keep the
+        // edited size, turn and the part of the model inside the box.
+        const next=boxPose(T,head,placement.cameraView);
+        placement.travel(guide.position,guide.position.clone().sub(next.center),next.yaw-anchor.yaw);
+        anchor=next;
+        values[4]=values[5]=values[6]=0;
+    }
     function reset() {
+        cancel();
         values=fields.map(field=>field.initial);
         anchor=null;
     }
     reset();
-    function update(head) {
-        anchor??=tabletopPose(T,head);
+    function update(head,inputs=[],frame,space,overHud) {
+        anchor??=boxPose(T,head,placement?.cameraView);
+        if(!values[7]) inputs=[];
+        for(const [input,hit] of grabs) {
+            const point=inputs.includes(input) && edgePointer(T,input,frame,space,hit);
+            if(!point) release(input);
+            else hit.point=point;
+        }
+        if(grabs.size) drag();
         const [width,height,depth,angle,x,y,distance,edges]=values;
         guide.visible=!!edges;
         guide.scale.set(width,height,depth);
         guide.rotation.y=anchor.yaw;
         guide.position.set(x,y,-distance).applyQuaternion(guide.quaternion).add(anchor.center);
         guide.rotation.y+=T.MathUtils.degToRad(angle);
+        highlight(inputs,frame,space,overHud);
         // Inward normals keep the positive half of each plane. Clipping is
         // performed on geometry before depth testing, including animated meshes.
         planes.forEach((plane,i)=>{
@@ -239,7 +394,9 @@ export function roomCrop(T) {
     function labels() {
         return values.map((value,i)=>i===7 ? (value?"On":"Off") : i===3 ? value+"°" : value.toFixed(2)+" m");
     }
-    return {guide,planes,fields,update,adjust,labels,reset};
+    return {guide,handles,planes,fields,update,adjust,labels,reset,press,release,recenter,
+        get cameraView(){return !!placement?.cameraView;},
+        get grabbing(){return grabs.size>0;}};
 }
 
 // In passthrough the scene root is a virtual model in metres. Only this root
@@ -277,7 +434,7 @@ export function roomPlacement(T,world,startCamera,unitsPerMetre=1) {
         const size=box.getSize(new T.Vector3());
         scale=.8/Math.max(.001,size.x,size.y,size.z);
         box.getCenter(pivot);
-        const pose=tabletopPose(T,head);
+        const pose=boxPose(T,head);
         yaw=pose.yaw;
         anchor.copy(pose.center);
         ready=true;
@@ -341,5 +498,5 @@ export function roomPlacement(T,world,startCamera,unitsPerMetre=1) {
         initial.copy(head.orientation).multiply(new T.Quaternion().fromArray(startCamera.q).invert());
         yaw=0;
     }
-    return {reset,select,update,travel,startAt,orient};
+    return {reset,select,update,travel,startAt,orient,get cameraView(){return !!startCamera && !tabletop;}};
 }

@@ -176,22 +176,23 @@ export function directorFrame(T) {
 
 // A full-field optical pass for each XR eye. The only image being processed
 // is the placed geometry. Empty pixels must stay clear for the system room.
-function roomMaterial(T,target) {
+function roomMaterial(T,target,bounded) {
     return new T.ShaderMaterial({
         depthTest:false,depthWrite:false,toneMapped:false,blending:T.NoBlending,
+        side:bounded ? T.BackSide : T.FrontSide,
         uniforms:{
             picture:{value:target.texture},depthMap:{value:target.depthTexture},
             gain:{value:1},nearFar:{value:new T.Vector2()},focusDistance:{value:1},
             blur:{value:new T.Vector2()}
         },
         vertexShader:`
-            varying vec2 uvEye;
+            varying vec4 screen;
             void main(){
-                uvEye=uv;
-                gl_Position=vec4(position.xy,0.,1.);
+                screen=${bounded ? "projectionMatrix*modelViewMatrix*vec4(position,1.)" : "vec4(position.xy,0.,1.)"};
+                gl_Position=screen;
             }`,
         fragmentShader:`
-            varying vec2 uvEye;
+            varying vec4 screen;
             uniform sampler2D picture,depthMap;
             uniform float gain,focusDistance;
             uniform vec2 nearFar,blur;
@@ -200,6 +201,7 @@ function roomMaterial(T,target) {
                 return nearFar.x/mix(1.,nearFar.x/nearFar.y,d);
             }
             void main(){
+                vec2 uvEye=.5+.5*screen.xy/screen.w;
                 vec4 pixel=texture2D(picture,uvEye);
                 if(pixel.a==0.) discard;
                 if(blur.y>0.) {
@@ -259,38 +261,48 @@ export function roomProjection(lens,view,settings,scale,eyeToHead,projection) {
     lens.projectionMatrixInverse.copy(lens.projectionMatrix).invert();
 }
 
-export function roomLens(T,overlay) {
+export function roomLens(T,overlay,crop) {
     const lens=new T.PerspectiveCamera();
     const eyes=[];
     function makeEye(index) {
         const target=new T.WebGLRenderTarget(1,1);
         target.depthTexture=new T.DepthTexture(1,1);
-        const quad=new T.Mesh(new T.PlaneGeometry(2,2),roomMaterial(T,target));
-        quad.layers.set(index+1);
-        quad.frustumCulled=false;
-        quad.renderOrder=-1;
-        overlay.add(quad);
-        return {target,quad};
+        // The back faces cover the box silhouette once in each native eye.
+        // Screen coordinates sample the lens image without stretching it across
+        // the faces. Distant subjects remain visible through a small room box.
+        const geometry=crop ? new T.BoxGeometry() : new T.PlaneGeometry(2,2);
+        const surface=new T.Mesh(geometry,roomMaterial(T,target,!!crop));
+        surface.layers.set(index+1);
+        surface.frustumCulled=false;
+        surface.renderOrder=-1;
+        overlay.add(surface);
+        return {target,surface};
     }
     return {
-        draw(renderer,scene,head,settings,gate,scale,boundary,crop,editing) {
+        draw(renderer,scene,head,settings,gate,scale,boundary,editing) {
             const previous=renderer.getRenderTarget(), xr=renderer.xr.enabled;
             const cameras=renderer.xr.getCamera().cameras;
             const views=head.views;
-            // Native asymmetric eye projections keep the model registered to
-            // the room. Zooming around a moving viewfinder would introduce slip.
-            const projection=crop ? null : roomFilm(T,gate,settings,boundary);
+            // Only the explicit tabletop overview clips geometry at the six
+            // faces. The camera view uses the same optics as full-scene AR.
+            const tabletop=crop && !crop.cameraView;
+            const projection=tabletop ? null : roomFilm(T,gate,settings,boundary);
             const planes=renderer.clippingPlanes;
             const worldToHead=new T.Matrix4().makeRotationFromQuaternion(
                 new T.Quaternion().copy(head.transform.orientation)).setPosition(
                     head.transform.position.x,head.transform.position.y,head.transform.position.z).invert();
             try {
                 renderer.xr.enabled=false;
-                if(crop) renderer.clippingPlanes=crop.planes;
-                for(const {quad} of eyes) quad.visible=false;
+                if(tabletop) renderer.clippingPlanes=crop.planes;
+                for(const {surface} of eyes) surface.visible=false;
                 for(let i=0;i<views.length;i++) {
-                    const {target,quad}=eyes[i] ??= makeEye(i);
-                    quad.visible=true;
+                    const {target,surface}=eyes[i] ??= makeEye(i);
+                    surface.visible=true;
+                    if(crop) {
+                        surface.position.copy(crop.guide.position);
+                        surface.quaternion.copy(crop.guide.quaternion);
+                        surface.scale.copy(crop.guide.scale);
+                    }
                     const viewport=cameras[i].viewport;
                     const factor=Math.min(1,1280/Math.max(viewport.z,viewport.w));
                     target.setSize(Math.round(viewport.z*factor),Math.round(viewport.w*factor));
@@ -299,7 +311,7 @@ export function roomLens(T,overlay) {
                     const eyeToHead=new T.Matrix4().multiplyMatrices(worldToHead,lens.matrix);
                     roomProjection(lens,view,settings,scale,eyeToHead,projection);
                     const {mm,filmHeight,focus,aperture,ev=0}=settings;
-                    const u=quad.material.uniforms;
+                    const u=surface.material.uniforms;
                     u.gain.value=2**ev*(editing ? .14 : 1);
                     u.nearFar.value.set(lens.near/scale,lens.far/scale);
                     u.focusDistance.value=focus || 1;
@@ -399,7 +411,7 @@ export function adjustControl(index,dir,state,held=0) {
 export function createLensHud(T,setup,send,crop) {
     const canvas=document.createElement("canvas");
     const cameraTools=[["prev","‹ Camera"],["next","Camera ›"],["new","+ New"],["calibrate","Calibrate"]];
-    const cropTools=[["reset","Reset box"],["refit","Fit scene"]];
+    const cropTools=[["recenterBox","Recenter"],["reset","Reset box"],["refit","Fit scene"],["cameraView","Camera view"]];
     const tabs=crop ? ["Camera","Boundary"] : ["Camera"];
     let boundary=false;
     const fields=()=>boundary ? crop.fields : cameraFields;
@@ -420,7 +432,8 @@ export function createLensHud(T,setup,send,crop) {
     let last,state,held,now;
     function available(command) {
         if(command==="reset" || command==="calibrate") return true;
-        if(command==="refit") return !state.recording;
+        if(command==="cameraView") return !state.recording && !!state.startCamera;
+        if(command==="refit" || command==="recenterBox") return !state.recording;
         return !state.recording && (command==="new" ? state.canCreate : state.cameraCount>0);
     }
     function change(hit,elapsed=0) {
@@ -442,7 +455,7 @@ export function createLensHud(T,setup,send,crop) {
             const [command]=tools()[hit.tool];
             if(!available(command)) return true;
             if(command==="reset") crop.reset();
-            else if(command==="refit" || command==="calibrate") send({action:command});
+            else if(boundary || command==="calibrate") send({action:command});
             else send({action:"camera",command});
         } else if(hit.dir) {
             change(hit);
@@ -488,7 +501,7 @@ export function createLensHud(T,setup,send,crop) {
         const values=boundary ? crop.labels() : [mm+" mm",String(focus),aperture?"ƒ/"+aperture:"Off",(ev>0?"+":"")+ev+" EV",
             ratios?.[ratioIndex] || "Camera",films?.[filmIndex] || "Camera",moveSpeed+"×",turnSpeed+"×"];
         const points=[...hits.values()];
-        const key=[boundary,message,...values,state.recording,state.cameraCount,state.canCreate,...points.flatMap(p=>[p.x,p.y])].join("/");
+        const key=[boundary,message,...values,state.recording,state.cameraCount,state.canCreate,!!state.startCamera,...points.flatMap(p=>[p.x,p.y])].join("/");
         if(key===last) return;
         last=key;
         ctx.clearRect(0,0,canvas.width,canvas.height);

@@ -306,3 +306,74 @@ test("the tabletop crop stays in room coordinates across head motion, rotation a
     crop.update(head);
     assert.ok(crop.guide.position.distanceTo(new T.Vector3(3,1.65,1.7))<1e-6);
 });
+
+test("grabbing a distant edge resizes its faces, fixes the opposite edge and releases on tracking loss",()=>{
+    const crop=roomCrop(T), head={position:new T.Vector3(),orientation:new T.Quaternion()};
+    const input={targetRaySpace:"pointer"};
+    const transform={position:new T.Vector3(.6,-.35,0),orientation:new T.Quaternion()};
+    const frame={getPose:()=>({transform})};
+    const tick=()=>crop.update(head,[input],frame);
+    tick();
+    assert.ok(crop.handles.children[0].visible);
+    assert.ok(crop.press(input));
+    transform.position.set(.9,-.15,.2);
+    tick();
+    assert.deepEqual(crop.labels().slice(0,3),["1.50 m","1.00 m","1.20 m"]);
+    assert.ok(crop.guide.position.clone().addScaledVector(crop.guide.scale,-.5)
+        .distanceTo(new T.Vector3(-.6,-.85,-1.8))<1e-6);
+    crop.update(head,[input],{getPose:()=>null});
+    assert.equal(crop.grabbing,false);
+    assert.equal(crop.handles.children[0].visible,false);
+    crop.reset();
+    crop.adjust(7,-1,0,true);
+    transform.position.set(.6,-.35,0);
+    tick();
+    assert.equal(crop.press(input),false);
+});
+
+test("pinched edge and controller grip turn, move and scale about the midpoint without release jumps",()=>{
+    const crop=roomCrop(T), head={position:new T.Vector3(),orientation:new T.Quaternion()};
+    const left={hand:new Map([["index-finger-tip","finger"],["thumb-tip","thumb"]])};
+    const right={gripSpace:"grip"};
+    const a=new T.Vector3(-.6,-.35,-.8),b=new T.Vector3(.6,-.35,-.8);
+    const frame={getJointPose:()=>({transform:{position:a}}),getPose:()=>({transform:{position:b}})};
+    const tick=()=>crop.update(head,[right,left],frame);
+    tick();
+    assert.ok(crop.press(left));
+    assert.ok(crop.press(right));
+    a.set(.2,0,.1);b.set(.2,0,-1.7);
+    tick();
+    assert.deepEqual(crop.labels().slice(0,4),["1.80 m","1.50 m","1.50 m","90°"]);
+    assert.ok(crop.guide.position.distanceTo(new T.Vector3(-.55,0,-.8))<1e-6);
+    const before=crop.labels();
+    crop.release(left);
+    tick();
+    assert.deepEqual(crop.labels(),before);
+    b.z-=.1;
+    tick();
+    assert.equal(crop.labels()[0],"1.90 m");
+    crop.update(head,[],frame);
+    assert.equal(crop.grabbing,false);
+});
+
+test("recenter moves the edited box and the model together to the new head position and heading",()=>{
+    const root=new T.Group();
+    root.add(new T.Mesh(new T.BoxGeometry()));
+    const placement=roomPlacement(T,root), crop=roomCrop(T,placement);
+    const head={position:new T.Vector3(),orientation:new T.Quaternion()};
+    const tick=()=>{placement.update(head,[],()=>null,.01);crop.update(head);};
+    tick();
+    for(const i of [0,3,4,5,6]) crop.adjust(i,1,0,true);
+    placement.travel(head.position,new T.Vector3(.05,.02,0),.1);
+    tick();
+    const relative=()=>root.worldToLocal(crop.guide.position.clone());
+    const before=relative(), labels=crop.labels().slice(0,4);
+    head.position.set(3,1,2);
+    head.orientation.setFromAxisAngle(new T.Vector3(0,1,0),Math.PI/2);
+    crop.recenter(head);
+    tick();
+    assert.ok(crop.guide.position.distanceTo(new T.Vector3(1.7,.65,2))<1e-6);
+    assert.ok(relative().distanceTo(before)<1e-6);
+    assert.deepEqual(crop.labels().slice(0,4),labels);
+    assert.ok(Math.abs(crop.guide.rotation.y-Math.PI/2-T.MathUtils.degToRad(5))<1e-6);
+});

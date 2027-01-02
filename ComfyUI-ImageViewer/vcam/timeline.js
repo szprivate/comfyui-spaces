@@ -104,7 +104,7 @@ export function cameraButtons(T,frame,actions) {
         actions[commands[hit.i]]();
         return true;
     }
-    return {update,press,dispose:()=>texture.dispose()};
+    return {update,press,targeted:input=>hits.has(input),dispose:()=>texture.dispose()};
 }
 
 export function timelineHud(T,send,gate) {
@@ -272,5 +272,5 @@ export function timelineHud(T,send,gate) {
         if(drag && hits.has(drag)) seek(hits.get(drag).x,performance.now());
         draw();
     }
-    return {mesh,update,press,release,dispose:()=>texture.dispose()};
+    return {mesh,update,press,release,targeted:input=>!!drag || hits.has(input),dispose:()=>texture.dispose()};
 }

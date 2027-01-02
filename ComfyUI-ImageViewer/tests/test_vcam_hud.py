@@ -140,6 +140,11 @@ class ControllerHUD(unittest.TestCase):
                 const active=strip.material.map.image.getContext("2d").getImageData(410,100,1,1).data;
                 click(360,-40);click(50,44);click(910,132);
                 const labels=crop.labels();
+                // Scene movements are locked while recording.
+                state.startCamera={p:[0,0,0],q:[0,0,0,1]};
+                click(120,396);click(600,396);click(840,396);
+                state.recording=false;
+                click(120,396);click(600,396);click(840,396);
                 click(860,-40);
                 lens.dispose();
                 return {changes,centered:strip.position.y===0,width:labels[0],angle:labels[3],highlight:active[1]>active[0] && active[3]===255};
@@ -147,7 +152,8 @@ class ControllerHUD(unittest.TestCase):
             self.assertEqual(result, {"changes": [{"mm":36},{"action":"format","filmIndex":1},
                 {"action":"format","ratioIndex":1},{"action":"camera","command":"prev"},
                 {"action":"camera","command":"next"},{"action":"camera","command":"new"},
-                {"action":"calibrate"},{"action":"tracking","moveSpeed":.5},{"mm":37},{"action":"done"}],
+                {"action":"calibrate"},{"action":"tracking","moveSpeed":.5},{"mm":37},
+                {"action":"recenterBox"},{"action":"refit"},{"action":"cameraView"},{"action":"done"}],
                 "centered":True,"width":"1.15 m","angle":"5°","highlight":True})
             # Keep the bookmarked tab open between sessions, but never reuse its scene.
             page.evaluate("socket.onclose({})")
@@ -191,7 +197,7 @@ class ControllerHUD(unittest.TestCase):
                 };
                 window.session=Object.assign(new EventTarget(),{
                     inputSources:["left","right"].map(handedness=>({handedness,gripSpace:handedness})),
-                    requestReferenceSpace:async()=>({}), updateRenderState(){},
+                    requestReferenceSpace:async()=>window.xrSpace=new EventTarget(), updateRenderState(){},
                     requestAnimationFrame(fn){window.step=fn;return 1;},cancelAnimationFrame(){},
                     end(){this.dispatchEvent(new Event("end"))}
                 });
@@ -549,20 +555,54 @@ class ControllerHUD(unittest.TestCase):
                 return result;
             }""")
             self.assertEqual(vr,{"mode":"immersive-vr","alpha":255,"p":[6,5,-2],"error":0})
-            # Bounded AR fits even a distant camera's scene on the tabletop.
+            # Bounded AR uses the active camera and preserves the room crop.
             page.select_option("#arView","bounded")
             page.click("#ar")
             page.wait_for_function("sent.at(-1)?.mode==='ar-local'")
             ar=page.evaluate("""() => {
                 step(460,xrFrame);
                 const result={mode,alpha:xrPixel(0,0)[3],p:sent.at(-1).p,error:gl.getError()};
+                // Right trigger on an edge owns the gesture, including
+                // while pointing away and when the headset recenters.
+                const input=session.inputSources[1];
+                const contact={...xrFrame,getPose:id=>{
+                    const pose=xrFrame.getPose(id);
+                    if(id==="right") pose.transform.position.set(.6,-.35,-.8);
+                    return pose;
+                }};
+                step(480,contact);
+                const count=sent.length;
+                session.dispatchEvent(Object.assign(new Event("selectstart"),{inputSource:input}));
+                step(500,xrFrame);
+                result.during=sent.slice(count);
+                xrSpace.dispatchEvent(new Event("reset"));
+                step(510,{...xrFrame,getViewerPose:()=>null});
+                const moved={...xrFrame,getViewerPose:()=>{
+                    const pose=xrFrame.getViewerPose();
+                    pose.transform.position.x=2;
+                    return pose;
+                }};
+                step(520,moved);
+                result.after=sent.at(-1);
+                session.dispatchEvent(Object.assign(new Event("selectend"),{inputSource:input}));
+                receive({type:"settings",aspect:2,mm:50,focus:2,ev:0,aperture:0,
+                    filmHeight:18,scale:2,clip:[.1,100],shift:[0,0],cameraVersion:2,
+                    startCamera:{p:[3,4,5],q:[.5,.5,.5,.5]}});
+                step(540,moved);
+                result.switched=sent.at(-1);
                 session.end();
                 return result;
             }""")
             self.assertEqual(ar["mode"],"immersive-ar")
             self.assertEqual(ar["alpha"],0)
+            self.assertEqual(ar["during"],[])
+            # The right edge moved from .6 to .2 before the reset.
+            # Keeping the crop fixed around its contents offsets the model by .2 m.
+            self.assertAlmostEqual(ar["after"]["p"][0],6-.2*2,places=5)
+            self.assertEqual(ar["switched"]["p"],[3,4,5])
+            self.assertEqual(ar["switched"]["q"],[.5,.5,.5,.5])
             self.assertEqual(ar["error"],0)
-            self.assertAlmostEqual(ar["p"][1],.35*.3/.8,places=5)
+            self.assertEqual(ar["p"],[6,5,-2])
             self.assertEqual(errors, [])
             # A new pairing can stream directly, with no scene request.
             page.goto("https://controller.test/?stream#stream")
@@ -640,29 +680,50 @@ class ControllerHUD(unittest.TestCase):
                 // Clip a foreground occluder out of the volume. At 1 m
                 // distance the box edge projects ~92 pixels from centre.
                 const {roomCrop}=await import("/scene.js");
-                const crop=roomCrop(T);
+                const placement={cameraView:false};
+                const crop=roomCrop(T,placement),bounded=new T.Scene();
+                const boxFeed=roomLens(T,bounded,crop);
                 crop.update(head.transform);
                 const front=new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({color:0xff0000}));
                 front.position.z=-.4;
                 stage.add(front);
                 const original=renderer.clippingPlanes;
                 function sampleCrop(editing) {
-                    feed.draw(renderer,stage,head,props,gate,.5,null,crop,editing);
-                    renderer.render(output,camera);
+                    boxFeed.draw(renderer,stage,head,props,gate,.5,null,editing);
+                    renderer.render(bounded,camera);
                     const sample=x=>{
                         const pixel=new Uint8Array(4);
                         gl.readPixels(x,128,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
                         return [...pixel];
                     };
-                    return [sample(200),sample(230),original===renderer.clippingPlanes,gl.getError()];
+                    return [sample(200),sample(250),original===renderer.clippingPlanes,gl.getError()];
                 }
                 const normal=sampleCrop(false),dim=sampleCrop(true);
                 for(let i=0;i<8;i++) crop.adjust(0,-1,0,true);
                 crop.update(head.transform);
                 window.cropped=[normal,dim,sampleCrop(false)];
-                feed.dispose();renderer.dispose();
+                // In camera view, a subject ten metres behind the box
+                // remains visible. Zoom affects the image inside a fixed mask.
+                placement.cameraView=true;
+                crop.reset();
+                crop.update(head.transform);
+                stage.clear();
+                front.position.set(0,0,-10);
+                stage.add(front);
+                const wide=sampleCrop(false);
+                props.mm=300;
+                const tight=sampleCrop(false);
+                front.scale.setScalar(20);
+                const masked=sampleCrop(false);
+                window.throughBox=[wide,tight,masked];
+                boxFeed.dispose();feed.dispose();renderer.dispose();
                 return shots;
             }""")
+            wide, tight, masked = page.evaluate("throughBox")
+            self.assertEqual(wide[0][3],0)
+            self.assertEqual(tight[0],[255,0,0,255])
+            self.assertEqual(masked[0],[255,0,0,255])
+            self.assertEqual(masked[1][3],0)
             normal, dim, smaller = page.evaluate("cropped")
             self.assertGreater(normal[0][1],100)
             self.assertLess(dim[0][1],normal[0][1]-30)
