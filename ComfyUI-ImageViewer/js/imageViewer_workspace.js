@@ -52,11 +52,14 @@ function railLabels(rail) {
     const tip = el(rail.parentNode,"div","ws-rail-tip");
     tip.setAttribute("aria-hidden","true");
     const names = {history:"History",browser:"Files",params:"Inspector",agentChat:"Agent",
-        comfyGraph:"Graph",sam3:"Points",sam3box:"Boxes",translate:"Move"};
-    let current, title;
+        comfyGraph:"Graph",sam3:"Points",sam3box:"Boxes",translate:"Move",
+        space:"Axes",pivot:"Pivot",measure:"Measure",snap:"Snap",walk:"Walk",
+        wand:"Wand",fill:"Fill",spot:"Heal",penadd:"Insert",pathdirect:"Anchors"};
+    let current, title, suppliedLabel;
     function hide() {
         tip.classList.remove("show");
         if (current && !current.title && title) current.title = title;
+        if (current && suppliedLabel && current.getAttribute("aria-label") === title) current.removeAttribute("aria-label");
         current = null;
     }
     function show(e) {
@@ -69,10 +72,14 @@ function railLabels(rail) {
         title = b.title;
         const text = title || b.getAttribute("aria-label") || b.dataset.tool || b.textContent;
         const word = text.trim().replace(/^Add /,"").split(/[\s(:·]/)[0];
-        tip.textContent = names[b.dataset.panel] || names[b.dataset.tool] ||
-            (b.classList.contains("ws-pin") ? "Pin" : b.classList.contains("ws-menu") ? "Panels" : word);
+        const label = b.matches(".ws-pin") ? (b.getAttribute("aria-pressed") === "true" ? "Unpin" : "Pin")
+            : b.matches(".ws-menu") ? "Panels" : b.matches(".model-snap-more") ? "Targets"
+            : b.matches(".paint-swatch.bg") ? "Background" : b.matches(".paint-swatch.fg") ? "Foreground"
+            : b.matches(".paint-tools .quick") ? "Mask" : word;
+        tip.textContent = names[b.dataset.panel] || names[b.dataset.tool] || label;
+        suppliedLabel = !!title && !b.hasAttribute("aria-label");
         if (!tip.textContent) return;
-        if (title && !b.hasAttribute("aria-label")) b.setAttribute("aria-label",title);
+        if (suppliedLabel) b.setAttribute("aria-label",title);
         b.title = "";
         const area = rail.parentNode.getBoundingClientRect(), r = b.getBoundingClientRect();
         tip.style.left = (rail.getBoundingClientRect().right - area.left + 7) + "px";
@@ -165,8 +172,9 @@ export const WorkspaceMixin = {
         if (!agent) return;
         const state = window.agentYPanelHost?.status?.() || "offline";
         agent.dataset.status = state;
-        agent.title = "Agent · " + state;
-        agent.setAttribute("aria-label", agent.title);
+        const label = "Agent · " + state;
+        if (agent.title) agent.title = label;
+        agent.setAttribute("aria-label", label);
     },
 
     workspaceView(a) {
@@ -213,15 +221,16 @@ export const WorkspaceMixin = {
             { label: "Engine settings…", run: () => openPreferences() },
             { label: "Project context…", run: () => this.container.querySelector("#context-button").click() },
             { label: "Panel layout…", run: () => this.selectMenuOpen(this.layoutSel, a) },
-            { label: "Workspace options…", run: () => popup(this, a, this.workspaceOptions()) },
+            { label: "Workspace options…", run: () => popup(this, a, this.workspaceOptions(false)) },
             "-",
             { label: "Queue prompt", run: () => this.container.querySelector("#refresh").click() },
             { label: "Clear viewer temp files", run: () => this.container.querySelector("#clear-cache-btn").click() },
         ];
     },
 
-    workspaceOptions() {
+    workspaceOptions(includeEngine = true) {
         return [
+            ...(includeEngine ? [{label:"Engine settings…", run:() => openPreferences()}] : []),
             { label: "ComfyUI settings…", run: () => {
                 if (app.extensionManager?.command?.execute) return app.extensionManager.command.execute("Comfy.ShowSettingsDialog");
                 if (app.ui?.settings?.show) return app.ui.settings.show();

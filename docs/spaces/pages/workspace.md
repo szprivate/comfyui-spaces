@@ -6,6 +6,8 @@
 
 Spaces Desktop opens the workspace maximized. The default 2D Viewer shows **ComfyUI Graph** beneath the picture. Saved arrangements keep their visibility settings. To restore the default, open the Viewer and choose **Window → Reset layout**.
 
+[See the full Windows app window](../images/spaces-windows.png). The top menu controls the desktop app. The menu below the tabs changes with the active Space. The screenshot shows the Viewer with the Graph hidden, using test data.
+
 The ComfyUI logo beside the context selector is green when the server is available and red when disconnected. Hover over it for the server address. The pin beside the selector keeps the current History and tabs when you change workflows.
 
 Click **ComfyUI Graph** on the left rail to show or hide the live workflow. You can also choose **Spaces → Toggle ComfyUI Graph** in the desktop app menu or press **Ctrl+Shift+G** (**Cmd+Shift+G** on macOS). Drag its divider to resize it or double-click its header to maximise. Drag the Graph header onto a second monitor or choose **••• → Move to new window**. The same live workflow moves with the panel, including unsaved edits. You can group it with other panels and return it to the main window at any time.

@@ -193,13 +193,13 @@ export const BarGroupsMixin = {
         const rows = [
             { label: "Panel layout…", run: () => this.selectMenuOpen(this.layoutSel, trigger) },
             ...(picture ? [
-            ...(this.isEditTab() ? [] : [action("overlays-btn", "Toggle overlays"),
-            { label: "Overlay options…", run: () => this._overlaysMenu(null, trigger) }]),
-            action("frame-mask-btn", "Framing mask"),
-            { label: "Framing mask options…", run: () => this._frameMaskMenu(null, trigger) },
-            action("audio-btn", "Audio playback"),
-            { label: "Sound options…", run: () => this._viewerAudioMenu(trigger) },
-            "-",
+                ...(this.isEditTab() ? [] : [action("overlays-btn", "Toggle overlays"),
+                { label: "Overlay options…", run: () => this._overlaysMenu(null, trigger) }]),
+                action("frame-mask-btn", "Framing mask"),
+                { label: "Framing mask options…", run: () => this._frameMaskMenu(null, trigger) },
+                action("audio-btn", "Audio playback"),
+                { label: "Sound options…", run: () => this._viewerAudioMenu(trigger) },
+                "-",
             ] : []),
             ...(this.canFullscreen() ? [action("fullscreen-btn", "Full screen")] : []),
             { label:"File browser", run:() => this.workspaceOpenPanel("browser") },
@@ -416,7 +416,9 @@ export const BarGroupsMixin = {
                     { label:"Open cut…", run:() => this.editTlOpenDialog() },
                     "-", { label:"Export viewer state…", run:() => this.exportViewerStateDialog() });
                 if (kind === "motion" && editor) entries.push("-", { label: "Save", run: () => editor.save() });
-                if (kind === "farm") entries.push("-", { label: "Render this workflow…", run: () => this.farmRenderDialog() });
+                if (kind === "farm") entries.push("-",
+                    { label: "Add machines…", run: () => this._farmAddDlg(this._farmRec()) },
+                    { label: "Render this workflow…", run: () => this.farmRenderDialog() });
             }
             entries.push("-", { label: "New tab", run: () => this.newSpaceTab(kind) });
         }

@@ -34,10 +34,6 @@ const seedOf = (s) => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0))
 
 function handle(req, res) {
   const u = new URL(req.url, "http://x"); let p = u.pathname;
-  if (process.env.HARNESS_DESKTOP) {
-    if (p === "/imageviewer/health") return res.end(JSON.stringify({ok:true,service:"bepic_templates"}));
-    if (p === "/") p = "/tabs.html";
-  }
   if (MEDIA && (p === "/imageviewer/thumb" || p === "/imageviewer/raw_view")) {
     const seed = seedOf(u.searchParams.get("path") || u.searchParams.get("filename"));
     if (p === "/imageviewer/thumb") {
@@ -98,6 +94,4 @@ function handle(req, res) {
     res.writeHead(200, { "content-type": types[path.extname(file)] || "application/octet-stream", "cache-control": "no-store" }); res.end(buf);
   });
 }
-const server = http.createServer(handle);
-if (process.env.HARNESS_DESKTOP) server.listen(0, "127.0.0.1", () => console.log("up",server.address().port));
-else server.listen(Number(process.env.PORT) || 8765, () => console.log("up"));
+http.createServer(handle).listen(Number(process.env.PORT) || 8765, () => console.log("up"));

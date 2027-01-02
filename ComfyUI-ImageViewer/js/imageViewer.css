@@ -1833,7 +1833,7 @@ textarea.param-input {
 .transport-tools { display: none; order: 7; padding: 0 8px; letter-spacing: 1px; }
 .transport.compact-tools > .transport-tools { display: inline-block; }
 .transport > :is(.layout-picker-wrap, #layout-btn, #overlays-btn, #overlays-more-btn,
-    #audio-btn, #audio-more-btn, #frame-mask-btn, #frame-mask-more-btn, #fullscreen-btn,
+    #audio-btn, #audio-more-btn, #frame-mask-btn, #frame-mask-more-btn,
     #browser-toggle-btn, #history-toggle-btn, #refresh, #clear-cache-btn) {
     order: 7;
     display: var(--tool-display, inline-flex);
