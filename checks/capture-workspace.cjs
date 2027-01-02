@@ -7,6 +7,8 @@ const os = require('node:os');
 const {setTimeout: delay} = require('node:timers/promises');
 const file = path.resolve('spaces-' + process.platform + '.png');
 if (!process.versions.electron) {
+    const binary = require('../desktop/node_modules/electron');
+    console.log('::notice::Starting fixture');
     const viewer = path.resolve(__dirname, '../ComfyUI-ImageViewer');
     const server = spawn(process.execPath, [path.join(viewer,'tests/harness/server.mjs'),viewer], {
         env:{...process.env,HARNESS_DESKTOP:'1',HARNESS_MEDIA:'1',PORT:'0'}
@@ -19,10 +21,17 @@ if (!process.versions.electron) {
         const profile = fs.mkdtempSync(path.join(os.tmpdir(),'spaces-preview-'));
         const address = 'http://127.0.0.1:' + port;
         fs.writeFileSync(path.join(profile,'engine.json'),JSON.stringify({address,autoStart:false,reuse:true}));
-        const electron = spawn(require('../desktop/node_modules/electron'), [
-            '--user-data-dir='+profile, __filename, '--resume-build'
+        console.log('::notice::Starting Electron');
+        const electron = spawn(binary, [
+            __filename, '--user-data-dir='+profile, '--resume-build','--disable-gpu','--no-error-dialogs'
         ], {stdio:'inherit',env:{...process.env,SPACES_PREVIEW:address,SPACES_AYON_SESSION:''}});
+        const timeout = setTimeout(() => {
+            console.error('::error::Workspace launch timed out');
+            electron.kill();
+        }, 50000);
         electron.on('exit',code => {
+            clearTimeout(timeout);
+            console.log('::notice::Electron exit '+code);
             server.kill();
             process.exitCode = code || !fs.existsSync(file) ? 1 : 0;
             fs.rmSync(profile,{recursive:true,force:true,maxRetries:4});
@@ -30,17 +39,23 @@ if (!process.versions.electron) {
     });
 } else {
     const {app,screen} = require('electron');
+    const report = e => {console.error('::error::'+String(e).split('\n')[0]); app.exit(1);};
+    process.on('uncaughtException',report);
+    process.on('unhandledRejection',report);
+    console.log('::notice::Running capture');
     const origin = process.env.SPACES_PREVIEW;
     if (!origin || !app.commandLine.hasSwitch('user-data-dir')) throw Error('Start with Node');
-    setTimeout(() => app.exit(1),45000);
+    setTimeout(() => report('Workspace failed to open'), 35000);
     app.on('browser-window-created',(_,win) => {
         win.webContents.once('did-finish-load',async () => {
+            console.log('::notice::Loaded '+new URL(win.webContents.getURL()).protocol);
             if (!win.webContents.getURL().startsWith(origin + '/')) return;
             try {
                 for (let i=0;i<100 && !await win.webContents.executeJavaScript('!!window.__ready');i++) await delay(100);
                 await win.webContents.executeJavaScript(`(() => {
                     for (const p of document.querySelectorAll('comfyui-image-viewer-panel')) if (p !== __panel) p.remove();
                     Object.assign(__panel.style,{top:'0',left:'0',width:'100vw',height:'100vh'});
+                    __panel.setViewerToggleState(true);
                     __panel.setPanelDocked('comfyGraph',false);
                     __panel.setPanelDocked('history',true);
                     __panel.setPanelDocked('params',true);
@@ -51,7 +66,7 @@ if (!process.versions.electron) {
                 win.setSize(Math.min(width-20,1480), Math.min(height-20,900));
                 win.center();
                 await delay(1600);
-                console.log('Native menu visible:',win.isMenuBarVisible(),'Spaces menus:',
+                console.log('::notice::Native menu visible:',win.isMenuBarVisible(),'Spaces menus:',
                     await win.webContents.executeJavaScript('__panel._spaceBar.textContent'));
                 const handle = win.getNativeWindowHandle().readUInt32LE();
                 if (process.platform === 'win32') {
@@ -84,7 +99,7 @@ public class Capture {
                     execFileSync('import',['-frame','-window',String(handle),file]);
                 }
                 app.exit(0);
-            } catch (e) {console.error(e); app.exit(1);}
+            } catch (e) {report(e);}
         });
     });
     require('../desktop/main.cjs');
