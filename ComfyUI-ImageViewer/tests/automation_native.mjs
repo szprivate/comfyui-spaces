@@ -52,7 +52,7 @@ async function run() {
     assert.equal(camera.tracks.rotation.length,plates.length);
 
     const ctx={row:{attempt:"testingEdits"},n:{kind:"timeline"},v:{fps:24},
-        batch:plates.slice(0,2).map(file=>({shot:{file,in:0,length:1}}))};
+        batch:plates.slice(0,2).map(file=>({clip:ops.createClip({v:{file,start:0,length:1}}).result}))};
     const original=await ops.timeline(ctx);
     const edit=await ops.arrange({...ctx,n:{kind:"arrange"},v:{timeline:original.result,order:"2,1"}});
     const otio=await ops.exportTimeline({v:{timeline:edit.result}});

@@ -86,7 +86,7 @@ export function taskPacket(n,values,batch) {
             return {name,frames,width,height,mode,rms,fov,landmarks};
         }
         if (["scene","comp","cut","motion"].includes(p.type)) return {document:x.split(/[\\/]/).pop()};
-        if (["tracks","shot"].includes(p.type)) {
+        if (["tracks","clip"].includes(p.type)) {
             const {path,file,plate,...info}=x;
             if (plate) {
                 const {name,width,height,frames,fps}=plate;

@@ -52,7 +52,7 @@ The result is a starting point for layout. **RMS** measures how closely the loca
 
 ### Two starting points
 
-**Storyboard from script** takes screenplay text. The Storyboard Artist returns an ordered list of prompts. Check the planned number of generations when Automation unpacks the list. The Spaces Agent generates one panel per prompt. Sequence QA checks screen direction, action and lighting across cuts before **Make shot → Create timeline** saves an editable OTIO. Use at least two panels for this review. Expand the group to substitute an approved image workflow or change the reviewer. Set **Seconds per shot** on the group.
+**Storyboard from script** takes screenplay text. The Storyboard Artist returns an ordered list of prompts. Check the planned number of generations when Automation unpacks the list. The Spaces Agent generates one panel per prompt. Sequence QA checks screen direction, action and lighting across cuts before **Create clip → Create timeline** saves an editable OTIO. Use at least two panels for this review. Expand the group to substitute an approved image workflow or change the reviewer. Set **Seconds per clip** on the group.
 
 **Replace background** takes a background, ordered foreground plates and matching foreground mattes. A single background is reused across shots. The starter thresholds the first frame of each matte, creates an editable Comp and renders a still by default. Review the edges and contact lighting across shots, then approve each shot. For animated mattes or a lighting correction, expand the group and replace the processing steps with the artist’s Comp or approved workflow. The review brief flags lighting issues. It does not relight the plate.
 
@@ -124,7 +124,8 @@ An ellipsis on a library node marks a choice of modes. Hover to see the choices.
 | Grade | Match a reference or apply supplied grade settings. |
 | Composite | Create a Comp with a foreground and optional mask, or apply a masked layer to a still. |
 | Add to scene | Add a shape, insert an existing object, add a camera or add a light. |
-| Shot and Timeline | Make or trim a shot, extract its media, create a timeline, add clips or arrange the cut. |
+| Clip | **Create clip** sets a clip ID, in point and duration for an image or video. **Trim clip** narrows that range. **Clip media** returns the original source file. |
+| Timeline | Create a timeline from clips, add clips or arrange the cut. |
 
 Switching mode keeps compatible connections. Disconnect wires that need a different socket first. **Undo** restores the previous mode and settings. **For**, **For Each** and **While** have separate entries because each defines how a loop runs. **Switch** chooses between two computed values. **If / Else** controls which branch runs.
 
@@ -152,7 +153,7 @@ Select one or more nodes and press **Delete** or **Backspace**, or choose **Remo
 - Right-click a History selection or selected Edit clips to create an automation from them. Edit supplies whole source files in cut order. Trims, retimes and transitions stay in the original cut.
 - **Variations** supplies one value per line, such as a prompt, title or number. Lists of equal length pair by position. A single value, such as one file or a **String**, applies to every row.
 - **Agent task** takes a brief and an optional reference. Its reply is text. To storyboard a scene, ask for one self-contained image prompt per line in edit order. Open the reply, choose **Use lines as variations**, check the shot list and wire it to the prompt of an image workflow. Answer any follow-up questions in the Agent panel.
-- Send the boards through **Sequence QA** and **Artist approval** to **Assemble cut**. Choose seconds per shot and FPS. Open the resulting OTIO in [Edit](edit.md) to refine timing and cuts.
+- Send the boards through **Sequence QA** and **Artist approval** to **Assemble cut**. Choose seconds per clip and FPS. Open the resulting OTIO in [Edit](edit.md) to refine timing and cuts.
 
 ### Values and operations
 
@@ -180,7 +181,7 @@ An item travels down a wire once per row. **Collect** turns the ordered rows int
 | Prepare a paint pass | Use **Create mask** with an alpha or colour channel. **Inpaint · Heal** uses the local Paint smoothing tool. **Extend canvas** supplies transparent padding and a mask for a separate generative workflow. |
 | Reuse a scene | Connect **Load scene → Add object → Set transform → Add camera → Render preview**. Use a unique item name for transforms. The preview creates an editable Comp. |
 | Track an object | Connect separate **Track features** nodes for the background and the object. Set the object region in pixels. Feed the camera solve and object tracks from the same moving plate to **Solve object**, then **Apply object motion**. |
-| Build a cut | Connect **Make shot → Trim shot → Create timeline**. **Arrange timeline** takes each clip number once, starting at 1. **Add clips** and **Arrange timeline** save copies. Open the OTIO in Edit to refine it. |
+| Build a cut | Connect **Create clip → Trim clip → Create timeline**. **Arrange timeline** takes each clip number once, starting at 1. **Add clips** and **Arrange timeline** save copies. Open the OTIO in Edit to refine it. |
 
 Still proxy, masks, Paint operations and RGB difference use display-referred images. Use Comp for HDR finishing. **Measure difference** compares equal-size images pixel by pixel. It measures a change in the same framing and cannot judge continuity across camera angles.
 

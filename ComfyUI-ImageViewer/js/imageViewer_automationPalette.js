@@ -22,7 +22,7 @@ export const palette = {
     Comp:[["Comp document","loadComp","applyComp"],"renderComp","makeGrade",["Grade","colorMatch","applyGrade"],
         ["Composite","composite","applyLayer"],"difference"],
     Paint:["mask","inpaint","outpaint"],
-    Edit:[["Shot","makeShot","trim","shotFile"],["Timeline","timeline","append","arrange"],
+    Edit:[["Clip","createClip","trim","clipFile"],["Timeline","timeline","append","arrange"],
         "edit","renderTimeline","exportTimeline"],
 };
 

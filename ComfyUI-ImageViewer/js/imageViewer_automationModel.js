@@ -62,7 +62,7 @@ export const builtins = {
     qa: ["Shot QA", [source, brief, reference], [out("result", "Reviewed"), report]],
     sequence: ["Sequence QA", [source, brief, reference], [out("result", "Reviewed"), report]],
     approval: ["Artist approval", [source, input("note", "Review notes", "text")], [out("result", "Approved")]],
-    edit: ["Assemble cut", [source, input("seconds", "Seconds per shot", "number", 3), input("fps", "FPS", "number", 24)], [out("result", "Edit", "cut")]],
+    edit: ["Assemble cut", [source, input("seconds", "Seconds per clip", "number", 3), input("fps", "FPS", "number", 24)], [out("result", "Edit", "cut")]],
 };
 const secret = /password|(?:api|auth)[_-]?(?:key|token)|secret|access_token/i;
 const scalar = v => ["string", "boolean", "number"].includes(typeof v);
@@ -198,7 +198,7 @@ export function cast(type, v) {
         if (!["true","false"].includes(String(v))) throw Error("Expected true or false");
         return String(v) === "true";
     }
-    if (type.startsWith("list:") || ["shot","camera","tracks","pointCloud","object","transform","grade","brief","report","json","layout","placements"].includes(type)) {
+    if (type.startsWith("list:") || ["clip","camera","tracks","pointCloud","object","transform","grade","brief","report","json","layout","placements"].includes(type)) {
         const value = typeof v==="string" ? JSON.parse(v) : v;
         if (type.startsWith("list:")) {
             if (!Array.isArray(value) || value.length>maxLoopRows) throw Error("Expected a list of up to 10,000 values");

@@ -2,7 +2,7 @@
 // Agent/MCP discovery tools. Execution is always dispatched by a trusted id.
 export const itemTypes = {
     media:"Media", text:"Text", int:"Int", float:"Float", boolean:"Boolean", combo:"Combo",
-    motion:"Motion", shot:"Shot", camera:"Camera", tracks:"Tracks", pointCloud:"Point cloud", scene:"3D scene",
+    motion:"Motion", clip:"Clip", camera:"Camera", tracks:"Tracks", pointCloud:"Point cloud", scene:"3D scene",
     object:"Object", transform:"Transform", comp:"Comp", cut:"Timeline", grade:"Grade", mask:"Mask",
     brief:"Brief", report:"Report", json:"JSON", layout:"Scene layout", placements:"Camera placements",
 };
@@ -17,7 +17,7 @@ const int = (id,name,value=1)=>input(id,name,"int",value);
 const pick = (id,name,...choices)=>input(id,name,"combo",choices[0],choices);
 const result = (type,name=itemTypes[type])=>[["result",name,type]];
 const media = result("media"), document = ["document","Comp","comp"], report = ["report","Report","report"];
-const cut = input("timeline","Timeline","cut"), shot = input("shot","Shot","shot");
+const cut = input("timeline","Timeline","cut"), clip = input("clip","Clip","clip");
 const camera = input("camera","Camera","camera"), tracks = input("tracks","Tracks","tracks");
 const reference = input("reference","Reference","media");
 const frames = int("frames","Frames"), size = [int("width","Width",1920),int("height","Height",1080)];
@@ -94,11 +94,11 @@ paint("applyLayer","Apply layer",[file,input("foreground","Layer","media"),input
 paint("inpaint","Inpaint · Heal",[file,input("mask","Mask","mask"),int("iterations","Smoothing passes",3)],media);
 paint("outpaint","Extend canvas",[file,int("padding","Padding",128)],[...media,["mask","Outpaint mask","mask"]]);
 const edit = register("Edit","viewer");
-edit("makeShot","Make shot",[file,text("label","Shot ID"),num("start","In (seconds)"),num("length","Length (seconds)",3)],result("shot"));
-edit("trim","Trim shot",[shot,num("start","In (seconds)"),num("length","Length (seconds)",3)],result("shot"));
-edit("shotFile","Shot media",[shot],media);
-edit("timeline","Create timeline",[shot,fps],result("cut"),{batch:true});
-edit("append","Add clips",[cut,shot],result("cut"),{batch:true});
+edit("createClip","Create clip",[file,text("label","Clip ID"),num("start","In (seconds)"),num("length","Length (seconds)",3)],result("clip"));
+edit("trim","Trim clip",[clip,num("start","In (seconds)"),num("length","Length (seconds)",3)],result("clip"));
+edit("clipFile","Clip media",[clip],media);
+edit("timeline","Create timeline",[clip,fps],result("cut"),{batch:true});
+edit("append","Add clips",[cut,clip],result("cut"),{batch:true});
 edit("arrange","Arrange timeline",[cut,text("order","Clip numbers","1,2")],result("cut"));
 edit("renderTimeline","Render timeline",[cut],media);
 edit("exportTimeline","Export OTIO",[cut],result("cut"));

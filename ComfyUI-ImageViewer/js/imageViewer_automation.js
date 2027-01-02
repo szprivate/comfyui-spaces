@@ -6,7 +6,7 @@ import {inputCanvas,isDraft,placeholders} from "./imageViewer_automationWorkflow
 import {palette,paletteEntry,modesByKind,changeMode} from "./imageViewer_automationPalette.js";
 import {specFor,itemTypes} from "./imageViewer_automationRegistry.js";
 import {groupControls,taskControls} from "./imageViewer_automationInspector.js";
-import {collapse,expand,published,checkTree,compile} from "./imageViewer_automationGroups.js";
+import {collapse,expand,published,upgradeClips,compile} from "./imageViewer_automationGroups.js";
 import {cameraGroup,environmentGroup,reviewGroup,backgroundGroup,storyboardGroup,starter} from "./imageViewer_automationTemplates.js";
 import { comboChoices, defaultOp, operations, scalarTypes, valueKinds } from "./imageViewer_automationValues.js";
 // Automation is a document tab. The editor never mutates the source graph or
@@ -376,7 +376,9 @@ function editor(v, rec) {
     const groupCopy=n=>{
         if (n?.kind!=="group") throw Error("Expected an Automation subgraph");
         const node={...copy(n),id:uid()};
-        compile({nodes:[node],wires:[]});
+        const graph={nodes:[node],wires:[]};
+        upgradeClips(graph);
+        compile(graph);
         return node;
     };
     async function openSaved() {
@@ -401,7 +403,7 @@ function editor(v, rec) {
         const data = file.json;
         if (data.automation !== 1) return H.importNode(data,file.name);
         const graph = {...data,id:uid(),runId:undefined,runs:{}};
-        checkTree(graph.nodes);
+        upgradeClips(graph);
         compile(graph);
         order(graph,false);
         v.automationOpen(graph);
@@ -1391,6 +1393,7 @@ function editor(v, rec) {
     safe(async () => {
         if (!g) g = rec.graph = await store("get",rec.key.slice(11));
         if (!g) { say("This document is unavailable in this browser. Open a new automation to import a copy."); return; }
+        upgradeClips(g);
         history=graphHistory(g);
         current = g.nodes[0];
         draw();

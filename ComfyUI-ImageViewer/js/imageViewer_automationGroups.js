@@ -1,7 +1,8 @@
 // A subgraph is a portable snapshot. Its interface is derived from real child
 // ports, never an arbitrary property path. Execution expands a copy into the
 // existing scheduler so approval, retries and resumable jobs keep their IDs.
-import {make,uid,ports,order,copy} from "./imageViewer_automationModel.js";
+import {specFor} from "./imageViewer_automationRegistry.js";
+import {make,uid,ports,order,copy,typedLogic} from "./imageViewer_automationModel.js";
 
 const key = (node,port) => JSON.stringify([node.id,port.id]);
 export function groupPorts(data) {
@@ -140,6 +141,53 @@ export function checkTree(nodes,level=0,budget={left:2000}) {
         if (n.kind==="group") checkTree(n.data.nodes,level+1,budget);
     }
 }
+// Saved graphs can expose an old Shot input through several nested groups.
+// Remap only those input IDs, leaving shot numbers, user labels and files alone.
+export function upgradeClips(doc) {
+    checkTree(doc.nodes);
+    function upgrade({nodes,wires}) {
+        const renamed=new Map();
+        for (const n of nodes) {
+            if (n.kind==="makeShot") {
+                n.kind="createClip";
+                if (n.name==="Make shot") n.name="Create clip";
+            }
+            if (n.kind==="shotFile") {
+                n.kind="clipFile";
+                if (n.name==="Shot media") n.name="Clip media";
+            }
+            if (n.kind==="trim" && n.name==="Trim shot") n.name="Trim clip";
+            if ((typedLogic.has(n.kind) || specFor(n)?.typed) && n.data.type==="shot") n.data.type="clip";
+            if (n.kind==="structured") for (const p of n.data.inputs) {
+                if (p.type==="shot") p.type="clip";
+                if (p.type==="list:shot") p.type="list:clip";
+            }
+            const inputs=n.kind==="group" ? upgrade(n.data) :
+                ["trim","clipFile","timeline","append"].includes(n.kind) ? [["shot","clip"]] : [];
+            for (const [from,to] of inputs) {
+                if (!n.exposed.includes(from) && !n.locked.includes(from) && !Object.hasOwn(n.values,from)
+                    && !(n.kind==="group" && Object.hasOwn(n.data.labels || {},from))) continue;
+                for (const list of [n.exposed,n.locked]) {
+                    const i=list.indexOf(from);
+                    if (i>=0) list[i]=to;
+                }
+                for (const values of [n.values,n.kind==="group" && n.data.labels]) {
+                    if (!values || !Object.hasOwn(values,from)) continue;
+                    values[to]=values[from];
+                    delete values[from];
+                }
+                renamed.set(JSON.stringify([n.id,from]),JSON.stringify([n.id,to]));
+            }
+        }
+        for (const w of wires) {
+            const target=renamed.get(JSON.stringify([w.to,w.in]));
+            if (target) w.in=JSON.parse(target)[1];
+        }
+        return renamed;
+    }
+    upgrade(doc);
+}
+
 export function compile(doc) {
     if (!doc.nodes.some(n=>n.kind==="group")) return doc;
     checkTree(doc.nodes);

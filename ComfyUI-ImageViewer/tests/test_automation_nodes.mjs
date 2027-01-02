@@ -6,7 +6,8 @@ import {palette,paletteEntry,searchEntries,changeMode} from "../js/imageViewer_a
 import {connectionChoices,editWires} from "../js/imageViewer_automationConnect.js";
 import {swapInputs} from "../js/imageViewer_automationEdges.js";
 import {builtins,materialize,order,make,copy,mediaSource,ports,blank,connect,invalidate} from "../js/imageViewer_automationModel.js";
-import {compile,collapse,expand,published} from "../js/imageViewer_automationGroups.js";
+import {taskPacket} from "../js/imageViewer_automationOperations.js";
+import {compile,collapse,expand,published,upgradeClips} from "../js/imageViewer_automationGroups.js";
 import {execute,planRun,approve,cachedRuns} from "../js/imageViewer_automationRun.js";
 import {viewerOperations,compFor} from "../js/imageViewer_automationViewer.js";
 import {storyboardGroup,backgroundGroup,cameraGroup,starter,environmentGroup,reviewGroup} from "../js/imageViewer_automationTemplates.js";
@@ -336,4 +337,55 @@ test("wire picker matches non-default modes with their actual sockets",()=>{
     assert.equal(result[0].port.id,"settings");
     assert.equal(searchEntries(choices,"Match colour").length,0);
     assert.equal(searchEntries(choices,"Grade")[0].get().kind,"applyGrade");
+});
+
+test("Clip values keep timing and redact source paths in agent inputs",async()=>{
+    const media=mediaSource(["/plates/A.mov","/plates/B.mov"]), create=make("createClip"), trim=make("trim");
+    const file=make("clipFile"), timeline=make("timeline"), g=graph(media,create,trim,file,timeline);
+    create.values={start:4,length:8};
+    trim.values={start:1,length:3};
+    wire(g,media,create,"file");
+    wire(g,create,trim,"clip");
+    wire(g,trim,file,"clip");
+    wire(g,trim,timeline,"clip");
+    assert.equal(ports(create).outputs[0].type,"clip");
+    assert.equal(ports(make("append")).inputs[1].type,"clip");
+    let clips;
+    const ops=viewerOperations({post:async(route,data)=>{
+        assert.equal(route,"timeline");
+        clips=data.edit.clips;
+        return {otio:"/cut.otio"};
+    }});
+    assert.equal(await execute(g,{operation:ctx=>ops[ctx.n.kind](ctx)}),"Complete");
+    assert.deepEqual(clips,["/plates/A.mov","/plates/B.mov"].map(file=>({file,in:5,length:3})));
+    assert.equal(value(g,file,1),"/plates/B.mov");
+    const task=make("structured");
+    task.data.inputs[0].type="list:clip";
+    const packet=taskPacket(task,{source:[value(g,trim)]});
+    assert.deepEqual(packet.contract.inputs.source,[{id:"A.mov",in:5,length:3}]);
+});
+
+test("Existing Shot nodes and exposed group inputs upgrade without changing unrelated shot fields",()=>{
+    const create=make("createClip"),trim=make("trim"),review=make("qa"),task=make("structured");
+    const g=graph(create,trim,review,task);
+    const group=collapse(g,new Set([trim.id]));
+    const child=group.data.nodes[0];
+    const old=JSON.stringify([child.id,"shot"]);
+    child.exposed=["shot","start","length"];
+    child.name="Trim shot";
+    group.exposed=[old];
+    group.data.labels={[old]:"My shot"};
+    create.kind="makeShot";
+    create.name="Make shot";
+    task.data.inputs[0].type="list:shot";
+    g.wires.push({from:create.id,out:"result",to:group.id,in:old});
+    upgradeClips(g);
+    upgradeClips(g);
+    assert.equal(create.name,"Create clip");
+    assert.equal(create.kind,"createClip");
+    assert.equal(child.name,"Trim clip");
+    assert.equal(review.name,"Shot QA");
+    assert.equal(task.data.inputs[0].type,"list:clip");
+    assert.equal(ports(group).inputs[0].name,"My shot");
+    assert.equal(compile(g).wires[0].in,"clip");
 });

@@ -69,11 +69,11 @@ export function storyboardGroup() {
     const {node,wire,wrap}=builder();
     const plan=node("structured",presetData("storyboard"),"Storyboard Artist");
     const unpack=node("spread",{type:"text"}), generate=node("concept",{panel:true},"Generate panel");
-    const review=node("sequence",{},"Review edit continuity"), shot=node("makeShot"), cut=node("timeline");
+    const review=node("sequence",{},"Review edit continuity"), clip=node("createClip"), cut=node("timeline");
     review.values.brief="Review the panels in cut order. Flag jumps in action, screen direction, geography, eyelines, character or lighting continuity. Give a shot number and a specific editing suggestion for each issue.";
-    [review,shot,cut].forEach((n,i)=>{ n.x=i*310; n.y=310; });
-    wire(plan,unpack,"items"); wire(unpack,generate,"brief"); wire(generate,review,"file"); wire(review,shot,"file"); wire(shot,cut,"shot");
-    return wrap("Storyboard to edit",[[plan,"source","Screenplay"],[plan,"brief","Instructions"],[shot,"length","Seconds per shot"]],
+    [review,clip,cut].forEach((n,i)=>{ n.x=i*310; n.y=310; });
+    wire(plan,unpack,"items"); wire(unpack,generate,"brief"); wire(generate,review,"file"); wire(review,clip,"file"); wire(clip,cut,"clip");
+    return wrap("Storyboard to edit",[[plan,"source","Screenplay"],[plan,"brief","Instructions"],[clip,"length","Seconds per clip"]],
         [[review,"result","Panels"],[review,"report","Review"],[cut,"result","Timeline"]]);
 }
 export function backgroundGroup() {

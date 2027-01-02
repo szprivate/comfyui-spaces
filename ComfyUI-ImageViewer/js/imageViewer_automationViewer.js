@@ -125,10 +125,10 @@ export function viewerOperations({request,post,wait,documentPath,environmentScen
             edit.clips=order.map(i=>edit.clips[i]);
         } else {
             if (n.kind==="timeline") positive(v.fps);
-            for (const {shot} of batch) {
-                positive(shot.length);
-                if (!shot.file || !(shot.in>=0)) throw Error("Invalid shot");
-                edit.clips.push({file:shot.file,in:shot.in,length:shot.length});
+            for (const {clip} of batch) {
+                positive(clip.length);
+                if (!clip.file || !(clip.in>=0)) throw Error("Invalid clip");
+                edit.clips.push({file:clip.file,in:clip.in,length:clip.length});
             }
         }
         const r=v.timeline ? await post("automation",{action:"editCopy",source:v.timeline,edit}) :
@@ -232,17 +232,17 @@ export function viewerOperations({request,post,wait,documentPath,environmentScen
             read.file=v.file;
             return result(await documentPath("comp",c));
         },
-        makeShot:({v})=>{
+        createClip:({v})=>{
             positive(v.length);
             if (v.start<0) throw Error("In must be non-negative");
             return result({file:v.file,id:v.label || v.file.split(/[\\/]/).pop(),in:v.start,length:v.length});
         },
         trim:({v})=>{
             positive(v.length);
-            if (v.start<0 || v.start+v.length>v.shot.length) throw Error("Trim must stay inside the shot");
-            return result({...v.shot,in:v.shot.in+v.start,length:v.length});
+            if (v.start<0 || v.start+v.length>v.clip.length) throw Error("Trim must stay inside the clip");
+            return result({...v.clip,in:v.clip.in+v.start,length:v.length});
         },
-        shotFile:({v})=>result(v.shot.file),
+        clipFile:({v})=>result(v.clip.file),
         timeline,append:timeline,arrange:timeline,
         renderTimeline:async({v,row})=>result((await post("timeline_render",{path:v.timeline,external:1,name:"cut_"+row.attempt.slice(0,12)})).path),
     };

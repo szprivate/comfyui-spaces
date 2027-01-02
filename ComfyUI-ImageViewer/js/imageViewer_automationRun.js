@@ -118,7 +118,7 @@ export function planRun(doc, test = false) {
         if (n.kind === "qa" && n.repair && count !== sizes.get(incoming.find(w => w.in === "file").from))
             throw Error("One repairable workflow result is required per shot");
         if (!test && isBatchStage(n) && incoming.some(w=>sizes.get(w.from)>1 &&
-            (n.kind==="structured" ? w.in==="brief" : !["file","item","shot"].includes(w.in))))
+            (n.kind==="structured" ? w.in==="brief" : !["file","item","clip"].includes(w.in))))
             throw Error("Use one shared brief and reference for "+n.name);
         if ((n.kind==="spread" && !doc.runs[n.id]?.[0]) || incoming.some(w=>unknown.has(w.from))) unknown.add(n.id);
         if (n.kind === "sequence" && count < 2 && !test && !unknown.has(n.id)) throw Error("Sequence QA needs at least two shots");
