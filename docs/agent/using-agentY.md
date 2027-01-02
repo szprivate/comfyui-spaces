@@ -1,6 +1,6 @@
 # ComfyUI Agent
 
-<img src="../logos/agent.svg" width="32" alt="Agent"> Select **Agent** on the right in Spaces Desktop or in the ComfyUI sidebar in browser mode to work with a workflow in plain language. The Agent can explain a graph, change a selection or run a workflow. You choose the model and where it runs.
+<img src="../logos/agent.svg" width="32" alt="Agent"> Select **Agent** on the left tool strip in Spaces Desktop or in the ComfyUI sidebar in browser mode to work with a workflow in plain language. The Agent can explain a graph, change a selection or run a workflow. You choose the model and where it runs.
 
 ![Agent sidebar beside the ComfyUI canvas](images/overview.png)
 

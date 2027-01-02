@@ -3307,7 +3307,7 @@ audio.src-media { width: 90%; }
 
 #ayon-menu, #context-button, #context-pin, #context-editor button { background:#292929; border:1px solid #494949; color:#eee; border-radius:5px; padding:4px 9px; cursor:pointer; }
 #context-button { max-width:min(28vw,240px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-#context-pin { padding-inline:7px; }
+#context-pin { padding:0; }
 #context-pin[aria-pressed=true] { border-color:var(--sp-accent,#65d8d1); color:var(--sp-accent,#65d8d1); background:#171a1c; }
 #context-editor label[hidden] { display:none; }
 #ayon-menu:hover, #context-button:hover, #context-pin:hover, #context-editor button:hover { background:#404040; }
@@ -3424,9 +3424,13 @@ audio.src-media { width: 90%; }
     color:var(--sp-text);
 }
 .panel-container .space-menubar { gap:1px; min-height:var(--ws-height); padding:0 6px; border-bottom:1px solid var(--sp-line); }
-.panel-container .space-menubar .ws-agentChat { width:auto; padding:0 7px; margin-left:auto; }
+.ws-engine { display:grid; place-items:center; width:var(--ws-height); flex:none; color:#e85b61; }
+.ws-engine[data-online=true] { color:#52be82; }
+.ws-engine svg { width:16px; height:18px; }
+.panel-container .ws-agentChat { position:relative; }
 .panel-container .ws-agentChat svg { width:20px; height:20px; }
-.ws-agentChat[data-status]::after { content:""; width:7px; height:7px; border-radius:50%; background:var(--sp-muted); }
+.ws-agentChat[data-status]::after { content:""; position:absolute; bottom:1px; right:1px;
+    box-shadow:0 0 0 1px var(--sp-panel); width:7px; height:7px; border-radius:50%; background:var(--sp-muted); }
 .ws-agentChat[data-status=connected]::after { background:#52be82; }
 .ws-agentChat[data-status=working]::after { background:#589fea; }
 .ws-agentChat[data-status=waiting]::after { background:#efa445; }
@@ -3491,16 +3495,32 @@ audio.src-media { width: 90%; }
     padding:var(--ws-gap) 1px; background:var(--sp-panel);
 }
 .ws-left { order:-1; border-right:1px solid var(--sp-line); }
-.ws-right { order:2; border-left:1px solid var(--sp-line); }
-.ws-rail .ws-pin { margin-top:auto; }
-/* Navigation and pins stay fixed. Only the active Space's tools scroll. */
-.panel-container .ws-rail > .ws-button[aria-pressed=true] { color:var(--sp-accent); }
-.ws-rail > .ws-pin { border-top:1px solid var(--sp-line); }
-.ws-rail .ws-tools {
-    min-height:0; width:var(--ws-height); overflow:hidden auto;
+.ws-rail-body,.ws-panel-buttons { display:flex; flex-direction:column; gap:var(--ws-gap); }
+.ws-rail-body {
+    container: rail / size; width:var(--ws-height); flex:1; min-height:0; overflow:hidden auto;
     scrollbar-width:none; overscroll-behavior:contain;
 }
-.ws-tools::-webkit-scrollbar { display:none; }
+.ws-panel-buttons { flex:none; }
+.ws-panel-buttons + .ws-panel-buttons { border-top:1px solid var(--sp-line); padding-top:var(--ws-gap); }
+.panel-container .ws-rail .ws-button[aria-pressed=true] { color:var(--sp-accent); }
+.ws-rail > .ws-pin { position:relative; }
+.ws-rail-body + .ws-pin { border-top:1px solid var(--sp-line); }
+/* Edge ticks identify which dock each pin or drawer menu controls. */
+.ws-rail .ws-menu { position:relative; }
+.ws-rail :is(.ws-pin,.ws-menu)::after {
+    content:""; position:absolute; width:2px; height:12px; background:currentColor; opacity:.7;
+}
+.ws-pin[data-side=left]::after,.ws-panel-buttons[data-side=left] .ws-menu::after { left:1px; }
+.ws-pin[data-side=right]::after,.ws-panel-buttons[data-side=right] .ws-menu::after { right:1px; }
+/* Keep panel shortcuts fixed unless the entire strip is too short for one tool. */
+.ws-rail .ws-tools {
+    min-height:calc(var(--ws-height) + 3 * var(--ws-gap)); width:var(--ws-height); overflow:hidden auto;
+    scrollbar-width:none;
+}
+@container rail (height < 310px) {
+    .ws-rail .ws-tools { flex:none; overflow:visible; }
+}
+.ws-tools::-webkit-scrollbar,.ws-rail-body::-webkit-scrollbar { display:none; }
 .ws-tools .ws-tool-group:not([hidden]):not(:empty) {
     display:flex; flex-direction:column; gap:var(--ws-gap);
     border-top:1px solid var(--sp-line); margin-top:var(--ws-gap); padding-block:calc(2 * var(--ws-gap));
@@ -3558,7 +3578,6 @@ audio.src-media { width: 90%; }
 .ws-filtered { display:none !important; }
 .ws-history { padding:var(--ws-gap); }
 .ws-history input { flex:1; width:0; }
-.ws-count { color:var(--sp-muted); font-size:11px; }
 #history-panel .history-footer:not(.ws-expanded) { display:none; }
 #history-panel .history-footer.ws-expanded { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
 #history-panel .history-footer .ws-size { width:100%; accent-color:var(--sp-accent); }

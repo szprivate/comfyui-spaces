@@ -708,7 +708,6 @@ export function createHistoryInstance(v, host, st, saved) {
         st._historyHeadings = headsNow;
 
         const total = sections.reduce((sum, section) => sum + section.count, 0);
-        ui.strip.dataset.historyCount = total;
         if (total && sections.every(sec => !sec.indices.length)) {
             const expand = doc.createElement("button");
             expand.className = "history-expand-all";

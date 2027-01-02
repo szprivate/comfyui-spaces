@@ -6,6 +6,8 @@
 
 Spaces Desktop opens the workspace maximized. The default 2D Viewer shows **ComfyUI Graph** beneath the picture. Saved arrangements keep their visibility settings. To restore the default, open the Viewer and choose **Tools → Panel layout → Reset this space’s panels**.
 
+The ComfyUI logo beside the context selector is green when the server is available and red when disconnected. Hover over it for the server address. The pin beside the selector keeps the current History and tabs when you change workflows.
+
 Click **ComfyUI Graph** on the left rail to show or hide the live workflow. You can also choose **Spaces → Toggle ComfyUI Graph** in the desktop app menu or press **Ctrl+Shift+G** (**Cmd+Shift+G** on macOS). Drag its divider to resize it or double-click its header to maximise. Drag the Graph header onto a second monitor or choose **••• → Move to new window**. The same live workflow moves with the panel, including unsaved edits. You can group it with other panels and return it to the main window at any time.
 
 Drag a Spaces panel header out onto the desktop to open a new window. To move it between windows, drop the header over a visible panel in the destination window. Press **Esc** to cancel a drag. You can also use **••• → Move to new window**.
@@ -34,14 +36,14 @@ Save a workspace layout to recall the window positions, splits and tabs.
 - **Menu bar** — The menus follow the active space. In a narrow dock, open the menu at the top left. **Window** lists available panels. **Tools** includes Queue prompt and Clear viewer temp files.
 - **Left** — Open [History](history.md) or Files to find media. Search History by name or group. Use the list button to switch between thumbnails and rows. Its **•••** menu shows tag filters, retention, thumbnail size and Clear History.
 - **Centre** — In Viewer, use the bar above the image for fit, zoom, channel, colour space, exposure and comparison. **Overlays** and **Framing mask** sit at the top right of the picture panel in Viewer, 3D and Comp. Edit shows only **Framing mask** there. Use the arrow beside each button for options. Click the filename below it to copy the path or open its folder when an absolute path is available.
-- **Right** — Open Inspector for the current selection or **Agent** for chat. The dot shows connection and activity. An offline Agent offers **Start server** when opened.
+- **Right** — Choose **Inspector** or **Agent** on the left tool strip to open the corresponding panel on the right. The dot shows connection and activity. An offline Agent offers **Start server** when opened.
 - **Bottom** — Scrub, step, play, change speed or set keys. On narrow docks, **•••** also offers layout, overlay, sound and framing options.
 
 Press **Ctrl+K** (**Cmd+K** on macOS) over Spaces to search commands, menus and panels. Use the arrow keys to select a result, **Enter** to run it and **Esc** to dismiss. Unavailable actions are dimmed. Change the shortcut in ComfyUI's keybinding settings.
 
 ## Left tool strip
 
-History and Files stay at the top. Below the divider, the tools follow the active Space. Hover over an icon for its name and shortcut. The active tool uses the Space’s accent colour. Close the sidebar to give the picture more room while keeping the tools visible.
+History, Files, ComfyUI Graph (Desktop), Inspector and Agent share one strip on the left. Below these buttons, the tools follow the active Space. Hover over an icon for its name and shortcut. The active tool uses the Space’s accent colour. Close the sidebar to give the picture more room while keeping the tools visible.
 
 - **Viewer** offers Roto, SAM3 points and boxes, and Annotate.
 - **3D** offers selection, transforms, measurement, snapping and navigation. Open the **Matchmove** plate to select or add tracks, draw masks and lines, or set the ground.
@@ -49,7 +51,7 @@ History and Files stay at the top. Below the divider, the tools follow the activ
 - **Edit** offers Selection, Trim, Dynamic Trim and Blade. Snapping and cut commands stay beside the timeline.
 - **Comp** adds Transform, Roto or Paint nodes. **Motion** adds text, rectangle or ellipse layers.
 
-Scroll the tools on short screens. The pin stays at the bottom of each side.
+Scroll the tools on short screens. Both panel pins stay at the bottom left.
 
 ## Panels
 
@@ -63,9 +65,9 @@ Click a sidebar icon to switch panels. Click the active icon again to close that
 
 ## Narrow docks and density
 
-Spaces measures the viewer width. Below 1200 px the left sidebar becomes a drawer. Below 900 px the right sidebar does too. Choose the side icons to open panels and click outside to dismiss. A named layout keeps its arrangement when you load it.
+Spaces measures the viewer width. Below 1200 px the left sidebar becomes a drawer. Below 900 px the right sidebar does too. Use the left tool strip to open panels and click outside to dismiss. A named layout keeps its arrangement when you load it.
 
-**Pin a sidebar** using the pin at the bottom of its icon strip. Its width, active panel and open or closed state follow you across Spaces. For example, pin Files on the left and resize it in Viewer. Switch to Edit and Files stays at that width. Close it in Edit and it stays closed when you return. Each side has its own pin. Pinned panels stay docked on narrow screens. Unpin to let each Space remember its own layout again.
+**Pin a sidebar** using one of the two pins at the bottom left. The small line beside each pin marks the side it controls. Its width, active panel and open or closed state follow you across Spaces. For example, pin Files on the left and resize it in Viewer. Switch to Edit and Files stays at that width. Close it in Edit and it stays closed when you return. Each side has its own pin. Pinned panels stay docked on narrow screens. Unpin to let each Space remember its own layout again.
 
 Open **Tools → Workspace options** to choose Compact, Standard or Comfortable controls. You can also change the density in **Engine settings → Workspace**. Workspace options let you hide drawing tools, exposure controls, framing controls, media information, thumbnail badges or playback on stills. Sidebar pins and these visibility choices are local to the browser.
 

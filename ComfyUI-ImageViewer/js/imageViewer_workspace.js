@@ -65,7 +65,9 @@ export const WorkspaceMixin = {
         const top = q(".tab-buttons");
         const actions = el(top, "div", "ws-actions");
         if (this.engineBadge) actions.append(this.engineBadge);
-        q("#context-pin").after(actions);
+        const contextPin = q("#context-pin");
+        drawIcon(contextPin, "pin");
+        contextPin.after(actions);
         button(actions, "search", "Search commands", () => this.openCommands());
         actions.append(q(".layout-picker-wrap"), q("#fullscreen-btn"));
         button(actions, "sliders", "Workspace options", b => popup(this, b, this.workspaceOptions()));
@@ -116,13 +118,10 @@ export const WorkspaceMixin = {
                 Object.assign(b, { _entries: item._entries }), false),
         }))));
         bar.prepend(menu);
-        const agent = button(bar, "agentChat", "Agent", () => this.workspaceOpenPanel("agentChat"));
-        el(agent, "span", "ws-agent-label", "Agent");
-        this.workspaceAgentState();
     },
 
     workspaceAgentState() {
-        const agent = this._spaceBar?.querySelector(".ws-agentChat");
+        const agent = this._wsAgent;
         if (!agent) return;
         const state = window.agentYPanelHost?.status?.() || "offline";
         agent.dataset.status = state;
@@ -310,34 +309,40 @@ export const WorkspaceMixin = {
 
     workspaceRails() {
         const main = this.container.querySelector(".main-area");
+        // A single navigation strip controls both sides of the dock tree.
+        const rail = el(main,"div","ws-rail ws-left");
+        const body = el(rail,"div","ws-rail-body");
         this._wsRails = {};
         for (const [side,ids] of Object.entries(sidebarGroups)) {
-            const rail = this._wsRails[side] = el(main,"div","ws-rail ws-" + side);
-            // Any space-specific panels in the rail remain reachable as a group.
-            button(rail,"menu","Show " + side + " panels", () => {
-                const group = this.railEl[side];
-                this._wsDrawer = group === this._wsDrawer ? null : group;
+            const group = el(body,"div","ws-panel-buttons");
+            group.dataset.side = side;
+            // Keep each side's drawer shortcut for panels without dedicated buttons.
+            button(group,"menu","Show " + side + " panels", () => {
+                const drawer = this.railEl[side];
+                this._wsDrawer = drawer === this._wsDrawer ? null : drawer;
                 this.syncWorkspaceRails();
             });
             for (const id of ids) {
-                const b = button(rail,id,({history:"History",browser:"Files",params:"Inspector",agentChat:"Agent"})[id],
+                const b = button(group,id,({history:"History",browser:"Files",params:"Inspector",agentChat:"Agent"})[id],
                     () => this.workspaceOpenPanel(id));
                 b.dataset.panel = id;
+                if (id === "agentChat") this._wsAgent = b;
             }
-            if (side === "left") {
-                if (this.comfyGraphPanel) {
-                    const graph = button(rail,"comfyGraph","ComfyUI Graph", () => this.togglePanelDocked("comfyGraph"));
-                    graph.dataset.panel = "comfyGraph";
-                }
-                this._wsTools = el(rail, "div", "ws-tools");
-                this._wsTools.setAttribute("role", "group");
-                this._wsTools.setAttribute("aria-label", "Space tools");
-                this.workspaceTools("viewer", this._toolbar);
+            if (side === "left" && this.comfyGraphPanel) {
+                const graph = button(group,"comfyGraph","ComfyUI Graph", () => this.togglePanelDocked("comfyGraph"));
+                graph.dataset.panel = "comfyGraph";
             }
-            button(rail,"pin","Share " + side + " sidebar width and visibility across Spaces", () => {
+            const pin = button(rail,"pin","Share " + side + " sidebar width and visibility across Spaces", () => {
                 this.workspaceSet(side, !this._workspacePrefs[side]);
             });
+            pin.dataset.side = side;
+            this._wsRails[side] = {group, pin};
         }
+        this._wsTools = el(body, "div", "ws-tools");
+        this._wsTools.setAttribute("role", "group");
+        this._wsTools.setAttribute("aria-label", "Space tools");
+        this.workspaceTools("viewer", this._toolbar);
+        this.workspaceAgentState();
         main.addEventListener("pointerdown", e => {
             if (this._wsDrawer && !e.target.closest(".ws-drawer,.ws-rail,.stack-splitter")) {
                 this._wsDrawer = null;
@@ -395,8 +400,8 @@ export const WorkspaceMixin = {
         this.container.querySelector(".transport")?.classList.toggle("compact-tools",compact);
         for (const side of ["left","right"]) {
             const rail = this.railEl[side];
-            const buttons = this._wsRails[side];
-            buttons.querySelector(".ws-pin").setAttribute("aria-pressed",!!prefs[side]);
+            const {group: buttons, pin} = this._wsRails[side];
+            pin.setAttribute("aria-pressed",!!prefs[side]);
             // Custom splits containing the picture must always stay on screen.
             const auto = rail && !rail.contains(maximised) && !rail.contains(this.dockViewEl) && prefs.auto !== false &&
                 !this._wsManualLayout && !prefs[side] && width < (side === "left" ? 1200 : 900);
@@ -429,7 +434,6 @@ export const WorkspaceMixin = {
         search.placeholder = "Search history";
         search.setAttribute("aria-label",search.placeholder);
         const footer = this.historyPanel.querySelector(".history-footer");
-        const count = el(controls,"span","ws-count");
         const toggle = button(controls,"list","Toggle list or grid", b => {
             const list = strip.classList.toggle("ws-list");
             b.setAttribute("aria-pressed",list);
@@ -448,20 +452,14 @@ export const WorkspaceMixin = {
         footer.onclick = e => e.stopPropagation();
         const filter = () => {
             const query = search.value.toLowerCase().trim();
-            let matches = 0;
             for (const t of strip.querySelectorAll(".history-thumb")) {
                 const hit = !query || (t.title.split("\n")[0] + " " + t.dataset.caption).toLowerCase().includes(query);
                 t.classList.toggle("ws-filtered",!hit);
-                if (hit) matches++;
             }
-            // Collapsed groups have headings but no thumbnail DOM nodes.
-            const total = Number(strip.dataset.historyCount ?? matches);
-            count.textContent = query ? matches + "/" + total : total;
-            count.title = query ? "Matches in expanded groups / total items" : "History items including collapsed groups";
         };
         search.oninput = filter;
         this._wsHistoryWatch = new MutationObserver(filter);
-        this._wsHistoryWatch.observe(strip,{childList:true,subtree:true,attributes:true,attributeFilter:["title","data-history-count"]});
+        this._wsHistoryWatch.observe(strip,{childList:true,subtree:true,attributes:true,attributeFilter:["title","data-caption"]});
         filter();
     },
 

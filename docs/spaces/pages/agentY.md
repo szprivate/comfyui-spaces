@@ -14,6 +14,6 @@ The [optional Agent host](../../install.md#add-a-local-agent) shares selections,
 
 ## Chat panel
 
-**Agent** at the top right (or **↗** in the sidebar header) moves the Agent chat into the viewer as a dock panel; it is the same conversation. **↙** or **••• → Close panel** moves it back.
+Choose **Agent** on the left tool strip to open chat on the right. In browser mode, **↗** in the ComfyUI sidebar header moves the same conversation into the viewer. **↙** or **••• → Close panel** moves it back.
 
 Thumbnails, file browser rows and, with <kbd>Shift</kbd> held, the current frame can be dragged into the chat as attachments.

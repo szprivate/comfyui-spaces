@@ -460,6 +460,49 @@ class ViewerSpacesTests(unittest.TestCase):
         self.assertEqual(sorted(self.shownRails(pg)["left"]), ["browser", "history"])
         self.assertEqual(self.errors, [])
 
+    def test_unified_navigation_and_server_status(self):
+        pg = self.page(True)
+        pg.set_default_timeout(5000)
+        # tabs.html mounts a fixture and runs extension setup. Desktop mode
+        # makes both full screen, so keep only the fixture under test.
+        pg.evaluate("""() => {
+            for (const p of document.querySelectorAll('comfyui-image-viewer-panel')) {
+                if (p !== __panel) p.remove();
+            }
+            __send('a','Shots');
+        }""")
+        rail = pg.locator(".ws-rail")
+        self.assertEqual(rail.count(), 1)
+        self.assertTrue(rail.evaluate("r=>r.classList.contains('ws-left')"))
+        self.assertEqual(pg.locator(".ws-agentChat").count(), 1)
+        self.assertEqual(rail.locator(".ws-agentChat").count(), 1)
+        self.assertEqual(pg.locator(".ws-count").count(), 0)
+        pin = pg.locator("#context-pin")
+        self.assertEqual(pin.inner_text(), "")
+        self.assertEqual(pin.locator("path").get_attribute("d"),
+                         rail.locator(".ws-pin path").first.get_attribute("d"))
+        for panel in ["agentChat", "params"]:
+            rail.locator(".ws-" + panel).click()
+            self.assertTrue(pg.evaluate("""id => __panel.isPanelFront(id) &&
+                __panel.railEl.right.contains(__panel._dockPanelEl(id))""", panel))
+        pg.set_viewport_size({"width":720,"height":680})
+        pg.wait_for_selector(".compact-workspace:visible")
+        for panel in ["agentChat", "params"]:
+            rail.locator(".ws-" + panel).click()
+            self.assertTrue(pg.evaluate("""id => __panel._dockPanelEl(id)
+                .closest('.ws-drawer')?.dataset.wsSide === 'right'""", panel))
+        badge = pg.locator(".ws-engine")
+        self.assertEqual(badge.inner_text(), "")
+        self.assertTrue(badge.locator("svg").is_visible())
+        for event, online in [("reconnecting", False), ("reconnected", True),
+                              ("status", False), ("status", True)]:
+            pg.evaluate("([name,up])=>__api.dispatch(name,up ? {} : null)", [event,online])
+            self.assertEqual(badge.get_attribute("aria-label"),
+                             "ComfyUI connected" if online else "ComfyUI unavailable")
+            self.assertEqual(badge.locator("path").evaluate("e => getComputedStyle(e).fill"),
+                             "rgb(82, 190, 130)" if online else "rgb(232, 91, 97)")
+        self.assertEqual(self.errors, [])
+
     def test_sidebar_pins_follow_space_changes(self):
         pg = self.page()
         pg.evaluate("""async () => {
@@ -478,7 +521,7 @@ class ViewerSpacesTests(unittest.TestCase):
             p.workspaceOpenPanel('params');
         }""")
         for side in ['left', 'right']:
-            pg.locator(f'.ws-{side} .ws-pin:visible').click()
+            pg.locator(f'.ws-left .ws-pin[data-side={side}]:visible').click()
         def state():
             return pg.evaluate("""() => {
                 const p = __panel;
@@ -499,7 +542,7 @@ class ViewerSpacesTests(unittest.TestCase):
         self.assertTrue(pg.evaluate("() => __panel.isPanelFront('params')"))
         pg.evaluate("() => __panel.workspaceOpenPanel('browser')")
         self.assertEqual(state(), [True, True, 338, 365])
-        pg.locator('.ws-left .ws-pin:visible').click()
+        pg.locator('.ws-left .ws-pin[data-side=left]:visible').click()
         pg.evaluate("() => { __panel.dockSetRailSize('left', 280); __panel.dockSetRailSize('right', 350); }")
         pg.evaluate("() => __panel.spaceOpen('3d')")
         self.assertFalse(pg.evaluate("() => __panel.isPanelFront('browser')"))
@@ -524,9 +567,12 @@ class ViewerSpacesTests(unittest.TestCase):
         self.assertTrue(rail.evaluate("""r => {
             const box = s => r.querySelector(s).getBoundingClientRect();
             return box('.ws-browser').bottom <= box('.ws-tools').top &&
-                   box('.ws-tools').bottom <= box('.ws-pin').top &&
-                   box('.ws-pin').bottom <= r.getBoundingClientRect().bottom;
+                   box('.ws-rail-body').bottom <= box('.ws-pin').top &&
+                   box('.ws-pin[data-side=right]').bottom <= r.getBoundingClientRect().bottom &&
+                   box('.ws-tools').height > 0;
         }"""))
+        rail.locator(".edit-blade-btn:visible").click()
+        self.assertFalse(pg.evaluate("__panel._editTlUi.blade.classList.contains('on')"))
         pg.evaluate("() => __panel.switchTab('folder_history')")
         self.assertEqual(rail.locator(".edit-tool:visible").count(), 0)
         self.assertEqual(rail.locator(".imageviewer-toolbar button:visible").count(), 4)
