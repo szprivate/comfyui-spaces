@@ -1,6 +1,7 @@
 // Run with node after installing desktop dependencies. Use a throwaway profile
 // and the viewer test server. Capture just the native Spaces window.
-const {spawn,execFileSync} = require('node:child_process');
+const {spawn,execFile} = require('node:child_process');
+const run = require('node:util').promisify(execFile);
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -70,7 +71,9 @@ if (!process.versions.electron) {
                     await win.webContents.executeJavaScript('__panel._spaceBar.textContent'));
                 const handle = win.getNativeWindowHandle().readUInt32LE();
                 if (process.platform === 'win32') {
-                    execFileSync('powershell.exe',['-NoProfile','-Command',`
+                    // PrintWindow sends WM_PRINT back to Electron. Its main thread must
+                    // keep handling events until Windows finishes painting the frame.
+                    await run('powershell.exe',['-NoProfile','-NonInteractive','-Command',`
                         $ErrorActionPreference = 'Stop'
                         Add-Type -AssemblyName System.Drawing
                         Add-Type -TypeDefinition @'
@@ -94,10 +97,11 @@ public class Capture {
                         finally { $g.ReleaseHdc($dc); $g.Dispose() }
                         $b.Save($env:CAPTURE_FILE,[Drawing.Imaging.ImageFormat]::Png)
                         $b.Dispose()
-                    `],{env:{...process.env,CAPTURE_FILE:file},stdio:'inherit'});
+                    `],{env:{...process.env,CAPTURE_FILE:file},timeout:15000});
                 } else {
-                    execFileSync('import',['-frame','-window',String(handle),file]);
+                    await run('import',['-frame','-window',String(handle),file]);
                 }
+                console.log('::notice::Window capture saved ('+fs.statSync(file).size+' bytes)');
                 app.exit(0);
             } catch (e) {report(e);}
         });
