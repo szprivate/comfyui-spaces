@@ -1,7 +1,5 @@
 // Only the 2D Viewer uses viewport fullscreen. The exit control travels with
 // the picture, including when its panel lives in a separate window.
-const ICON_ENTER = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
-const ICON_EXIT  = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>';
 
 // How long the exit button stays up after the pointer last moved.
 const EXIT_BTN_IDLE_MS = 2000;
@@ -29,7 +27,7 @@ export const FullscreenMixin = {
         if (!exit) {
             exit = document.createElement('button');
             exit.className = 'fs-exit-btn';
-            exit.innerHTML = ICON_EXIT;
+            this._setIcon(exit, "icon-exit-fullscreen");
             exit.title = 'Exit full screen (Esc)';
             this.viewport.appendChild(exit);
         }
@@ -101,7 +99,7 @@ export const FullscreenMixin = {
     _syncFullscreenButton() {
         const on = this.isFullscreen();
         if (this.fullscreenBtn) {
-            this.fullscreenBtn.innerHTML = on ? ICON_EXIT : ICON_ENTER;
+            this._setIcon(this.fullscreenBtn, on ? "icon-exit-fullscreen" : "icon-fullscreen");
             this.fullscreenBtn.title = on ? 'Exit full screen (Esc)' : 'Full screen (Shift+F)';
             this.fullscreenBtn.setAttribute("aria-label", this.fullscreenBtn.title);
             this.fullscreenBtn.classList.toggle('active', on);

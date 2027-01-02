@@ -224,7 +224,7 @@ export const FrameMasksMixin = {
             more = document.createElement("button");
             more.id = "frame-mask-more-btn";
             more.className = "audio-caret";
-            more.textContent = "▾";
+            this._setIcon(more, "icon-chevron-down");
             more.title = "Framing mask: the ratio and its opacity";
             const after = this.overlaysBtn || sr.getElementById("layout-btn");
             if (after && after.parentNode) {

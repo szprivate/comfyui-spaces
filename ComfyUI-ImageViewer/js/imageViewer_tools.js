@@ -309,18 +309,20 @@ export const ToolsMixin = {
 
     _buildToolbar() {
         const bar = elWith("div", { className: "imageviewer-toolbar" });
-        const mk = (tool, glyph, title) => {
-            const b = elWith("button", { title, textContent: glyph });
+        const mk = (tool, title) => {
+            const b = elWith("button", { title });
+            b.setAttribute("aria-label", title);
+            this._setIcon(b, "icon-" + tool);
             b.dataset.tool = tool;
             b.onclick = () => this._toolButtonPressed(tool);
             bar.appendChild(b);
             return b;
         };
         this._toolBtns = {
-            roto: mk("roto", "✎", "Roto tool"),
-            sam3: mk("sam3", "◉", "SAM3 points tool"),
-            sam3box: mk("sam3box", "⬚", "SAM3 boxes tool"),
-            annotate: mk("annotate", "✐", "Annotate (draw & text)"),
+            roto: mk("roto", "Roto tool"),
+            sam3: mk("sam3", "SAM3 points tool"),
+            sam3box: mk("sam3box", "SAM3 boxes tool"),
+            annotate: mk("annotate", "Annotate (draw & text)"),
         };
         this.viewport.appendChild(bar);
         this._toolbar = bar;

@@ -11,9 +11,9 @@ The menu below the tabs follows the active Space. [See the Windows window with t
 - **Windows and Linux** use one menu bar. Choose **Tools → Engine settings** or press **Ctrl+,**. Press **Ctrl+W** to close the focused window.
 - **macOS** also has a **Spaces** menu with **Engine settings** (**Cmd+,**), **Close Window** (**Cmd+W**) and **Quit Spaces** (**Cmd+Q**).
 
-The ComfyUI logo beside the context selector is green when the server is available and red when disconnected. Hover over it for the server address. The pin beside the selector keeps the current History and tabs when you change workflows.
+The server icon beside the context pin is green when the server is available and red when disconnected. Hover over it for the server address. The pin beside the selector keeps the current History and tabs when you change workflows.
 
-Click **ComfyUI Graph** on the left rail to show or hide the live workflow. You can also choose **Window → ComfyUI Graph** or press **Ctrl+Shift+G** (**Cmd+Shift+G** on macOS). In Paint and the Comp node graph, the same shortcut ungroups the selection. Drag its divider to resize it or double-click its header to maximise. Drag the Graph header onto a second monitor or choose **••• → Move to new window**. The same live workflow moves with the panel, including unsaved edits. You can group it with other panels and return it to the main window at any time.
+Click the connected nodes (**ComfyUI Graph**) on the left rail to show or hide the live workflow. You can also choose **Window → ComfyUI Graph** or press **Ctrl+Shift+G** (**Cmd+Shift+G** on macOS). In Paint and the Comp node graph, the same shortcut ungroups the selection. Drag its divider to resize it or double-click its header to maximise. Drag the Graph header onto a second monitor or choose **••• → Move to new window**. The same live workflow moves with the panel, including unsaved edits. You can group it with other panels and return it to the main window at any time.
 
 Drag a Spaces panel header out onto the desktop to open a new window. To move it between windows, drop the header over a visible panel in the destination window. Press **Esc** to cancel a drag. You can also use **••• → Move to new window**.
 
@@ -69,7 +69,7 @@ Click a sidebar icon to switch panels. Click the active icon again to close that
 
 ## Save and restore panel layouts
 
-Open the layout button on the top bar or choose **Tools → Panel layout**.
+Click the split-window icon between Search and Workspace options on the top bar or choose **Tools → Panel layout**.
 
 - **Save workspace layout** remembers the panels in every Space and the position, size and panel arrangement of each detached window.
 - **Save current Space layout** saves only the current Space’s main window panels. Applying it leaves other Spaces and detached windows alone.

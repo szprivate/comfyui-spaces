@@ -1,4 +1,3 @@
-import { spaceIconSvg } from "./imageViewer_spaceIcons.js";
 import { app } from "../../scripts/app.js";
 // The workspace owns presentation. The dock tree still owns panel placement,
 // and the commands below use the same handlers as menus and key bindings.
@@ -8,22 +7,9 @@ import { PREF, pref, setPref } from "./imageViewer_settings.js";
 import { notice } from "./imageViewer_exportUI.js";
 
 import { sidebarGroups } from "./imageViewer_dockTree.js";
-const paths = {
-    comfyGraph:"M3 4h7v6H3zM14 14h7v6h-7zM10 7c7 0-3 10 4 10",
-    search:"M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
-    sliders:"M3 7h6m4 0h8M3 17h10m4 0h4M9 4h4v6H9zM13 14h4v6h-4z",
-    history:"M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l4 2",
-    browser:"M3 6h7l2 2h9v12H3z", params:"M3 4h18v16H3zM14 4v16",
-    compare:"M12 3v18M4 5h16v14H4zM7 8v8",
-    roto:"M5 18C5 7 11 5 19 5M3 16h4v4H3zM17 3h4v4h-4z",
-    sam3:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
-    sam3box:"M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M10 12h4M12 10v4",
-    annotate:"M4 16 16 4l4 4L8 20H4zM14 6l4 4",
-    transform:"M6 4h12M6 20h12M4 6v12M20 6v12M2 2h4v4H2zM18 2h4v4h-4zM2 18h4v4H2zM18 18h4v4h-4z",
-    text:"M4 7V4h16v3M12 4v16M8 20h8", rect:"M3 5h18v14H3z",
-    ellipse:"M2 12a10 8 0 1 0 20 0a10 8 0 1 0-20 0",
-    list:"M4 5h16M4 12h16M4 19h16", pin:"M8 3h8l-1 8 4 4H5l4-4zM12 15v6",
-    menu:"M3 6h18M3 12h18M3 18h18",
+// Reuse existing Lucide glyphs and keep panel IDs independent of icon names.
+const workspaceIcons = {
+    browser: "folder", params: "dock-right", sliders: "params", agentChat: "agent", comfyGraph: "graph",
 };
 function el(parent, tag, cls, text = "") {
     const node = parent.ownerDocument.createElement(tag);
@@ -31,20 +17,6 @@ function el(parent, tag, cls, text = "") {
     node.textContent = text;
     parent.append(node);
     return node;
-}
-function drawIcon(b,icon) {
-    b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[icon]}"/></svg>`;
-}
-function button(parent, icon, title, action) {
-    const b = el(parent, "button", "ws-button ws-" + icon);
-    b.type = "button";
-    b.title = title;
-    b.setAttribute("aria-label", title);
-    if (icon === "agentChat") b.innerHTML = spaceIconSvg("agent");
-    else if (paths[icon]) drawIcon(b,icon);
-    else b.textContent = "•••";
-    b.onclick = e => { e.stopPropagation(); action(b); };
-    return b;
 }
 // Delegation also covers tools mounted later by a Space. Keep the hit targets
 // stationary while the glyphs grow, with the label outside the scrolling strip.
@@ -105,6 +77,16 @@ function preferences() {
 function check(on, label) { return (on ? "✓ " : "") + label; }
 
 export const WorkspaceMixin = {
+    _workspaceButton(parent, icon, title, action) {
+        const b = el(parent, "button", "ws-button ws-" + icon);
+        b.type = "button";
+        b.title = title;
+        b.setAttribute("aria-label", title);
+        this._setIcon(b, "icon-" + (workspaceIcons[icon] || icon));
+        b.onclick = e => { e.stopPropagation(); action(b); };
+        return b;
+    },
+
     initWorkspace() {
         const c = this.container;
         this._workspacePrefs = preferences();
@@ -114,11 +96,11 @@ export const WorkspaceMixin = {
         const actions = el(top, "div", "ws-actions");
         if (this.engineBadge) actions.append(this.engineBadge);
         const contextPin = q("#context-pin");
-        drawIcon(contextPin, "pin");
+        this._setIcon(contextPin, "icon-pin");
         contextPin.after(actions);
-        button(actions, "search", "Search commands", () => this.openCommands());
+        this._workspaceButton(actions, "search", "Search commands", () => this.openCommands());
         actions.append(q(".layout-picker-wrap"));
-        button(actions, "sliders", "Workspace options", b => popup(this, b, this.workspaceOptions()));
+        this._workspaceButton(actions, "sliders", "Workspace options", b => popup(this, b, this.workspaceOptions()));
 
         const display = el(this.dockViewEl, "div", "ws-display");
         this.dockViewBody.before(display);
@@ -128,10 +110,7 @@ export const WorkspaceMixin = {
         const modes = el(header, "div", "ws-modes");
         header.querySelector(".pt-add").before(modes);
         modes.onpointerdown = e => e.stopPropagation(); // Header buttons must not drag the dock.
-        for (const [tool,b] of Object.entries(this._toolBtns || {})) {
-            if (paths[tool]) drawIcon(b,tool);
-        }
-        button(display,"compare","Cycle compare modes",() => this.cycleCompareMode());
+        this._workspaceButton(display,"compare","Cycle compare modes",() => this.cycleCompareMode());
         for (const id of ["overlays-btn","overlays-more-btn","frame-mask-btn","frame-mask-more-btn"]) {
             modes.append(q("#" + id));
         }
@@ -160,7 +139,7 @@ export const WorkspaceMixin = {
     workspaceNavigation() {
         const bar = this._spaceBar;
         const buttons = [...bar.children];
-        const menu = button(bar, "menu", "Application menus", b => popup(this, b, buttons.map(item => ({
+        const menu = this._workspaceButton(bar, "menu", "Application menus", b => popup(this, b, buttons.map(item => ({
             label: item.textContent, run: () => this.previzMenuBarOpen(item.dataset.menu,
                 Object.assign(b, { _entries: item._entries }), false),
         }))));
@@ -303,7 +282,7 @@ export const WorkspaceMixin = {
     },
 
     workspacePanelMenu(bar, id) {
-        const more = button(bar, "more", "Panel options", b => {
+        const more = this._workspaceButton(bar, "more", "Panel options", b => {
             if (b.classList.contains("open") && this._previzAddMenu) {
                 this._previzCloseAddMenu();
                 return;
@@ -362,7 +341,7 @@ export const WorkspaceMixin = {
         const items = comp ? [["transform","Transform"], ["roto","Roto"], ["annotate","Paint"]]
                            : [["text","Text"], ["rect","Rectangle"], ["ellipse","Ellipse"]];
         for (const [icon, label] of items) {
-            button(tools, icon, "Add " + label + (comp ? " node" : " layer"), () => {
+            this._workspaceButton(tools, icon, "Add " + label + (comp ? " node" : " layer"), () => {
                 if (comp) editor.addNodeAt(label.toLowerCase());
                 else editor.addLayer(icon);
             });
@@ -401,24 +380,24 @@ export const WorkspaceMixin = {
             const group = el(body,"div","ws-panel-buttons");
             group.dataset.side = side;
             // Keep each side's drawer shortcut for panels without dedicated buttons.
-            button(group,"menu","Show " + side + " panels", () => {
+            this._workspaceButton(group,"menu","Show " + side + " panels", () => {
                 const drawer = this.railEl[side];
                 this._wsDrawer = drawer === this._wsDrawer ? null : drawer;
                 this.syncWorkspaceRails();
             });
             for (const id of ids) {
-                const b = button(group,id,({history:"History",browser:"Files",params:"Inspector",agentChat:"Agent"})[id],
+                const b = this._workspaceButton(group,id,({history:"History",browser:"Files",params:"Inspector",agentChat:"Agent"})[id],
                     () => this.workspaceOpenPanel(id));
                 b.dataset.panel = id;
                 if (id === "agentChat") this._wsAgent = b;
             }
             if (side === "left" && this.comfyGraphPanel) {
-                const graph = button(group,"comfyGraph","ComfyUI Graph", () => this.togglePanelDocked("comfyGraph"));
+                const graph = this._workspaceButton(group,"comfyGraph","ComfyUI Graph", () => this.togglePanelDocked("comfyGraph"));
                 graph.dataset.panel = "comfyGraph";
             }
             this._wsRails[side] = group;
         }
-        this._wsPin = button(rail,"pin","Pin both sides across Spaces", () => {
+        this._wsPin = this._workspaceButton(rail,"pin","Pin both sides across Spaces", () => {
             const {left, right} = this._workspacePrefs;
             const on = !(left && right);
             this.workspaceUpdate({left:on, right:on});
@@ -524,13 +503,14 @@ export const WorkspaceMixin = {
         search.placeholder = "Search history";
         search.setAttribute("aria-label",search.placeholder);
         const footer = this.historyPanel.querySelector(".history-footer");
-        const toggle = button(controls,"list","Toggle list or grid", b => {
+        const toggle = this._workspaceButton(controls,"list","Toggle list or grid", b => {
             const list = strip.classList.toggle("ws-list");
             b.setAttribute("aria-pressed",list);
+            this._setIcon(b, list ? "icon-layout-grid" : "icon-list");
             this.workspaceSet("list",list);
         });
         if (this._workspacePrefs.list) toggle.click();
-        button(controls,"more","History options", () => footer.classList.toggle("ws-expanded"));
+        this._workspaceButton(controls,"more","History options", () => footer.classList.toggle("ws-expanded"));
         const size = el(footer,"input","ws-size");
         size.type = "range";
         size.min = 60; size.max = 240; size.value = this._workspacePrefs.thumb || 110;
@@ -580,7 +560,7 @@ export const WorkspaceMixin = {
             const name = row.dataset.paramName;
             const label = row.querySelector(".param-label");
             if (!label || !name) continue;
-            const pin = label.querySelector(".ws-pin") || button(label,"pin","Pin parameter", () => {
+            const pin = label.querySelector(".ws-pin") || this._workspaceButton(label,"pin","Pin parameter", () => {
                 const next = new Set(this._workspacePrefs.pins || []);
                 if (next.has(name)) next.delete(name); else next.add(name);
                 this.workspaceSet("pins",[...next]);

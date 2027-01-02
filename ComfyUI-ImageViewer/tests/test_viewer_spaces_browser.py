@@ -553,6 +553,16 @@ class ViewerSpacesTests(unittest.TestCase):
         self.assertEqual(pg.locator(".ws-agentChat").count(), 1)
         self.assertEqual(rail.locator(".ws-agentChat").count(), 1)
         self.assertEqual(pg.locator(".ws-count").count(), 0)
+        # Matching strokes at the rendered size, including the status indicator
+        # and the range control whose old padding squeezed its SVG.
+        for selector in (".ws-agentChat", ".ws-comfyGraph", ".ws-engine", "#layout-btn",
+                         ".ws-params", "#context-pin", ".ws-search", "#fit-btn", "#range-btn"):
+            icon = pg.locator(selector + " > svg")
+            self.assertEqual(icon.evaluate("""svg => [
+                svg.getAttribute("viewBox"), svg.getAttribute("stroke"), svg.getAttribute("fill"),
+                svg.getAttribute("stroke-width"), svg.getAttribute("stroke-linecap"),
+                svg.getAttribute("stroke-linejoin"), svg.clientWidth, svg.clientHeight
+            ]"""), ["0 0 24 24", "currentColor", "none", "2", "round", "round", 18, 18], selector)
         pin = pg.locator("#context-pin")
         self.assertEqual(pin.inner_text(), "")
         self.assertEqual(pin.locator("path").get_attribute("d"),
@@ -575,7 +585,7 @@ class ViewerSpacesTests(unittest.TestCase):
             pg.evaluate("([name,up])=>__api.dispatch(name,up ? {} : null)", [event,online])
             self.assertEqual(badge.get_attribute("aria-label"),
                              "ComfyUI connected" if online else "ComfyUI unavailable")
-            self.assertEqual(badge.locator("path").evaluate("e => getComputedStyle(e).fill"),
+            self.assertEqual(badge.locator("svg").evaluate("e => getComputedStyle(e).stroke"),
                              "rgb(82, 190, 130)" if online else "rgb(232, 91, 97)")
         self.assertEqual(self.errors, [])
 

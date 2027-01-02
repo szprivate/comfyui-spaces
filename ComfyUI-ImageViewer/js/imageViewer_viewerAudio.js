@@ -41,7 +41,7 @@ export const ViewerAudioMixin = {
             more = document.createElement("button");
             more.id = "audio-more-btn";
             more.className = "audio-caret";
-            more.textContent = "▾";
+            this._setIcon(more, "icon-chevron-down");
             more.title = "Sound options";
             const after = this.overlaysBtn || sr.getElementById("layout-btn");
             if (after && after.parentNode) {

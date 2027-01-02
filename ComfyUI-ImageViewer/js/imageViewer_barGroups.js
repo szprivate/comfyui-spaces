@@ -165,7 +165,7 @@ export const BarGroupsMixin = {
         arrow.className = "audio-caret";
         arrow.title = "Overlay options";
         arrow.setAttribute("aria-label", arrow.title);
-        arrow.textContent = "▾";
+        this._setIcon(arrow, "icon-chevron-down");
         arrow.onclick = e => this._overlaysMenu(e);
         this.overlaysBtn.after(arrow);
 
@@ -174,7 +174,7 @@ export const BarGroupsMixin = {
         trigger.title = "Viewer tools";
         trigger.setAttribute("aria-label", trigger.title);
         trigger.setAttribute("aria-haspopup", "menu");
-        trigger.textContent = "•••";
+        this._setIcon(trigger, "icon-more");
         trigger.onclick = () => this._openTransportTools(trigger);
         bar.append(trigger);
     },

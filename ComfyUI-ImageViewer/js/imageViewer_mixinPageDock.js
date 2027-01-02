@@ -231,6 +231,7 @@ export const PageDockMixin = {
         btn.hidden = !side || !!this.popoutWindow;
         btn.style.display = btn.hidden ? "none" : "";
         const next = PAGE_DOCK_SIDES[(PAGE_DOCK_SIDES.indexOf(side) + 1) % PAGE_DOCK_SIDES.length];
+        this._setIcon(btn, "icon-dock-" + next);
         btn.title = "Dock " + next + " (Shift+D)";
     },
 };

@@ -60,10 +60,13 @@ class LayoutMenuBrowserTests(_Base):
             pg.wait_for_selector(selector)
             pg.keyboard.press("Escape")
         pg.evaluate("() => { __panel.applyLayout('__factory__'); }")
+        icons = set()
         for side in ["right", "left", "bottom"]:
             self.assertEqual(pg.evaluate("__panel.pageDockSide()"), side)
+            icons.add(pg.locator("#pagedock-btn:visible svg path").get_attribute("d"))
             if side != "bottom":
                 pg.locator("#pagedock-btn:visible").click()
+        self.assertEqual(len(icons), 3, "The dock icon shows the next position")
         pg.locator("#overlays-more-btn:visible").click()
         pg.wait_for_selector("#overlays-menu")
         self.assertFalse(pg.locator(".transport-tools").first.is_visible())
