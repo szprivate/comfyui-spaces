@@ -2,9 +2,19 @@
 
 [Home](../index.md)
 
-Hotkeys are active while the pointer is over the viewer and no text field has focus. <kbd>?</kbd> lists the current bindings, including those of the active space.
+## Desktop
+
+| Action | Windows and Linux | macOS |
+|---|---|---|
+| Engine settings | <kbd>Ctrl</kbd>+<kbd>,</kbd> | <kbd>Cmd</kbd>+<kbd>,</kbd> |
+| Close the focused window | <kbd>Ctrl</kbd>+<kbd>W</kbd> | <kbd>Cmd</kbd>+<kbd>W</kbd> |
+| Show or hide ComfyUI Graph | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> | <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> |
+
+In Paint and the Comp node graph, **Ungroup** takes priority. Use **Window → ComfyUI Graph** there.
 
 ## Viewer
+
+Viewer shortcuts are active while the pointer is over the viewer and no text field has focus. <kbd>?</kbd> lists the current bindings.
 
 | Key | Action |
 |---|---|
@@ -38,7 +48,7 @@ A key can therefore mean different things per space: <kbd>R</kbd> is scale on a 
 
 ## Rebinding
 
-Open **Engine settings → Hotkeys** or choose **Tools → Keyboard shortcuts** in the Viewer.
+Open **Engine settings → Hotkeys** or choose **Help → Edit keyboard shortcuts** in the Viewer.
 
 ![Keyboard editor with shortcut indicators and a searchable command list](../images/engine-hotkeys.png)
 

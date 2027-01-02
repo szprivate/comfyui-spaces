@@ -1,6 +1,6 @@
 # Settings reference
 
-Open **Spaces → Engine settings** with **Cmd+,** on macOS or **Ctrl+,** on Windows and Linux. In the Viewer, choose **Tools → Engine settings**. The browser extension uses the same Tools menu and opens preferences in a separate window.
+In any Space, choose **Tools → Engine settings**. On Windows and Linux, press **Ctrl+,**. On macOS, press **Cmd+,** or use **Spaces → Engine settings** in the Mac menu bar. The browser extension opens its preferences in a separate window.
 
 | Page | What you can change |
 | --- | --- |

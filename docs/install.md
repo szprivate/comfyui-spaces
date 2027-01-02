@@ -72,12 +72,12 @@ Open **Spaces** from your applications menu and click a build card. Use the Spac
 
 - **Install new build…** creates another installation. **Add build** registers an existing folder or a trusted server address.
 - **⋯** edits a build’s Python, folders, address and arguments. Enter extra arguments as a JSON list such as `["--lowvram"]`.
-- **Spaces → Choose ComfyUI installation…** switches builds while working. Save your work and finish jobs before **Save and restart** stops the current local engine.
+- **Tools → Engine settings → Builds & engine** switches builds while working. Save your work and finish jobs before **Save and restart** stops the current local engine.
 - To use a separately started or remote server, install the [browser extension](#browser-extension) on that server and enable **Connect to an existing server**.
 
 ### Remove a build
 
-In **Spaces → Choose ComfyUI installation…**, click **Remove…** on the build card. If the build is active, quit Spaces and reopen the chooser first.
+In **Tools → Engine settings → Builds & engine**, click **Remove…** on the build card. If the build is active, quit Spaces and reopen the chooser first.
 
 - **Remove from list** forgets the profile and leaves its files in place. Use **Rescan** or **Scan folder…** to add a local build again.
 - **Uninstall…** is available for builds installed by Spaces. Stop the server, check the displayed folder and back up anything you want to keep. Confirm to move the **entire folder** to the Trash or Recycle Bin, including any models, workflows, custom nodes, inputs and outputs inside it. External folders stay in place.
@@ -88,7 +88,7 @@ For a separate ComfyUI installation or a remote server, Spaces only offers **Rem
 
 When Spaces starts a local build, the **ComfyUI log** window opens automatically. It shows startup messages and errors, then keeps following the running server. Scroll up to read an earlier message and tick **Follow output** to jump back to the latest line.
 
-Closing the log leaves ComfyUI running. Reopen it from **Spaces → Open engine log**. Choose **Open full log file** for older messages and installation details. For an existing or remote server, check the log where that server was started.
+Closing the log leaves ComfyUI running. Reopen it from **Tools → Engine settings → Builds & engine → Build settings → Open engine log**. Choose **Open full log file** for older messages and installation details. For an existing or remote server, check the log where that server was started.
 
 ### Connect MCP clients
 
@@ -98,13 +98,13 @@ When you install Spaces, setup looks for **Codex**, **Claude Code** and **Claude
 2. Launch a local ComfyUI build in Spaces, then restart the connected clients. The server reads the saved local build address at startup. Restart clients after switching ports.
 3. In Codex, run `codex mcp list`. In Claude Code, use `/mcp`. In Claude Desktop, check **Settings → Developer**. Try asking the client to list available workflow templates.
 
-To connect another client or retry a failed setup, open **Spaces → Engine settings → Builds & engine → Build settings → Connect MCP clients…**. If Claude Code is missing, check that the `claude` command is installed. On macOS, launching a GUI app can use a different search path from Terminal. If a custom entry was kept, review its command in that client before replacing it.
+To connect another client or retry a failed setup, open **Tools → Engine settings → Builds & engine → Build settings → Connect MCP clients…**. If Claude Code is missing, check that the `claude` command is installed. On macOS, launching a GUI app can use a different search path from Terminal. If a custom entry was kept, review its command in that client before replacing it.
 
 Direct MCP tools can inspect and run workflows without the optional Spaces Agent. Each client uses its own model access. Paid services and workflows can still require keys. Delegating a task with [`agenty_turn`](agent/integrations/turn-api.md) uses the running Agent’s configured model.
 
 ### Desktop Agent
 
-After choosing a local build, select **Install Agent** or **Skip and launch**. You can reopen this page under **Spaces → Engine settings → Builds & engine → Build settings → Set up Agent…**. Choose the build and its Python first. Each time you open setup, Spaces checks the Agent environment and shows configured keys, existing MCP servers, installed options and your saved execution and memory settings.
+After choosing a local build, select **Install Agent** or **Skip and launch**. You can reopen this page under **Tools → Engine settings → Builds & engine → Build settings → Set up Agent…**. Choose the build and its Python first. Each time you open setup, Spaces checks the Agent environment and shows configured keys, existing MCP servers, installed options and your saved execution and memory settings.
 
 ![Agent setup showing a configured OpenAI key and links to all six provider consoles](spaces/images/desktop-agent-setup.png)
 
@@ -120,7 +120,7 @@ ComfyUI Cloud and extensions can open HTTPS sign-in windows in Spaces Desktop an
 
 ### ComfyUI folders
 
-Open **Spaces → Engine settings → Builds & engine → Build settings** and scroll to **ComfyUI folders**. Use **Browse** or enter the absolute path of an existing folder. **User** stores ComfyUI profiles, settings and workflows. Choose the **parent** of `default`. For example, if your History is in `shared/user_dir/default/imageviewer`, select `shared/user_dir`. Check the History path shown below the field or click **Use parent folder** to correct it. **Input** holds source files. **Output** receives generated files. Leave a field blank to use ComfyUI’s defaults or an existing command-line override. Remove duplicate folder flags from **Extra arguments** before setting a path here.
+Open **Tools → Engine settings → Builds & engine → Build settings** and scroll to **ComfyUI folders**. Use **Browse** or enter the absolute path of an existing folder. **User** stores ComfyUI profiles, settings and workflows. Choose the **parent** of `default`. For example, if your History is in `shared/user_dir/default/imageviewer`, select `shared/user_dir`. Check the History path shown below the field or click **Use parent folder** to correct it. **Input** holds source files. **Output** receives generated files. Leave a field blank to use ComfyUI’s defaults or an existing command-line override. Remove duplicate folder flags from **Extra arguments** before setting a path here.
 
 Choose **Save and connect**. The folders take effect the next time Spaces starts ComfyUI locally. If the server is already running, finish any active jobs, stop that server and reopen Spaces. Existing files stay where they are. Remote servers use their own folders.
 
@@ -148,7 +148,7 @@ git pull --ff-only
 git lfs pull
 ```
 
-**The installed app, including the Quest controller, runs a separate copy.** After pulling, rerun `./install.command` on macOS, `.\install.bat` on Windows or `./install.sh` on Linux. Check the checkout revision, choose **Update Spaces**, then **Continue in Spaces → Use existing build**. Setup keeps your local Agent settings and build profiles. **Spaces → About Spaces** shows the running revision and folder.
+**The installed app, including the Quest controller, runs a separate copy.** After pulling, rerun `./install.command` on macOS, `.\install.bat` on Windows or `./install.sh` on Linux. Check the checkout revision, choose **Update Spaces**, then **Continue in Spaces → Use existing build**. Setup keeps your local Agent settings and build profiles. The bottom of **Tools → Engine settings → Builds & engine** shows the running revision and folder.
 
 For a checkout-only installation, use `./start_spaces.sh` or `.\start_spaces.bat` after pulling. To try the latest ComfyUI release alongside your current build, choose **Install new build…**.
 

@@ -42,7 +42,7 @@ Keep the terminal open while setup downloads Electron and, if needed, a private 
 
 ### 4. Set up the Agent
 
-The optional setup page offers **API keys**, **MCP servers** and **Options** for execution, memory and extra tools. Choose **Install Agent** and follow the progress bar, or **Skip and launch**. Reopen setup from **Spaces → Engine settings → Builds & engine → Build settings → Set up Agent…**.
+The optional setup page offers **API keys**, **MCP servers** and **Options** for execution, memory and extra tools. Choose **Install Agent** and follow the progress bar, or **Skip and launch**. Reopen setup from **Tools → Engine settings → Builds & engine → Build settings → Set up Agent…**.
 
 Once a build is running, open [Engine settings](docs/settings.md) with **Cmd+,** or **Ctrl+,** to adjust your workspace, configure the Agent or [edit keyboard shortcuts](docs/spaces/pages/hotkeys.md#rebinding) for Spaces and ComfyUI.
 

@@ -8,7 +8,7 @@ Launch a build and open **Viewer**. In the ComfyUI Graph panel, connect **Load I
 
 ## Where is the ComfyUI Graph panel?
 
-In Spaces Desktop, open **Spaces → Viewer**. The default 2D layout shows **ComfyUI Graph** below the picture. Click **ComfyUI Graph** on the left strip to show it in a saved layout. To restore the original arrangement, choose **Tools → Panel layout → Reset this space’s panels**. This resets the active space’s layout.
+In Spaces Desktop, open **Spaces → Viewer**. The default 2D layout shows **ComfyUI Graph** below the picture. Click **ComfyUI Graph** on the left strip to show it in a saved layout. To restore the original arrangement, choose **Window → Reset layout**. This resets the active space’s layout.
 
 For a second monitor, drag the panel header out of the window. Drop it on another panel’s edge to split the area or in the centre to make tabs. Use **••• → Return to main window** to bring it back. The workflow stays live. See [desktop windows](spaces/pages/workspace.md#desktop-windows).
 
