@@ -34,9 +34,7 @@ class LayoutMenuBrowserTests(_Base):
     def test_the_menu_has_its_items_with_no_layouts_file(self):
         pg = self.page_with({})
         vals = pg.evaluate(OPTIONS)
-        for v in ("__factory__", "__make_default__", "__dock__:right", "__dock__:left", "__dock__:bottom", "__manage__", "__store__"):
-            self.assertIn(v, vals)
-        self.assertNotIn("__dock__:", vals)
+        self.assertEqual(vals, ["", "__store__", "__store_space__", "__manage__"])
         self.assertEqual(self.errors, [])
 
     def test_dock_tools_collapse_and_restore(self):
@@ -73,13 +71,12 @@ class LayoutMenuBrowserTests(_Base):
 
     def test_layouts_saved_under_the_old_name_are_listed(self):
         pg = self.page_with({"bEpicViewer_layouts.json": {"Review": {"width": "800px"}}})
-        self.assertIn("custom:Review", pg.evaluate(OPTIONS))
+        pg.evaluate("() => __panel.openManagePanel()")
+        self.assertEqual(pg.locator(".layout-row strong").all_text_contents(), ["Review"])
 
     def test_the_new_name_wins_over_the_old(self):
         pg = self.page_with({"imageViewer_layouts.json": {"New": {}}, "bEpicViewer_layouts.json": {"Old": {}}})
-        vals = pg.evaluate(OPTIONS)
-        self.assertIn("custom:New", vals)
-        self.assertNotIn("custom:Old", vals)
+        self.assertEqual(pg.evaluate("Object.keys(__panel.customLayouts)"), ["New"])
 
 
 if __name__ == "__main__":

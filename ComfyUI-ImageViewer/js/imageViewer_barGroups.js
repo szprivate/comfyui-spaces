@@ -189,8 +189,10 @@ export const BarGroupsMixin = {
             const on = button.classList.contains("active") || button.classList.contains("on");
             return { label: (on ? "✓ " : "") + label, run: () => button.click(), disabled: button.disabled };
         };
+        const picture = this.canFullscreen() || ["edit","3d","comp"].includes(this._tabSpaceKind(this.activeTab));
         const rows = [
             { label: "Panel layout…", run: () => this.selectMenuOpen(this.layoutSel, trigger) },
+            ...(picture ? [
             ...(this.isEditTab() ? [] : [action("overlays-btn", "Toggle overlays"),
             { label: "Overlay options…", run: () => this._overlaysMenu(null, trigger) }]),
             action("frame-mask-btn", "Framing mask"),
@@ -198,7 +200,8 @@ export const BarGroupsMixin = {
             action("audio-btn", "Audio playback"),
             { label: "Sound options…", run: () => this._viewerAudioMenu(trigger) },
             "-",
-            action("fullscreen-btn", "Full screen"),
+            ] : []),
+            ...(this.canFullscreen() ? [action("fullscreen-btn", "Full screen")] : []),
             { label:"File browser", run:() => this.workspaceOpenPanel("browser") },
             { label:"History", run:() => this.workspaceOpenPanel("history") },
             action("refresh", "Queue prompt"),
@@ -206,7 +209,7 @@ export const BarGroupsMixin = {
         ];
         for (const [id,label] of [["speed-sel","Playback speed"],["loop-sel","Loop mode"]]) {
             const select = this.container.querySelector("#" + id);
-            if (!select.offsetWidth) rows.unshift({ label: label + "…", run: () => this.selectMenuOpen(select,trigger) });
+            if (picture && !select.offsetWidth) rows.unshift({ label: label + "…", run: () => this.selectMenuOpen(select,trigger) });
         }
         const rect = trigger.getBoundingClientRect();
         this._previzOpenMenu(rows, rect.left, rect.top - 4, trigger, "transport-menu");
@@ -385,13 +388,18 @@ export const BarGroupsMixin = {
     },
 
     _spaceFile(kind, anchor) {
-        if (kind === "automation") return [
-            { label: "New automation", run: () => this.automationOpen() },
-            { label: "Open automation…", run: () => this._vtState().tabs[this.activeTab].ui.openSaved() },
-            { label: "Import…", run: () => this._vtState().tabs[this.activeTab].ui.importFile() },
-            { label: "Export automation…", run: () => this._vtState().tabs[this.activeTab].ui.exportFile() },
-            { label: "Close tab", run: () => this.closeTab(this.activeTab) },
-        ];
+        if (kind === "automation") {
+            const rec = this._vtState().tabs[this.activeTab], ui = rec?.ui;
+            return [
+                { label: "New automation", run: () => this.automationOpen() },
+                { label: "Open automation…", disabled:!ui, run: () => ui.openSaved() },
+                { label: "Save automation", disabled:!ui || rec.busy, run: () => ui.save() },
+                "-",
+                { label: "Import automation or workflow…", disabled:!ui?.editable(), run: () => ui.importFile() },
+                { label: "Export automation…", disabled:!ui, run: () => ui.exportFile() },
+                "-", { label: "Close tab", run: () => this.closeTab(this.activeTab) },
+            ];
+        }
         const editor = this._spaceRecord(kind)?.editor;
         const entries = [];
         if (kind === "paint" && editor) entries.push(...editor._fileMenu());
@@ -403,6 +411,10 @@ export const BarGroupsMixin = {
                 if (open) entries.push({ label: "Open…", run: () => this[open]() });
                 if (kind === "viewer") entries.push({ label: "Open file browser", run: () => this.setPanelDocked("browser", true) });
                 entries.push(this.spaceRecentEntry(kind));
+                if (kind === "viewer") entries.push(
+                    { label:"Open in Paint…", run:() => this.paintPickOpen() },
+                    { label:"Open cut…", run:() => this.editTlOpenDialog() },
+                    "-", { label:"Export viewer state…", run:() => this.exportViewerStateDialog() });
                 if (kind === "motion" && editor) entries.push("-", { label: "Save", run: () => editor.save() });
                 if (kind === "farm") entries.push("-", { label: "Render this workflow…", run: () => this.farmRenderDialog() });
             }
@@ -419,28 +431,51 @@ export const BarGroupsMixin = {
             : kind === "comp" ? this._cpActive() : null;
     },
 
-    _spaceEdit(kind) {
+    _spaceEdit(kind, anchor) {
         if (kind === "automation") {
-            const ui=this._vtState().tabs[this.activeTab].ui;
+            const ui = this._vtState().tabs[this.activeTab]?.ui;
+            if (!ui?.editable()) return ui?.inRunMode()
+                ? [{label:"Switch to graph editing", run:() => ui.showGraph()}]
+                : [{label:ui ? "Editing paused during run" : "Loading graph…", disabled:true}];
             return [
                 { label:"Undo", disabled:!ui.canStep(false), run:()=>ui.historyStep(false) },
                 { label:"Redo", disabled:!ui.canStep(true), run:()=>ui.historyStep(true) },
-                "-", ...ui.clipboardMenu(),
-                "-", { label:"Fit graph", run:()=>ui.fit() },
+                "-", ...ui.clipboardMenu(), "-",
+                { label:"Add node…", keys:"Tab", run:()=>ui.addNode() },
+                { label:"Configure roles…", run:()=>ui.configureRoles() },
             ];
         }
-        if (kind === "farm") return [
-            { label: "Add machines…", run: () => this._farmAddDlg(this._farmRec()) },
-            { label: "Setup", run: () => this._farmView(this._farmRec(), "setup") },
-        ];
-        if (kind === "viewer") return [
-            { label: "Edit in Paint…", run: () => this.paintPickOpen() },
-            { label: "Open cut…", run: () => this.editTlOpenDialog() },
-        ];
+        if (kind === "viewer") return Object.entries({
+            annotate:"Annotate", roto:"Roto", sam3:"SAM3 points", sam3box:"SAM3 boxes",
+        }).map(([tool,label]) => ({
+            label:(this._toolState?.active === tool ? "✓ " : "") + label,
+            run:() => this._toolButtonPressed(tool),
+        }));
+        if (kind === "edit") {
+            const history = this._editTlHistory();
+            return [
+                { label:"Undo", disabled:!history.past.length, run:() => this.editTlUndo() },
+                { label:"Redo", disabled:!history.future.length, run:() => this.editTlRedo() },
+                "-", { label:"Add clips…", run:() => this._editTlAddMenu(anchor) },
+                { label:"Split at the playhead", disabled:!this._editTlHas, run:() => this.editTlSplitAtPlayhead() },
+                { label:"Detect cuts", disabled:!this._editTlHas, run:() => this.editTlDetectSelected() },
+            ];
+        }
         const editor = this._spaceRecord(kind)?.editor;
         if (kind === "paint" && editor) return editor._editMenu();
-        return ["Undo", "Redo"].map(label => ({ label, disabled: kind !== "edit" && !editor,
-            run: () => kind === "edit" ? this["editTl" + label]() : editor[label.toLowerCase()]() }));
+        return [
+            { label:"Undo", disabled:!editor?.canUndo(), run:() => editor.undo() },
+            { label:"Redo", disabled:!editor?.canRedo(), run:() => editor.redo() },
+            ...(kind === "comp" && editor ? ["-", {
+                label:"Add node…", keys:"Tab", run:() => {
+                    this.setPanelDocked("compGraph",true);
+                    editor.openNodeMenu();
+                },
+            }] : []),
+            ...(kind === "motion" && editor ? ["-", ...["text","rect","ellipse","group"].map((id,i) => ({
+                label:"Add " + ["text","rectangle","ellipse","group"][i], run:() => editor.addLayer(id),
+            }))] : []),
+        ];
     },
 
     _spaceWindows(kind) {
@@ -455,12 +490,9 @@ export const BarGroupsMixin = {
                 }});
             }
         }
-        if (kind === "farm") for (const name of ["Machines", "Queue", "Storage", "Setup"]) {
-            entries.push({ label: name, run: () => this._farmView(this._farmRec(), name.toLowerCase()) });
-        }
         entries.push("-", { label: "Agent code", run: () => this.codeBarOpen() },
             { label: "Dataset", run: () => this.loraBarOpen() },
-            { label: "Reset layout", run: () => this.dockSpaceReset() });
+            { label: "Reset layout", run: () => this.applyLayout("__space_reset__") });
         return entries;
     },
 
@@ -472,27 +504,40 @@ export const BarGroupsMixin = {
             this._spaceBar.className = "space-menubar model-mb-menus";
         }
         if (this._spaceBar.parentNode !== this.container) this.tabBar.after(this._spaceBar);
-        if (this._spaceBar.dataset.space === kind) return;
+        const page = this.vtKindOf();
+        const noDocument = ["paint","motion","comp"].includes(kind) && !this._spaceRecord(kind)?.editor;
+        const fileOnly = noDocument || (kind === "viewer" && !!page);
+        if (this._spaceBar.dataset.space === kind && this._spaceBar.dataset.page === page &&
+            this._spaceBar.dataset.fileOnly === String(fileOnly)) return;
+        this._spaceBar.dataset.fileOnly = String(fileOnly);
+        this._spaceBar.dataset.page = page;
         this._spaceBar.dataset.space = kind;
         this.container.dataset.space = kind;
+        if (this.fullscreenBtn) {
+            this.fullscreenBtn.hidden = !this.canFullscreen();
+            if (this.fullscreenBtn.hidden && this.isFullscreen()) this.toggleFullscreen(false);
+        }
         this.syncWorkspaceTools?.();
         const menus = kind === "3d" ? MENUS : [
             ["File", "space-file", (p, anchor) => p._spaceFile(kind, anchor)],
-            ["Edit", "space-edit", p => p._spaceEdit(kind)],
-            ...(kind === "paint" ? ["Select", "Image", "Layer", "Filter", "View", "Generate"].map(label => {
+            ...(kind === "farm" || fileOnly ? [] :
+                [["Edit", "space-edit", (p, a) => p._spaceEdit(kind, a)]]),
+            ...(kind === "paint" && !fileOnly ? ["Select", "Image", "Layer", "Filter", "View", "Generate"].map(label => {
                 const name = label.toLowerCase();
                 return [label, "space-" + name, p => p._paintActive()?.editor?.["_" + name + "Menu"]()
                     || [{ label: "No picture open", disabled: true }]];
             }) : []),
-            ...(kind === "paint" ? [] : [["View", "space-view", (p, a) => p.workspaceView(a)]]),
+            ...(kind === "paint" || fileOnly ? [] : [["View", "space-view", (p, a) => p.workspaceView(a)]]),
             ["Window", "space-window", p => p._spaceWindows(kind)],
         ];
         this.previzBuildMenuBar(this._spaceBar, [
             ...menus,
-            ["Tools", "space-tools", (p, a) => p.workspaceTools(a)],
+            ["Tools", "space-tools", (p, a) => p.workspaceToolsMenu(a)],
             ["Help", "space-help", p => [
                 { label: "Search commands…", run: () => p.openCommands() },
-                { label: "Keyboard shortcuts", run: () => p.toggleHelpOverlay(true) },
+                ...(kind === "edit" || (kind === "viewer" && !page)
+                    ? [{label:"Shortcut reference", run:() => p.toggleHelpOverlay(true)}] : []),
+                {label:"Edit keyboard shortcuts…", run:() => p.openHotkeyEditor()},
             ]],
         ]);
         this.workspaceNavigation();

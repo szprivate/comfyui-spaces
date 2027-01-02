@@ -1,23 +1,5 @@
-// imageViewer_fullscreen.js
-// Full screen: the viewport - the canvas and everything drawn on it (the
-// picture or film, a compare, the drawing tools' overlays, a Paint, Motion or
-// 3D tab) - fills the screen, and the panels, tab bar and transport stay
-// behind. The playback keys still answer (the viewer is hovered the whole
-// time), and Esc, the button again or Shift+F come back.
-//
-// It is the browser's own Fullscreen API on `this.viewport`, asked for in the
-// document the viewport lives in now - the ComfyUI tab, or the popout while
-// undocked - so the same code serves both. The viewport is inside the panel's
-// shadow root while docked; `getRootNode().fullscreenElement` is how a shadow
-// root says which of its own elements is full screen (the document only names
-// the host).
-//
-// Menus and dialogs that are made outside the viewport (the transport's, the
-// Edit panel's) are not on screen while it is full screen; that is the point
-// of it. What changes size with it - the 3D view, Paint, the tools' overlays -
-// already watches the viewport with a ResizeObserver; a picture's zoom is
-// relative to its fit, so it scales with the box and keeps the user's zoom.
-
+// Only the 2D Viewer uses viewport fullscreen. The exit control travels with
+// the picture, including when its panel lives in a separate window.
 const ICON_ENTER = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
 const ICON_EXIT  = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>';
 
@@ -26,22 +8,19 @@ const EXIT_BTN_IDLE_MS = 2000;
 
 export const FullscreenMixin = {
 
-    /** Make the transport button and the exit button over the canvas, and listen for the change. */
+    canFullscreen() {
+        const kind = this._tabSpaceKind(this.activeTab);
+        return (!kind || kind === "viewer") && !this.isViewTab();
+    },
+
+    /** Make the Viewer header and viewport exit buttons. */
     _initFullscreen() {
-        const sr = this.shadowRoot;
         if (!this.viewport) return;
 
-        // Made here, not in the markup, like the page-dock button: a cached copy of
-        // the markup from before it existed would otherwise simply not have it.
-        let btn = sr.getElementById('fullscreen-btn');
-        if (!btn) {
-            btn = document.createElement('button');
-            btn.id = 'fullscreen-btn';
-            btn.className = 'sprite-icon';
-            const after = this.overlaysBtn || sr.getElementById('layout-btn');
-            if (after && after.parentNode) after.parentNode.insertBefore(btn, after.nextSibling);
-            else if (this.refreshBtn && this.refreshBtn.parentNode) this.refreshBtn.parentNode.insertBefore(btn, this.refreshBtn);
-        }
+        const btn = this.viewport.ownerDocument.createElement("button");
+        btn.id = "fullscreen-btn";
+        btn.className = "sprite-icon";
+        btn.hidden = !this.canFullscreen();
         btn.onclick = () => this.toggleFullscreen();
         this.fullscreenBtn = btn;
 
@@ -81,7 +60,7 @@ export const FullscreenMixin = {
         if (!this.viewport) return;
         const on   = this.isFullscreen();
         const want = (force === undefined) ? !on : !!force;
-        if (want === on) return;
+        if (want === on || (want && !this.canFullscreen())) return;
         const doc = this.viewport.ownerDocument || document;
         try {
             if (want) {
@@ -98,6 +77,7 @@ export const FullscreenMixin = {
     _onFullscreenChange() {
         const on = this.isFullscreen();
         this._syncFullscreenButton();
+        if (on && !this.canFullscreen()) return this.toggleFullscreen(false);
         if (on) this._fsPointerMoved();
         else {
             clearTimeout(this._fsIdleTimer);
@@ -123,6 +103,7 @@ export const FullscreenMixin = {
         if (this.fullscreenBtn) {
             this.fullscreenBtn.innerHTML = on ? ICON_EXIT : ICON_ENTER;
             this.fullscreenBtn.title = on ? 'Exit full screen (Esc)' : 'Full screen (Shift+F)';
+            this.fullscreenBtn.setAttribute("aria-label", this.fullscreenBtn.title);
             this.fullscreenBtn.classList.toggle('active', on);
         }
     },

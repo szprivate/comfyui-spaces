@@ -389,7 +389,7 @@ const ACTION_DEFS = [
     { key: "ToggleFrameMask", label: "Framing Mask On / Off", combo: { key: "G", shift: true },
       run: (p) => p.frameMaskToggle() },
     { key: "ToggleFullscreen", label: "Full Screen / Back", combo: { key: "F", shift: true },
-      run: (p) => p.toggleFullscreen() },
+      enabled: (p) => p.canFullscreen(), run: (p) => p.toggleFullscreen() },
     { key: "TogglePageDock", label: "Cycle Viewer Dock Position", combo: { key: "d", shift: true },
       run: (p) => p.togglePageDock() },
     { key: "Commands", label: "Search commands", combo: { key: "k", ctrl: true },

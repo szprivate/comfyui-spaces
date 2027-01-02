@@ -4,7 +4,7 @@
 
 ## Desktop windows
 
-Spaces Desktop opens the workspace maximized. The default 2D Viewer shows **ComfyUI Graph** beneath the picture. Saved arrangements keep their visibility settings. To restore the default, open the Viewer and choose **Tools → Panel layout → Reset this space’s panels**.
+Spaces Desktop opens the workspace maximized. The default 2D Viewer shows **ComfyUI Graph** beneath the picture. Saved arrangements keep their visibility settings. To restore the default, open the Viewer and choose **Window → Reset layout**.
 
 The ComfyUI logo beside the context selector is green when the server is available and red when disconnected. Hover over it for the server address. The pin beside the selector keeps the current History and tabs when you change workflows.
 
@@ -32,10 +32,10 @@ Save a workspace layout to recall the window positions, splits and tabs.
 
 [See History in a narrow dock](../images/workspace-drawer.jpg) · Sample images from scikit-image.
 
-- **Top left** — The **Spaces** button takes on the active space’s accent colour. Open **Spaces** to start a new Viewer, 3D, Matchmove, Comp, Paint, Edit, [Automation](automation.md) or Farm tab. **+** starts another tab in the current space. Use **File → Open recent** to return to a document.
+- **Top left** — The **Spaces** button takes on the active space’s accent colour. Open **Spaces** to start a new Viewer, 3D, Matchmove, Comp, Paint, Edit, [Automation](automation.md) or Farm tab. Use **File → Open recent** to return to a document where available.
 - **Menu bar** — The menus follow the active space. In a narrow dock, open the menu at the top left. **Window** lists available panels. **Tools** includes Queue prompt and Clear viewer temp files.
 - **Left** — Open [History](history.md) or Files to find media. Search History by name or group. Use the list button to switch between thumbnails and rows. Its **•••** menu shows tag filters, retention, thumbnail size and Clear History.
-- **Centre** — In Viewer, use the bar above the image for fit, zoom, channel, colour space, exposure and comparison. **Overlays** and **Framing mask** sit at the top right of the picture panel in Viewer, 3D and Comp. Edit shows only **Framing mask** there. Use the arrow beside each button for options. Click the filename below it to copy the path or open its folder when an absolute path is available.
+- **Centre** — In Viewer, use the bar above the image for fit, zoom, channel, colour space, exposure and comparison. **Overlays** and **Framing mask** sit at the top right of the picture panel in Viewer, 3D and Comp. Edit shows only **Framing mask** there. Use the arrow beside each button for options. For a full-screen picture in the 2D Viewer, click **Full screen** in the Viewer header or press **Shift+F**. Press **Esc** to return. Click the filename below the picture to copy the path or open its folder when an absolute path is available.
 - **Right** — Choose **Inspector** or **Agent** on the left tool strip to open the corresponding panel on the right. The dot shows connection and activity. An offline Agent offers **Start server** when opened.
 - **Bottom** — Scrub, step, play, change speed or set keys. On narrow docks, **•••** also offers layout, overlay, sound and framing options.
 
@@ -51,7 +51,7 @@ History, Files, ComfyUI Graph (Desktop), Inspector and Agent share one strip on 
 - **Edit** offers Selection, Trim, Dynamic Trim and Blade. Snapping and cut commands stay beside the timeline.
 - **Comp** adds Transform, Roto or Paint nodes. **Motion** adds text, rectangle or ellipse layers.
 
-Scroll the tools on short screens. The panel pin stays at the bottom left.
+Hover over an icon to enlarge it and see its name. Scroll the tools on short screens. The panel pin stays at the bottom left.
 
 ## Panels
 
@@ -61,7 +61,18 @@ Click a sidebar icon to switch panels. Click the active icon again to close that
 - Open **•••** in a header to change or add a panel, duplicate a supported panel beside or below, fold it, maximise it or close it. Double-click a header to maximise or restore. Double-click a folded header to expand it.
 - A duplicate has its own state. Closing a duplicate removes that instance. Closing the original puts it away until you reopen it from **Window**.
 - The main picture can also move. Drag its header to an edge or use **••• → Change panel** to show another document.
-- Use the layout button on the top bar or **Tools → Panel layout** to save an arrangement or restore a default. Each space remembers its panels. **Reset this space’s panels** affects the active space only.
+
+## Save and restore panel layouts
+
+Open the layout button on the top bar or choose **Tools → Panel layout**.
+
+- **Save workspace layout** remembers the panels in every Space and the position, size and panel arrangement of each detached window.
+- **Save current Space layout** saves only the current Space’s main window panels. Applying it leaves other Spaces and detached windows alone.
+- **Layout editor** lets you search, apply, rename, replace or delete a saved layout. For a single Space layout, switch to that Space before applying or replacing it.
+
+![Layout editor showing a Viewer layout and a workspace layout](../images/layout-editor.jpg)
+
+Choose **Window → Reset layout** to restore the current Space’s default panels. Saved layouts stay in the editor.
 
 ## Narrow docks and density
 

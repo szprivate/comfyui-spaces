@@ -5002,6 +5002,9 @@ export function createCompEditor(host, opts = {}) {
             });
         },
         addNode: (type, extra) => { let n; mutate(() => { const after = primary() && primary().id; const sr = type === "render3d" && after ? C.insertRender3dStarter(gc(), after, extra || {}) : null; n = sr ? sr.render : C.insertNode(gc(), type, after, extra || {}); st.sel = [n.id]; }); return n; },
+        openNodeMenu: () => tabMenu({left:6, top:34}),
+        fitPicture() { st.zoom.fit = true; layoutCanvas(); },
+        canUndo: () => st.hist.canUndo, canRedo: () => st.hist.canRedo,
         undo, redo, save,
         fileMenu: () => fileItems().map(item => item?.sub ? item : item ? {
             label: item[0], run: item[1], disabled: !item[2], keys: item[3],

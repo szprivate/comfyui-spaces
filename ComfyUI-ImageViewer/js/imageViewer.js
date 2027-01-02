@@ -774,7 +774,7 @@ class ViewerPanel extends HTMLElement {
         this._bindToolbarHandlers();
         try { this._initFullscreen(); }
         catch (e) { console.warn('imageViewer: full screen failed to start', e); }
-        // The sound switches, right of Toggle Overlays (before full screen, made just above).
+        // The sound switches belong to the transport.
         try { this._initViewerAudio(); }
         catch (e) { console.warn('imageViewer: the sound switches failed to start', e); }
         // The framing mask's button, right of Toggle Overlays (imageViewer_frameMasks.js).
@@ -1289,7 +1289,8 @@ class ViewerPanel extends HTMLElement {
 
                 const sel = document.createElement('select');
                 sel.id = 'layout-sel';
-                sel.title = 'Panel Layout';
+                sel.title = 'Panel layout';
+                sel.setAttribute('aria-label', sel.title);
                 wrap.appendChild(sel);
                 this.layoutSel = sel;
             } else {
@@ -1307,11 +1308,9 @@ class ViewerPanel extends HTMLElement {
 
         if (this.layoutSel) this.layoutSel.onchange = async (e) => {
             const val = e.target.value;
-            if      (val.startsWith("__dock__:")) this.setPageDock(val.slice(9));
-            else if (val === "__store__")        this.storeCurrentLayout();
-            else if (val === "__make_default__") this.storeFactoryDefault();
-            else if (val === "__manage__")       this.openManagePanel();
-            else                                 this.applyLayout(val);
+            if (val === "__store__") this.storeCurrentLayout("workspace");
+            else if (val === "__store_space__") this.storeCurrentLayout("space");
+            else if (val === "__manage__") this.openManagePanel();
             this.layoutSel.value = "";
             this.layoutSel.blur();
         };

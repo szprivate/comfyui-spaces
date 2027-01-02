@@ -465,12 +465,18 @@ class CompBrowserTests(unittest.TestCase):
     def test_comp_file_menu_and_save_as(self):
         pg = self.page()
         path = self.new_comp(pg)
+        pg.locator(".space-edit:visible").click()
+        pg.locator(".previz-menu-item:visible", has_text="Add node").click()
+        pg.wait_for_selector(".cp-tabmenu:visible", timeout=3500)
+        pg.keyboard.press("Escape")
+        pg.locator(".space-view:visible").click()
+        pg.locator(".previz-menu-item:visible", has_text="Fit picture").click()
         self.assertEqual(pg.locator(".mg-bar .cp-new, .mg-bar .cp-open, .mg-bar .cp-save").count(), 0)
         pg.locator(".space-file:visible").click()
         rows = pg.locator(".previz-menu-item:visible")
         self.assertEqual(rows.all_text_contents(), ["Open…", "Open recent…", "Save", "Save as…", "Export to Nuke…",
             "Render…", "Render Write nodes…", "Send to the farm…", "Relink footage…", "Localise footage…",
-            "New comp", "Close tab"])
+            "New comp", "Create automation…", "Close tab"])
         self.assertEqual(pg.locator(".previz-menu-item.off:visible").all_text_contents(),
                          ["Render Write nodes…", "Send to the farm…"])
         pg.evaluate("() => { window.__picked = 0; __panel.compPickFile = () => { window.__picked++; }; }")

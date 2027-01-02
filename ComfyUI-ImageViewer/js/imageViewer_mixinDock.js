@@ -358,6 +358,7 @@ export const DockMixin = {
         const add = (root) => { for (const p of DT.panels(root)) if (dockIsInstance(p.id)) out.add(p.id); };
         if (this.dockLayout && DT.isTreeLayout(this.dockLayout)) add(this.dockLayout.root);
         for (const root of Object.values(this._dockSpaceMap())) if (DT.isSplit(root)) add(root);
+        for (const id of this.panelWindows?.keys() || []) if (dockIsInstance(id)) out.add(id);
         return out;
     },
 
@@ -2046,20 +2047,27 @@ export const DockMixin = {
 
     // ── Persistence ──────────────────────────────────────────────────────────
 
-    serializeDock() {
+    serializeDock(currentSpaceOnly = false) {
         this._normaliseDockLayout();
         const out = { v: DT.LAYOUT_VERSION, root: DT.cleanCopy(this.dockLayout.root) };
-        // The other spaces' layouts, and which space this one is.
-        const space = this.dockSpace();
-        const spaces = {};
-        for (const [k, root] of Object.entries(this._dockSpaceMap())) if (k !== space && DT.isSplit(root)) spaces[k] = root;
-        if (Object.keys(spaces).length) out.spaces = spaces;
-        out.space = space;
-        if (this.panelWindows) out.windows = this.windowLayout();
+        out.space = this.dockSpace();
+        if (!currentSpaceOnly) {
+            const spaces = {};
+            for (const [k, root] of Object.entries(this._dockSpaceMap())) {
+                if (k !== out.space && DT.isSplit(root)) spaces[k] = DT.cleanCopy(root);
+            }
+            if (Object.keys(spaces).length) out.spaces = spaces;
+            if (this.panelWindows) out.windows = this.windowLayout();
+        }
         // What each instance holds of its own (a folder, a viewport), by its id.
         const inst = {};
-        for (const [id, o] of this._dockInsts || []) {
-            if (!o.save) continue;
+        const included = currentSpaceOnly ? new Set(DT.panels(out.root).map(n => n.id)) : this._dockInstanceIds();
+        for (const id of included) {
+            const o = this._dockInsts?.get(id);
+            if (!o?.save) {
+                if (this._dockInstSaved?.[id] != null) inst[id] = this._dockInstSaved[id];
+                continue;
+            }
             try { const s = o.save(); if (s != null) inst[id] = s; } catch (_) { /* not saved */ }
         }
         if (Object.keys(inst).length) out.inst = inst;

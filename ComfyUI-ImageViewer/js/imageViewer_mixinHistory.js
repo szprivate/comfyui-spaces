@@ -1470,7 +1470,6 @@ export const HistoryMixin = {
         this.tabOrder = this.tabOrder.filter(k => k !== key);
         delete this.allTabs[key];
         delete this.tabLabels[key];
-        delete this.customLayouts[key];
         const container = this.tabsContainer || this.tabBar;
         // CSS.escape: a Paint tab's key is a path, and a Windows path's backslashes are escapes in a selector.
         const btn = container && container.querySelector(`[data-tab="${CSS.escape(key)}"]`);

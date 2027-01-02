@@ -1133,6 +1133,8 @@ export function createMgEditor(host, opts = {}) {
             return S.validateScene(st.scene);
         },
         getScene: () => st.scene,
+        fitPicture() { st.fit = true; layoutStage(); },
+        canUndo: () => st.hist.canUndo, canRedo: () => st.hist.canRedo,
         setFrame, select, save, undo: undo_, redo: redo_, refresh,
         comp: () => (st.scene ? st.scene.comp : null),
         /** The host's bar changed the composition's length (frames) or frame rate: an undoable edit. */

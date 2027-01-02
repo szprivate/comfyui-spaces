@@ -10,7 +10,7 @@ import { notice } from "./imageViewer_exportUI.js";
 import { sidebarGroups } from "./imageViewer_dockTree.js";
 const paths = {
     comfyGraph:"M3 4h7v6H3zM14 14h7v6h-7zM10 7c7 0-3 10 4 10",
-    plus:"M12 5v14M5 12h14", search:"M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
+    search:"M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
     sliders:"M3 7h6m4 0h8M3 17h10m4 0h4M9 4h4v6H9zM13 14h4v6h-4z",
     history:"M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l4 2",
     browser:"M3 6h7l2 2h9v12H3z", params:"M3 4h18v16H3zM14 4v16",
@@ -46,6 +46,47 @@ function button(parent, icon, title, action) {
     b.onclick = e => { e.stopPropagation(); action(b); };
     return b;
 }
+// Delegation also covers tools mounted later by a Space. Keep the hit targets
+// stationary while the glyphs grow, with the label outside the scrolling strip.
+function railLabels(rail) {
+    const tip = el(rail.parentNode,"div","ws-rail-tip");
+    tip.setAttribute("aria-hidden","true");
+    const names = {history:"History",browser:"Files",params:"Inspector",agentChat:"Agent",
+        comfyGraph:"Graph",sam3:"Points",sam3box:"Boxes",translate:"Move"};
+    let current, title;
+    function hide() {
+        tip.classList.remove("show");
+        if (current && !current.title && title) current.title = title;
+        current = null;
+    }
+    function show(e) {
+        if (e.pointerType === "touch") return;
+        const b = e.target.closest("button");
+        if (b === current) return;
+        hide();
+        if (!b || !rail.contains(b)) return;
+        current = b;
+        title = b.title;
+        const text = title || b.getAttribute("aria-label") || b.dataset.tool || b.textContent;
+        const word = text.trim().replace(/^Add /,"").split(/[\s(:·]/)[0];
+        tip.textContent = names[b.dataset.panel] || names[b.dataset.tool] ||
+            (b.classList.contains("ws-pin") ? "Pin" : b.classList.contains("ws-menu") ? "Panels" : word);
+        if (!tip.textContent) return;
+        if (title && !b.hasAttribute("aria-label")) b.setAttribute("aria-label",title);
+        b.title = "";
+        const area = rail.parentNode.getBoundingClientRect(), r = b.getBoundingClientRect();
+        tip.style.left = (rail.getBoundingClientRect().right - area.left + 7) + "px";
+        tip.style.top = (r.top + r.height/2 - area.top) + "px";
+        tip.classList.add("show");
+    }
+    rail.addEventListener("pointerover", show);
+    rail.addEventListener("focusin", e => { if (e.target.matches(":focus-visible")) show(e); });
+    for (const event of ["pointerleave","pointerdown","focusout","scroll"]) {
+        rail.addEventListener(event, hide, event === "scroll");
+    }
+    return hide;
+}
+
 function popup(panel, anchor, entries) {
     const r = anchor.getBoundingClientRect();
     return panel._previzOpenMenu(entries, r.left, r.bottom + 3, anchor, "ws-popup");
@@ -69,10 +110,8 @@ export const WorkspaceMixin = {
         drawIcon(contextPin, "pin");
         contextPin.after(actions);
         button(actions, "search", "Search commands", () => this.openCommands());
-        actions.append(q(".layout-picker-wrap"), q("#fullscreen-btn"));
+        actions.append(q(".layout-picker-wrap"));
         button(actions, "sliders", "Workspace options", b => popup(this, b, this.workspaceOptions()));
-        this.tabBar.querySelector(".tabs-container").after(button(this.tabBar, "plus", "New tab in current space",
-            () => this.newSpaceTab(c.dataset.space || "viewer")));
 
         const display = el(this.dockViewEl, "div", "ws-display");
         this.dockViewBody.before(display);
@@ -89,6 +128,7 @@ export const WorkspaceMixin = {
         for (const id of ["overlays-btn","overlays-more-btn","frame-mask-btn","frame-mask-more-btn"]) {
             modes.append(q("#" + id));
         }
+        modes.append(this.fullscreenBtn);
         const info = el(this.dockViewEl, "div", "ws-info");
         info.append(this.shapeOverlay, this.pathBar);
         this.pathBar.tabIndex = 0;
@@ -130,35 +170,58 @@ export const WorkspaceMixin = {
     },
 
     workspaceView(a) {
+        const kind = this._tabSpaceKind(this.activeTab) || "viewer";
+        if (kind === "automation") return this._vtState().tabs[this.activeTab]?.ui?.viewMenu() ||
+            [{ label:"Loading graph…", disabled:true }];
+        if (kind === "farm") {
+            const rec = this._farmRec();
+            return ["Machines","Queue","Storage","Setup"].map(name => ({
+                label:check(rec?.view === name.toLowerCase(),name),
+                run:() => this._farmView(rec,name.toLowerCase()),
+            }));
+        }
+        const editor = this._spaceRecord(kind)?.editor;
+        if (kind === "motion") return [{label:"Fit picture", run:() => editor.fitPicture()}];
+        const viewer = kind === "viewer", edit = kind === "edit";
         return [
-            { label: "Project context…", run: () => this.container.querySelector("#context-button").click() },
-            this.isEditTab() ? { label: "Dual viewer", run: () => this.editSrcViewerMode() }
-                : { label: "Cycle compare modes", run: () => this.cycleCompareMode() },
-            { label: "Fit to screen", run: () => this.fitView() },
-            ...(this.isEditTab() ? [] : [{ label: check(this.showOverlays, "Overlays"), run: () => this.toggleOverlays() },
-            { label: "Overlay options…", run: () => this._overlaysMenu(null, a) }]),
-            { label: "Framing mask…", run: () => this._frameMaskMenu(null, a) },
-            { label: "Sound options…", run: () => this._viewerAudioMenu(a) },
-            { label: "Full screen", run: () => this.toggleFullscreen() },
+            ...(viewer ? [
+                { label: "Cycle compare modes", run: () => this.cycleCompareMode() },
+                { label: "Full screen", keys:"Shift+F", run: () => this.toggleFullscreen() },
+            ] : []),
+            ...(edit ? [{label:"Dual viewer", run:() => this.editSrcViewerMode()}] : []),
+            ...(kind === "comp" ? [
+                { label:"Fit picture", disabled:!editor, run:() => editor.fitPicture() },
+                { label:"Fit node graph", disabled:!editor, run:() => editor.frameAll() },
+            ] : [{ label: "Fit to screen", run: () => this.fitView() }]),
+            ...this.workspaceDisplayMenu(a,!edit),
         ];
     },
 
-    workspaceTools(a) {
+    workspaceDisplayMenu(a, overlays = true) {
         return [
-            { label: "Search commands…", run: () => this.openCommands() },
-            { label: "Queue prompt", run: () => this.container.querySelector("#refresh").click() },
-            { label: "Panel layout…", run: () => this.selectMenuOpen(this.layoutSel, a) },
+            ...(overlays ? [{ label: check(this.showOverlays, "Overlays"), run: () => this.toggleOverlays() },
+                { label: "Overlay options…", run: () => this._overlaysMenu(null, a) }] : []),
+            { label: "Framing mask…", run: () => this._frameMaskMenu(null, a) },
+            { label: "Sound options…", run: () => this._viewerAudioMenu(a) },
+        ];
+    },
+
+    openHotkeyEditor() { return openPreferences("hotkeys"); },
+
+    workspaceToolsMenu(a) {
+        return [
             { label: "Engine settings…", run: () => openPreferences() },
-            { label: "Keyboard shortcuts…", run: () => openPreferences("hotkeys") },
+            { label: "Project context…", run: () => this.container.querySelector("#context-button").click() },
+            { label: "Panel layout…", run: () => this.selectMenuOpen(this.layoutSel, a) },
             { label: "Workspace options…", run: () => popup(this, a, this.workspaceOptions()) },
-            { label: "Display controls", sub: this.workspaceView(a) },
-            "-", { label: "Clear viewer temp files", run: () => this.container.querySelector("#clear-cache-btn").click() },
+            "-",
+            { label: "Queue prompt", run: () => this.container.querySelector("#refresh").click() },
+            { label: "Clear viewer temp files", run: () => this.container.querySelector("#clear-cache-btn").click() },
         ];
     },
 
     workspaceOptions() {
         return [
-            { label: "Engine settings…", run: () => openPreferences() },
             { label: "ComfyUI settings…", run: () => {
                 if (app.extensionManager?.command?.execute) return app.extensionManager.command.execute("Comfy.ShowSettingsDialog");
                 if (app.ui?.settings?.show) return app.ui.settings.show();
@@ -296,6 +359,8 @@ export const WorkspaceMixin = {
             });
         }
         this.workspaceTools(space, tools);
+        // A scene can finish loading after the tab first built its menus.
+        this._syncSpaceMenus();
     },
 
     syncWorkspaceTools() {
@@ -305,6 +370,7 @@ export const WorkspaceMixin = {
         const plate = space === "3d" && this.isPanelFront("mmPlate");
         const active = plate ? "matchmove" : space;
         if (strip.dataset.active !== active) {
+            this._hideRailLabel?.();
             strip.dataset.active = active;
             strip.scrollTop = 0;
         }
@@ -319,6 +385,7 @@ export const WorkspaceMixin = {
         const main = this.container.querySelector(".main-area");
         // A single navigation strip controls both sides of the dock tree.
         const rail = el(main,"div","ws-rail ws-left");
+        this._hideRailLabel = railLabels(rail);
         const body = el(rail,"div","ws-rail-body");
         this._wsRails = {};
         for (const [side,ids] of Object.entries(sidebarGroups)) {
@@ -529,7 +596,7 @@ export const WorkspaceMixin = {
         search.placeholder = "Search commands and panels…";
         search.setAttribute("aria-label","Search commands");
         const list = el(dialog,"div","ws-results");
-        const commands = VIEWER_ACTIONS.filter(a => a.key !== "Commands").map(a => ({
+        const commands = VIEWER_ACTIONS.filter(a => a.key !== "Commands" && (a.key !== "ToggleFullscreen" || this.canFullscreen())).map(a => ({
             label:a.label, key:viewerActionKeyLabel(a.key), disabled:a.enabled && !a.enabled(this),
             run:() => runViewerAction(a,this),
         }));

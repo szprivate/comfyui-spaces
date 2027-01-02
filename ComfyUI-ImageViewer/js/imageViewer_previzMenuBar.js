@@ -56,7 +56,7 @@ export const MENUS = [
     ["World", "previz-atlas-menu", (p) => p._previzWorldBarEntries()],
     ["Terrain", "previz-mb-terrain", (p) => p._previzTerrainMenuEntries()],
     ["Matchmove", "previz-mb-matchmove", (p) => p._previzMatchmoveMenuEntries()],
-    ["View", "previz-mb-view", (p) => p._previzViewMenuEntries()],
+    ["View", "previz-mb-view", (p,a) => [...p._previzViewMenuEntries(), "-", ...p.workspaceDisplayMenu(a)]],
     ["Window", "previz-mb-windows", (p) => p._previzWindowsMenuEntries()],
 ];
 
@@ -419,9 +419,14 @@ export const PrevizMenuBarMixin = {
     },
 
     _previzWindowsMenuEntries() {
-        return WINDOWS.map(([label, id, cmd]) => ({
-            label: tick(this.isPanelDocked && this.isPanelDocked(id), label), cmd,
-            run: () => this.togglePanelDocked(id),
-        }));
+        const panels = this.comfyGraphPanel ? [...WINDOWS, ["ComfyUI Graph","comfyGraph"]] : WINDOWS;
+        return [...panels.map(([label,id,cmd]) => ({
+            label:tick(this.isPanelDocked(id),label), cmd,
+            run:() => {
+                if (["history","browser","params","agentChat"].includes(id)) this.workspaceOpenPanel(id);
+                else if (this.isPanelDocked(id) && !this.isPanelFront(id)) this.dockTabFront(id);
+                else this.togglePanelDocked(id);
+            },
+        })), "-", {label:"Reset layout", run:() => this.applyLayout("__space_reset__")}];
     },
 };

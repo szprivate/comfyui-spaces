@@ -702,6 +702,117 @@ class ViewerSpacesTests(unittest.TestCase):
         self.assertFalse(picker.is_visible())
         self.assertEqual(self.errors, [])
 
+    def test_sidebar_hover_and_space_menu_actions(self):
+        pg = self.page()
+        pg.set_default_timeout(4500)
+        pg.evaluate("""() => {
+            for (const p of document.querySelectorAll('comfyui-image-viewer-panel')) if (p !== __panel) p.remove();
+            __send('a','Shots');
+        }""")
+        self.assertEqual(pg.locator(".tab-bar .ws-plus").count(), 0)
+        self.assertTrue(pg.locator(".view-titlebar #fullscreen-btn").is_visible())
+        icon = pg.locator(".ws-rail .ws-params:visible")
+        icon.hover()
+        pg.wait_for_timeout(240)
+        self.assertEqual(pg.locator(".ws-rail-tip.show").inner_text(), "Inspector")
+        self.assertGreater(float(icon.locator("svg").evaluate("el => getComputedStyle(el).scale")), 1)
+        pg.mouse.move(350, 240)
+        self.assertEqual(pg.locator(".ws-rail-tip.show").count(), 0)
+
+        def command(menu, label):
+            pg.locator(".space-menubar:visible .space-" + menu).click()
+            pg.locator(".previz-menu-item:visible", has_text=label).first.click()
+
+        command("tools", "Panel layout")
+        pg.wait_for_selector(".iv-select-menu")
+        pg.keyboard.press("Escape")
+        command("edit", "Annotate")
+        self.assertEqual(pg.evaluate("__panel._toolState.active"), "annotate")
+        command("edit", "Annotate")
+        pg.evaluate("() => __panel.newSpaceTab('automation')")
+        pg.wait_for_selector(".au-lib")
+        self.assertFalse(pg.locator("#fullscreen-btn").is_visible())
+        pg.evaluate("() => __panel.toggleFullscreen(true)")
+        self.assertFalse(pg.evaluate("__panel.isFullscreen()"))
+        command("view", "Hide node library")
+        self.assertFalse(pg.locator(".au-lib").is_visible())
+        command("view", "Show node library")
+        self.assertTrue(pg.locator(".au-lib").is_visible())
+        command("view", "Run history")
+        command("edit", "Switch to graph editing")
+        pg.wait_for_selector(".au-lib")
+        command("file", "Open automation")
+        pg.wait_for_selector("dialog.au-open")
+        pg.keyboard.press("Escape")
+        self.assertEqual(self.errors, [])
+
+    def test_scoped_layouts_and_detached_window_restore(self):
+        pg = self.page(True)
+        pg.set_default_timeout(5000)
+        pg.evaluate("""() => {
+            for (const p of document.querySelectorAll('comfyui-image-viewer-panel')) if (p !== __panel) p.remove();
+            __send('a','Shots');
+            __api.storeUserData = async (name,data) => {
+                if (name === 'imageViewer_layouts.json') window.saved = structuredClone(data);
+                return {ok:true};
+            };
+            const p=__panel;
+            p._dockSpaceMap().edit = p.serializeDock().root;
+            p.setPanelDocked('history',true);
+            p.setPanelDocked('params',true);
+        }""")
+        dialog = pg.locator(".layout-editor[open]")
+
+        def menu(value):
+            pg.evaluate("""value => {
+                const select = __panel.layoutSel;
+                select.value = value;
+                select.dispatchEvent(new Event('change'));
+            }""", value)
+
+        def save(value, name):
+            menu(value)
+            dialog.locator("input").fill(name)
+            dialog.get_by_role("button", name="Save", exact=True).click()
+            dialog.wait_for(state="hidden")
+
+        save("__store_space__", "Shot")
+        self.assertTrue(pg.evaluate("!saved.Shot.dock.windows && !saved.Shot.dock.spaces"))
+        pg.evaluate("""() => {
+            const p=__panel;
+            const group=p.movePanel('history',undefined,{x:40,y:70,width:600,height:500});
+            p.movePanel('params',group);
+            window.originalWindow = group.win;
+        }""")
+        save("__store__", "All")
+        self.assertEqual(pg.evaluate("saved.All.dock.windows[0].ids"), ["history","params"])
+        self.assertTrue(pg.evaluate("!!saved.All.dock.spaces.edit"))
+        pg.evaluate("() => {delete __panel._dockSpaceMap().edit; __panel.setPanelDocked('browser',true)}")
+        menu("__manage__")
+        dialog.locator(".layout-row", has_text="Shot").get_by_text("Apply").click()
+        self.assertTrue(pg.evaluate("""!__panel.isPanelDocked('browser') && !__panel._dockSpaceMap().edit &&
+            __panel.panelWindows.get('history').win === originalWindow"""))
+        pg.evaluate("() => {for(const id of ['history','params']) __panel.movePanel(id,null)}")
+        self.assertEqual(pg.evaluate("__panel.windowLayout()"), [])
+        menu("__manage__")
+        dialog.locator("input").fill("All")
+        dialog.get_by_text("Apply", exact=True).click()
+        self.assertTrue(pg.evaluate("!!__panel._dockSpaceMap().edit"))
+        self.assertEqual(pg.evaluate("__panel.windowLayout()[0].ids"), ["history","params"])
+        self.assertTrue(pg.evaluate("""['x','y','width','height'].every(k =>
+            saved.All.dock.windows[0][k] === __panel.windowLayout()[0][k])"""))
+        menu("__manage__")
+        dialog.locator(".layout-row", has_text="Shot").get_by_text("Rename").click()
+        dialog.locator("input").fill("All")
+        dialog.locator("button.primary").click()
+        self.assertIn("taken",dialog.locator("[role=alert]").inner_text())
+        dialog.locator("input").fill("Viewer A")
+        dialog.locator("button.primary").click()
+        dialog.locator(".layout-row", has_text="Viewer A").get_by_text("Delete").click()
+        dialog.locator("button.danger").click()
+        self.assertEqual(pg.evaluate("Object.keys(saved)"), ["All"])
+        self.assertEqual(self.errors, [])
+
     def test_space_launchers_and_menus(self):
         pg = self.page()
         pg.evaluate("() => __send('a', 'agentY')")
@@ -712,7 +823,10 @@ class ViewerSpacesTests(unittest.TestCase):
                 pg.locator("#bar-group-" + button + ":visible").click()
                 self.assertEqual(pg.evaluate("() => __panel.tabOrder.length"), count + 1)
                 self.assertEqual(pg.evaluate("() => __panel._tabSpaceKind(__panel.activeTab)"), kind)
-            self.assertEqual(pg.locator(".space-menubar:visible [data-menu]").all_text_contents(), ["File", "Edit", "View", "Window", "Tools", "Help"])
+            expected = ["File", "Edit", "View", "Window", "Tools", "Help"]
+            if kind == "farm":
+                expected.remove("Edit")
+            self.assertEqual(pg.locator(".space-menubar:visible [data-menu]").all_text_contents(), expected)
             for menu, label in (("file", "Open recent"), ("window", "History")):
                 pg.locator(".space-" + menu + ":visible").click()
                 item = pg.locator(".previz-menu-item:visible", has_text=label)

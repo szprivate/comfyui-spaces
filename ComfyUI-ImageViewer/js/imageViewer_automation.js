@@ -1403,6 +1403,31 @@ function editor(v, rec) {
             say(msg);
         } finally { rec.busy = false; if (!rec.closed) draw(); }
     }
+    function setMode(name) {
+        mode = name;
+        selected.clear();
+        picked = null;
+        draw();
+        if (mode === "Build") focusCanvas();
+    }
+    async function saveGraph() {
+        await persist();
+        await refresh();
+        say("Saved in this browser");
+    }
+    function viewMenu() {
+        return [
+            ...["Build","Run"].map(name => ({
+                label:(mode === name ? "✓ " : "") + (name === "Build" ? "Graph" : "Run history"),
+                run:() => setMode(name),
+            })),
+            ...(mode === "Build" ? ["-",
+                {label:"Fit graph", keys:"F", disabled:!g.nodes.length, run:() => { fit(); focusCanvas(); }},
+                {label:library.hidden ? "Show node library" : "Hide node library",
+                    run:() => main.querySelector(".au-library-toggle").click()},
+            ] : []),
+        ];
+    }
     function draw() {
         if (!g) return;
         title.value = g.name; title.disabled = rec.busy;
@@ -1413,7 +1438,7 @@ function editor(v, rec) {
         });
         bar.replaceChildren(title);
         for (const name of ["Build","Run"]) {
-            const b = button(name,() => { mode = name; selected.clear(); picked = null; draw(); if (mode === "Build") focusCanvas(); });
+            const b = button(name,() => setMode(name));
             b.setAttribute("aria-pressed",mode === name); bar.append(b);
         }
         if (editable()) {
@@ -1452,7 +1477,7 @@ function editor(v, rec) {
             changed(); say("Ready for a new run");
         }));
         if (rec.busy) bar.append(button("Pause",() => { rec.stop = true; say("Pausing after the current job"); }));
-        else bar.append(button("Save",async () => { await persist(); await refresh(); say("Saved in this browser"); }),
+        else bar.append(button("Save",saveGraph),
             button("Export",exportFile),
             button("Test one",() => run(true)),
             button(Object.keys(g.runs).length ? "Resume" : "Run all",() => run(false),"go"));
@@ -1497,6 +1522,7 @@ function editor(v, rec) {
             await refresh();
         }),
         dispose() { resize.disconnect(); cancelDrag(); },
+        viewMenu, inRunMode:() => mode === "Run", showGraph:() => setMode("Build"), editable, save:safe(saveGraph), addNode:() => openMenu(), configureRoles:safe(configureRoles),
         historyStep,canStep,clipboardMenu:clipboard.menu,openSaved:safe(openSaved),refresh:safe(refresh),fit,importFile:safe(async () => add(await browseNode())),exportFile:safe(exportFile),
     };
 }
